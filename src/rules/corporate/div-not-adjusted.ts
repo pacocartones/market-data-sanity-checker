@@ -3,9 +3,6 @@ import { barIndexOnOrBefore, sortedBars } from '../series'
 import { median } from '../stats'
 import type { Rule } from '../types'
 
-/** How many pre-ex-date bars are sampled when judging the vendor's adjustment. */
-const MAX_FACTOR_BARS = 5
-
 /**
  * DIV_NOT_ADJUSTED — a dividend is registered, but the prices before the
  * ex-date show no adjustment (adjustmentFactor ≈ 1).
@@ -43,6 +40,8 @@ export const divNotAdjusted: Rule = {
       underAdjustmentRatio: 0.5,
       /** Minimum number of factored bars before the ex-date required to judge. */
       minBarsBefore: 3,
+      /** How many pre-ex-date bars are sampled when judging the vendor's adjustment. */
+      maxFactorBars: 5,
     },
     references: ['https://ranaroussi.github.io/yfinance/advanced/price_repair.html'],
   },
@@ -53,6 +52,8 @@ export const divNotAdjusted: Rule = {
       underAdjustmentRatio: number
       minBarsBefore: number
     }
+    // Added in 1.10: direct callers may still pass a params object without it.
+    const maxFactorBars = context.config.params.maxFactorBars ?? divNotAdjusted.meta.defaultParams.maxFactorBars!
     const findings: Finding[] = []
     const dividends = data.dividends ?? []
     const sorted = sortedBars(data.bars)
@@ -72,7 +73,7 @@ export const divNotAdjusted: Rule = {
       if (expectedAdjustment < minAdjustmentPct) continue
 
       const factorsBefore: number[] = []
-      for (let j = index - 1; j >= 0 && factorsBefore.length < MAX_FACTOR_BARS; j -= 1) {
+      for (let j = index - 1; j >= 0 && factorsBefore.length < maxFactorBars; j -= 1) {
         const factor = sorted[j]!.adjustmentFactor
         if (factor !== undefined && Number.isFinite(factor)) factorsBefore.push(factor)
       }

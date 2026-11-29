@@ -23,18 +23,13 @@ import type { Rule } from '../types'
  *
  * Severity tiering (2026-07-31 audit: 33 of the 50 clean symbols in our own
  * scoreboard were still penalized by ordinary earnings moves — the dual gate
- * alone was not enough): a spike with |z| ≥ 5 OR |return| ≥ 8% keeps the
- * configured severity; a milder outlier (past the z > 3.5 and ≥ 4% gates but
+ * alone was not enough): a spike with |z| ≥ fullSeverityZscore (5) OR
+ * |return| ≥ fullSeverityReturnPct (8%) keeps the configured severity; a milder outlier (past the z > 3.5 and ≥ 4% gates but
  * below both caps) is deliberately degraded to 'info' — statistically
  * anomalous, but within ordinary earnings-move magnitude and not worth a
  * warning. The engine preserves this deliberate severity unless the user
  * overrides the rule's severity.
  */
-
-/** |modified z-score| at or above which a spike keeps the rule's full severity. */
-const FULL_SEVERITY_ZSCORE = 5
-/** |return| at or above which a spike keeps the rule's full severity. */
-const FULL_SEVERITY_RETURN = 0.08
 
 export const returnSpike: Rule = {
   meta: {
@@ -59,6 +54,10 @@ export const returnSpike: Rule = {
        * ordinary — below ~4% a daily move needs no explanation.
        */
       minReturnPct: 0.04,
+      /** |modified z-score| at or above which a spike keeps the rule's full severity. */
+      fullSeverityZscore: 5,
+      /** |return| at or above which a spike keeps the rule's full severity. */
+      fullSeverityReturnPct: 0.08,
     },
     references: ['https://statsolvepro.com/outlier-detection-methods/'],
   },
@@ -70,6 +69,10 @@ export const returnSpike: Rule = {
       splitTolerance: number
       minReturnPct: number
     }
+    // Added in 1.10: direct callers may still pass a params object without them.
+    const defaults = returnSpike.meta.defaultParams
+    const fullSeverityZscore = context.config.params.fullSeverityZscore ?? defaults.fullSeverityZscore!
+    const fullSeverityReturnPct = context.config.params.fullSeverityReturnPct ?? defaults.fullSeverityReturnPct!
     const { medianReturn, madReturn, returns } = context.profile
     if (returns.length < minReturns) return []
 
@@ -90,7 +93,7 @@ export const returnSpike: Rule = {
       // caps, the move is an ordinary earnings-scale outlier — degrade it to
       // 'info' so a warning keeps meaning "stop and look" (see rule JSDoc).
       const fullSeverity =
-        Math.abs(zScore) >= FULL_SEVERITY_ZSCORE || Math.abs(observedReturn) >= FULL_SEVERITY_RETURN
+        Math.abs(zScore) >= fullSeverityZscore || Math.abs(observedReturn) >= fullSeverityReturnPct
       const severity = fullSeverity ? context.config.severity : 'info'
       findings.push({
         rule: 'RETURN_SPIKE',

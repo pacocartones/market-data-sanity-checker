@@ -2,7 +2,12 @@ import { actionForSeverity, type Finding } from '../../report/types'
 import type { Rule } from '../types'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const PEER_WINDOW_DAYS = 365 * 3
+
+/** The peer window in words: whole years as years (the default reads "3 years"), else days. */
+function describeWindow(days: number): string {
+  if (Number.isInteger(days / 365) && days > 0) return days === 365 ? '1 year' : `${days / 365} years`
+  return days === 1 ? '1 day' : `${days} days`
+}
 
 /** Counts positive regular payments by amount and selects median ranks. */
 class AmountRanks {
@@ -66,8 +71,10 @@ export const divSpecialMisclassified: Rule = {
       magnitudeRatio: 5,
       /** Min days from any other dividend for the payment to count as calendar-isolated. */
       isolationDays: 90,
-      /** Min regular dividends in the prior 3 years needed for a reliable median. */
+      /** Min regular dividends in the peer window needed for a reliable median. */
       minPeers: 4,
+      /** How far back, in days, the issuer's regular dividends are compared (3 years). */
+      peerWindowDays: 365 * 3,
     },
     references: ['https://ranaroussi.github.io/yfinance/advanced/price_repair.html'],
   },
@@ -78,6 +85,9 @@ export const divSpecialMisclassified: Rule = {
       isolationDays: number
       minPeers: number
     }
+    // Added in 1.10: direct callers may still pass a params object without it.
+    const peerWindowDays =
+      context.config.params.peerWindowDays ?? divSpecialMisclassified.meta.defaultParams.peerWindowDays!
     const findings: Finding[] = []
     const timed = (data.dividends ?? []).map((dividend, index) => ({
       dividend,
@@ -105,7 +115,7 @@ export const divSpecialMisclassified: Rule = {
     let windowStart = 0
     for (let cursor = 0; cursor < regular.length;) {
       const time = regular[cursor]!.time
-      while (windowStart < cursor && regular[windowStart]!.time < time - PEER_WINDOW_DAYS * DAY_MS) {
+      while (windowStart < cursor && regular[windowStart]!.time < time - peerWindowDays * DAY_MS) {
         ranks.change(regular[windowStart]!.dividend.amount, -1)
         windowStart += 1
       }
@@ -142,7 +152,7 @@ export const divSpecialMisclassified: Rule = {
         explanation:
           `Dividend of ${dividend.amount} on ${dividend.exDate} is tagged 'regular' but is ` +
           `${(dividend.amount / peerMedian).toFixed(1)}x the issuer's median regular payment ` +
-          `(${peerMedian} over the prior 3 years) and sits more than ${isolationDays} days away from any ` +
+          `(${peerMedian} over the prior ${describeWindow(peerWindowDays)}) and sits more than ${isolationDays} days away from any ` +
           `other dividend. That profile fits a special or capital-gains distribution mistagged as regular ` +
           `(documented in yfinance, e.g. the DODFX double-counted capital gains): it inflates trailing ` +
           `yields and corrupts payout-regularity signals. Review the classification against the issuer's ` +
