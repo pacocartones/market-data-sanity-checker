@@ -1,13 +1,15 @@
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { beforeAll, describe, expect, expectTypeOf, it } from 'vitest'
+import { ensureFreshBuild } from './helpers/built-cli'
 import type { z } from 'zod'
 import {
   REPORT_SCHEMA_NAMES,
+  RULE_ID_PATTERN,
   checkReportSchema,
   compareReportSchema,
   findingSchema,
@@ -21,6 +23,8 @@ import { parseMarketDataJson } from '../src/ingest/index'
 import { checkMarketData } from '../src/checker'
 import { compareDatasets } from '../src/compare/comparator'
 import * as library from '../src/index'
+import { registry } from '../src/rules/registry'
+import { compareRegistry } from '../src/compare/registry'
 
 /**
  * The published JSON Schemas of the check and compare reports (schemas/*.v1.json):
@@ -143,6 +147,108 @@ describe('report schemas: real reports validate', () => {
   })
 })
 
+describe('report schemas: constraints the 1.x producers guarantee', () => {
+  const finding = { rule: 'SPLIT_NOT_ADJUSTED', severity: 'critical', action: 'block', dimension: 'validity', explanation: 'x', occurrences: 3 } as const
+  const check: SanityReport = {
+    symbol: 'X',
+    source: 'test',
+    sanity_score: 60,
+    findings: [finding],
+    summary: { critical: 1, warning: 0, info: 0 },
+    generated_at: '2026-11-27T00:00:00.000Z',
+  }
+  const compare: ComparisonReport = {
+    symbol: 'X',
+    sources: ['a', 'b'],
+    consistency_score: 100,
+    compared_dates: 10,
+    only_in: { a: 0, b: 2 },
+    findings: [],
+    summary: { critical: 0, warning: 0, info: 0 },
+    generated_at: '2026-11-27T00:00:00.000Z',
+  }
+
+  function rejectedAt(schema: z.ZodType, value: unknown): PropertyKey[] | undefined {
+    const parsed = schema.safeParse(value)
+    expect(parsed.success).toBe(false)
+    return parsed.error?.issues[0]?.path
+  }
+
+  it('accepts the valid baselines, including boundary values', () => {
+    expect(checkReportSchema.safeParse(check).success).toBe(true)
+    expect(compareReportSchema.safeParse(compare).success).toBe(true)
+    expect(checkReportSchema.safeParse({ ...check, sanity_score: 0 }).success).toBe(true)
+    expect(checkReportSchema.safeParse({ ...check, sanity_score: 100 }).success).toBe(true)
+    expect(checkReportSchema.safeParse({ ...check, findings: [{ ...finding, occurrences: 1 }] }).success).toBe(true)
+    expect(checkReportSchema.safeParse({ ...check, generated_at: '2026-11-27T01:00:00+01:00' }).success).toBe(true)
+  })
+
+  it('every registered rule id and SCHEMA_INVALID match the rule id pattern', () => {
+    const ids = [...registry.map((rule) => rule.meta.id), ...compareRegistry.map((rule) => rule.meta.id), 'SCHEMA_INVALID']
+    expect(ids.length).toBeGreaterThan(30)
+    for (const id of ids) expect(id, id).toMatch(RULE_ID_PATTERN)
+  })
+
+  it('rejects a fractional count', () => {
+    expect(rejectedAt(checkReportSchema, { ...check, summary: { ...check.summary, critical: 1.5 } })).toEqual(['summary', 'critical'])
+    expect(rejectedAt(compareReportSchema, { ...compare, compared_dates: 9.5 })).toEqual(['compared_dates'])
+    expect(rejectedAt(compareReportSchema, { ...compare, only_in: { a: 0.5, b: 2 } })).toEqual(['only_in', 'a'])
+    expect(rejectedAt(checkReportSchema, { ...check, findings: [{ ...finding, occurrences: 2.5 }] })).toEqual(['findings', 0, 'occurrences'])
+  })
+
+  it('rejects a negative count and zero occurrences', () => {
+    expect(rejectedAt(checkReportSchema, { ...check, summary: { ...check.summary, info: -1 } })).toEqual(['summary', 'info'])
+    expect(rejectedAt(checkReportSchema, { ...check, findings: [{ ...finding, occurrences: 0 }] })).toEqual(['findings', 0, 'occurrences'])
+  })
+
+  it('rejects a score outside 0-100 or fractional', () => {
+    expect(rejectedAt(checkReportSchema, { ...check, sanity_score: 101 })).toEqual(['sanity_score'])
+    expect(rejectedAt(checkReportSchema, { ...check, sanity_score: -5 })).toEqual(['sanity_score'])
+    expect(rejectedAt(checkReportSchema, { ...check, sanity_score: 59.5 })).toEqual(['sanity_score'])
+    expect(rejectedAt(compareReportSchema, { ...compare, consistency_score: 101 })).toEqual(['consistency_score'])
+  })
+
+  it('rejects a malformed timestamp', () => {
+    for (const generated_at of ['27/11/2026', '2026-11-27', '2026-11-27T00:00:00', '2026-02-30T00:00:00Z', 'yesterday']) {
+      expect(rejectedAt(checkReportSchema, { ...check, generated_at }), generated_at).toEqual(['generated_at'])
+      expect(rejectedAt(compareReportSchema, { ...compare, generated_at }), generated_at).toEqual(['generated_at'])
+    }
+  })
+
+  it('rejects a lower-case or malformed rule id', () => {
+    for (const rule of ['split_not_adjusted', 'Split_Not_Adjusted', '_SPLIT', 'SPLIT_', 'SPLIT__ADJUSTED', '1SPLIT', '']) {
+      expect(rejectedAt(checkReportSchema, { ...check, findings: [{ ...finding, rule }] }), rule).toEqual(['findings', 0, 'rule'])
+    }
+  })
+
+  it('carries the same constraints in the published JSON Schemas', () => {
+    type Node = Record<string, unknown> & { properties: Record<string, Record<string, unknown> & { properties?: Record<string, Record<string, unknown>> }> }
+    const checkJson = reportJsonSchema('check') as Node
+    const compareJson = reportJsonSchema('compare') as Node
+    const findingJson = (checkJson.properties.findings as { items: Node }).items
+    expect(checkJson.properties.sanity_score).toMatchObject({ type: 'integer', minimum: 0, maximum: 100 })
+    expect(compareJson.properties.consistency_score).toMatchObject({ type: 'integer', minimum: 0, maximum: 100 })
+    expect(compareJson.properties.compared_dates).toMatchObject({ type: 'integer', minimum: 0 })
+    expect(compareJson.properties.only_in).toMatchObject({ additionalProperties: { type: 'integer', minimum: 0 } })
+    expect(findingJson.properties.occurrences).toMatchObject({ type: 'integer', minimum: 1 })
+    for (const json of [checkJson, compareJson]) {
+      for (const severity of ['critical', 'warning', 'info']) {
+        expect(json.properties.summary!.properties![severity]).toMatchObject({ type: 'integer', minimum: 0 })
+      }
+      expect(json.properties.generated_at).toMatchObject({ type: 'string', format: 'date-time' })
+      const pattern = new RegExp(json.properties.generated_at!.pattern as string)
+      expect(pattern.test('2026-11-27T00:00:00.000Z')).toBe(true)
+      expect(pattern.test('2026-11-27')).toBe(false)
+    }
+    const rulePattern = new RegExp(findingJson.properties.rule!.pattern as string)
+    expect(rulePattern.test('SCHEMA_INVALID')).toBe(true)
+    expect(rulePattern.test('schema_invalid')).toBe(false)
+    // Objects stay open and optional fields stay optional (README stability promise).
+    expect(findingJson.required).toEqual(['rule', 'severity', 'action', 'dimension', 'explanation'])
+    for (const json of [checkJson, compareJson, findingJson]) expect(json.additionalProperties).toBeUndefined()
+  })
+})
+
 interface CliResult {
   code: number
   stdout: string
@@ -169,11 +275,7 @@ async function runCli(args: string[]): Promise<CliResult> {
 
 describe('report schemas: CLI', () => {
   beforeAll(async () => {
-    try {
-      await access(CLI)
-    } catch {
-      await execFileAsync('pnpm build', { cwd: REPO_ROOT, timeout: 120_000, shell: true })
-    }
+    await ensureFreshBuild()
   }, 180_000)
 
   it('mdsc check --format json output validates', async () => {

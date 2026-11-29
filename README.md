@@ -61,6 +61,7 @@ That's the whole loop: **score** (0–100), **findings** (what's suspicious, why
 evidence), **action** (`block` / `flag` / `review`). See [docs/examples.md](docs/examples.md)
 for real caught-in-the-wild cases — the phantom −50% split crash, the $185 Berkshire tick,
 pence/pounds ×100 — each reproducible from the shipped fixtures.
+Starting from a yfinance, Alpha Vantage or JSON export? See [docs/recipes.md](docs/recipes.md).
 
 ## Why this exists
 
@@ -107,15 +108,17 @@ npm install market-data-sanity-checker   # or: pnpm add market-data-sanity-check
 ### CLI
 
 ```bash
-# check a CSV of OHLCV bars (date,open,high,low,close,volume — headers are auto-mapped)
-mdsc check --file aapl.csv --symbol AAPL --source yahoo
+# check a CSV of OHLCV bars (date,open,high,low,close,volume — headers are auto-mapped;
+# yfinance-style Dividends and Stock Splits columns are read too)
+mdsc check --file aapl.csv --symbol AAPL --source yahoo --currency USD
+# --symbol, --source and --currency are fallbacks for files: a JSON dataset's own values win
 
 # fetch and check straight from a provider (no API key needed for Yahoo)
 mdsc check --provider yahoo --symbol AAPL --range 1y
 
 # compare two sources for the same symbol
 mdsc compare --symbol AAPL --providers yahoo,alpha-vantage
-mdsc compare --files yahoo-aapl.json,stooq-aapl.csv
+mdsc compare --files yahoo-aapl.json,stooq-aapl.csv --currency USD
 # (PowerShell: quote values with commas — "yahoo,alpha-vantage" — or the shell swallows the comma)
 
 # machine-readable report
@@ -219,7 +222,8 @@ Fail a workflow when a data file is bad, with the score and finding counts in th
 Pin the full commit SHA, as above, rather than the moving `v1` tag: a tag can be moved, a SHA
 cannot. The `v1` tag follows the latest 1.x release of the action.
 
-Inputs: `file` (required), `fail-on`, `min-score`, `symbol`, `source`, `html` (also write the
+Inputs: `file` (required), `fail-on`, `min-score`, `symbol`, `source`, `currency` (ISO 4217
+code such as `USD` or `GBX` for a file without one, like `--currency`), `html` (also write the
 dashboard), `version` (npm version to run; default is the exact version released with the action ref you use, set a major such as `1` to follow updates) and `setup-node` (default `true`,
 installs Node 22). Outputs: `score`, `critical`, `warning`, `info` and `report` (path of the
 JSON report). Critical findings always fail the step; to report without failing the job, set
@@ -230,7 +234,7 @@ JSON report). Critical findings always fail the step; to report without failing 
 ```ts
 import { ingestFile, marketDataSetSchema, checkMarketData } from 'market-data-sanity-checker'
 
-const raw = await ingestFile('aapl.csv', { symbol: 'AAPL', source: 'yahoo' })
+const raw = await ingestFile('aapl.csv', { symbol: 'AAPL', source: 'yahoo', currency: 'USD' })
 const dataset = marketDataSetSchema.parse(raw)
 const report = checkMarketData(dataset)
 
@@ -314,6 +318,18 @@ import { checkReportSchema, compareReportSchema } from 'market-data-sanity-check
 const report = checkReportSchema.parse(JSON.parse(stdout))
 ```
 
+Any JSON Schema 2020-12 validator works too, for example in a CI step that checks a stored report
+(here [`check-jsonschema`](https://github.com/python-jsonschema/check-jsonschema)):
+
+```sh
+mdsc schema check > check-report.schema.json
+check-jsonschema --schemafile check-report.schema.json report.json
+```
+
+With [Ajv](https://ajv.js.org/) in strict mode, pass `allowUnionTypes: true` (and add
+`ajv-formats` so `date-time` is checked): `where` values may be a string or a number, which the
+schemas write as a type array, and strict Ajv refuses that without the option.
+
 **Stability:** the v1 schemas describe the 1.x output. A 1.x minor release may add optional
 fields (objects allow extra properties, so v1 still validates), but never removes, renames or
 retypes one. A breaking change to the output comes with a v2 schema and a major version
@@ -345,19 +361,19 @@ compare rules. Full details with defaults and references: `mdsc rules` (or
 | Rule | Severity | What it catches |
 |---|---|---|
 | `SPLIT_NOT_ADJUSTED` ⭐ | critical | Price jump matching a split ratio with no split registered (phantom −50% "crashes") |
-| `PRICE_SPIKE_INTRADAY` | critical | Isolated bad ticks: far outside the neighbourhood AND reverted next session (Berkshire 2024) |
+| `PRICE_SPIKE_INTRADAY` | critical / warning | Isolated bad ticks: far outside the neighbourhood AND reverted next session (Berkshire 2024). `critical` only for a gross tick (≥ 50% from the median) that fully reverts (next close within 3%); otherwise `warning`, since it may be a real move to check against a second source |
 | `PRICE_NONPOSITIVE` | critical | Zero/negative/NaN prices |
 | `OHLC_INCONSISTENT` | critical | `high < low`, open/close outside [low, high] |
 | `VOLUME_NEGATIVE` | critical | Negative or non-finite volume |
 | `TS_DUPLICATED` | critical | Two bars for the same timestamp |
 | `RETURN_SPIKE` | warning / info | Robust statistical outlier returns (modified z-score), deduplicated against splits |
 | `CURRENCY_SCALE_SUSPECT` | warning | Persistent ~100× level shifts — pence/pounds (GBX/GBP) block confusion |
-| `STALE_PRICE` | warning | Identical close for 3+ sessions with volume — frozen feed (`info` when the price is frozen with volume 0 for more than 10 sessions) |
+| `STALE_PRICE` | warning / info | Identical close for 3+ sessions with volume — frozen feed (`info` when the price is frozen with volume 0 for more than 10 sessions) |
 | `BAR_MISSING` | warning | Gaps of a full trading week or more |
 | `BAR_ON_WEEKEND` | info | Daily bar dated on a non-trading weekday (usually a timezone shift). Bars with a time of day are skipped; the rule reads daily, date-only bars |
 | `TS_UNORDERED` | warning | Bars out of chronological order |
 | `ZERO_VOLUME_MOVED` | warning | Zero volume but price moved intraday |
-| `INSUFFICIENT_DATA` | warning | Too few bars to evaluate plausibility — the score reflects absence of evidence |
+| `INSUFFICIENT_DATA` | warning / critical | Too few bars to evaluate plausibility — the score reflects absence of evidence (critical when there are no bars) |
 
 ### Corporate actions (9)
 
@@ -367,7 +383,7 @@ compare rules. Full details with defaults and references: `mdsc rules` (or
 | `DIV_DUPLICATED` | warning | Same dividend recorded twice within days (ALC.SW 2023) |
 | `EXDATE_MISPLACED` | warning | No price drop on the registered ex-date, matching drop days later (TETY.ST) |
 | `DIV_NOT_ADJUSTED` | warning | Dividend registered but pre-ex-date prices unadjusted (8TRA.DE, 1398.HK) |
-| `DIV_SCALE_100X` | warning | Single dividend implausibly large — ×100 pence/pounds error (HLCL.L, LTI.L) |
+| `DIV_SCALE_100X` | warning / info | Single dividend implausibly large — ×100 pence/pounds error (HLCL.L, LTI.L); info when the dividend is tagged special |
 | `DIV_YIELD_IMPOSSIBLE` | warning | TTM dividend yield above the 20% plausibility bound |
 | `DIV_SPECIAL_MISCLASSIFIED` | info | "Regular" dividend that is an extreme outlier vs the issuer's own history |
 | `SPLIT_RATIO_IMPROBABLE` | warning / info | Split ratio extreme or 1:1; near-1 ratios flagged as probable spin-offs (info) |
@@ -387,7 +403,7 @@ compare rules. Full details with defaults and references: `mdsc rules` (or
 | Rule | Severity | What it catches |
 |---|---|---|
 | `CURRENCY_SUSPECT` | warning / info | GBP label on pence-looking prices; currency absent (info) |
-| `SYMBOL_MAPPING_SUSPECT` | warning | ISIN checksum invalid; ISIN country inconsistent with exchange (ticker reuse) |
+| `SYMBOL_MAPPING_SUSPECT` | warning | ISIN checksum invalid; ISIN country inconsistent with exchange (ticker reuse). The ISIN check is case-insensitive. |
 | `DIVIDEND_FX_MISMATCH` | warning | Dividend currency differs from the series currency (Shell pays USD, trades GBX) |
 
 ### Compare (multi-source, 8)
