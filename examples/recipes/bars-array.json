@@ -1,0 +1,12 @@
+[
+  { "timestamp": "2025-03-03", "open": 75.2, "high": 75.9, "low": 74.8, "close": 75.6, "volume": 820400 },
+  { "timestamp": "2025-03-04", "open": 75.6, "high": 76.1, "low": 75.1, "close": 75.4, "volume": 790150 },
+  { "timestamp": "2025-03-05", "open": 75.4, "high": 75.8, "low": 74.9, "close": 75.7, "volume": 805330 },
+  { "timestamp": "2025-03-06", "open": 75.7, "high": 76.3, "low": 75.3, "close": 76.0, "volume": 842710 },
+  { "timestamp": "2025-03-07", "open": 76.0, "high": 76.4, "low": 75.5, "close": 75.8, "volume": 768920 },
+  { "timestamp": "2025-03-10", "open": 75.8, "high": 76.2, "low": 75.2, "close": 75.5, "volume": 811060 },
+  { "timestamp": "2025-03-11", "open": 75.5, "high": 76.0, "low": 75.0, "close": 75.9, "volume": 799480 },
+  { "timestamp": "2025-03-12", "open": 75.9, "high": 76.5, "low": 75.6, "close": 76.2, "volume": 830270 },
+  { "timestamp": "2025-03-13", "open": 76.2, "high": 76.6, "low": 75.7, "close": 75.9, "volume": 774390 },
+  { "timestamp": "2025-03-14", "open": 75.9, "high": 76.3, "low": 75.4, "close": 76.1, "volume": 802150 }
+]
