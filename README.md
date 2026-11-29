@@ -123,6 +123,7 @@ mdsc check --provider yahoo --symbol AAPL --range 1y
 # compare two sources for the same symbol
 mdsc compare --symbol AAPL --providers yahoo,alpha-vantage
 mdsc compare --files yahoo-aapl.json,stooq-aapl.csv --currency USD
+mdsc compare --files lse-pence.csv,lse-pounds.csv --currency GBX,GBP   # one currency per file, in --files order
 # (PowerShell: quote values with commas — "yahoo,alpha-vantage" — or the shell swallows the comma)
 
 # machine-readable report

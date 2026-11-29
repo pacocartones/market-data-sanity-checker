@@ -26,6 +26,8 @@ const PLACEHOLDERS: Record<string, string> = {
   'aapl.json': 'bars-array.json',
   'yahoo-aapl.json': 'bars-array.json',
   'stooq-aapl.csv': 'ohlcv-valid.csv',
+  'lse-pence.csv': 'ohlcv-valid.csv',
+  'lse-pounds.csv': 'ohlcv-valid.csv',
 }
 
 export function readmeCommands(markdown: string): string[] {
