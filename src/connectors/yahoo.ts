@@ -1,4 +1,5 @@
 import type { Bar, Dividend, MarketDataSet, Split } from '../schema/market-data'
+import { schemaCurrencyLabel } from '../schema/vendor-currency'
 import {
   assertProviderCollectionLimit,
   ConnectorError,
@@ -171,7 +172,10 @@ export function parseYahooChart(payload: unknown, requestedSymbol: string): Mark
     bars,
   }
   if (typeof meta.exchangeName === 'string') dataset.exchange = meta.exchangeName
-  if (typeof meta.currency === 'string') dataset.currency = meta.currency
+  // Yahoo writes sub-units in mixed case (`GBp` for London pence, `ZAc` for Johannesburg
+  // cents), which the schema rejects. Store the schema form (GBX, ZAC); only the label
+  // changes, prices are not rescaled, and any other label is kept as Yahoo sent it.
+  if (typeof meta.currency === 'string') dataset.currency = schemaCurrencyLabel(meta.currency)
   if (dividends.length > 0) dataset.dividends = dividends.sort((a, b) => a.exDate.localeCompare(b.exDate))
   if (splits.length > 0) dataset.splits = splits.sort((a, b) => a.exDate.localeCompare(b.exDate))
   return dataset
