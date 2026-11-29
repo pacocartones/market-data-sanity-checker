@@ -6,6 +6,7 @@ name: Commit policy
 #    identities its default maintainer-patterns catch) use exactly the maintainer name
 #    and noreply email, and carry no AI attribution trailer or footer;
 #  - branches of this repository follow the shared branch-pattern (standards v2).
+#  - a pull request opened by the maintainer has a Conventional Commits title.
 # Contributors and fork branches are not checked.
 # The job keeps the id and name `branch-rule` / "branch rule" because the main ruleset
 # requires the check "branch rule / Commit policy" by that name.
@@ -15,6 +16,8 @@ name: Commit policy
 # bump both in the same pull request.
 on:
   pull_request:
+    # `edited`: a corrected title is checked again without a new commit.
+    types: [opened, edited, synchronize, reopened]
 
 permissions:
   contents: read
@@ -24,4 +27,4 @@ jobs:
     name: branch rule
     permissions:
       contents: read
-    uses: pacocartones/.github/.github/workflows/commit-policy.yml@7e75f24fe71f90523ede06715dfcbb40a4c3b67f # main 2026-11-29
+    uses: pacocartones/.github/.github/workflows/commit-policy.yml@f8d4c64dd3c19ea660870b2e7ae65c309e19bd04 # main 2026-11-29
