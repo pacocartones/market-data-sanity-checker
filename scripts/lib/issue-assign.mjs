@@ -1,7 +1,11 @@
 // Decisions for "/take" and "/release" in issue comments (.github/workflows/issue-assign.yml).
 // No I/O of its own: every GitHub call is passed in as `gh`, so tests drive it without network.
+import { setTimeout as sleep } from 'node:timers/promises'
 
 export const MAX_OPEN = 2
+/** Extra reads of an `assigned` event the API does not return yet, and the pause before each. */
+export const EVENT_RETRIES = 3
+export const EVENT_RETRY_MS = 2000
 
 export const messages = {
   alreadyAssigned: (author, assignee) =>
@@ -23,15 +27,13 @@ export function parseCommand(body) {
 /**
  * The issues a person keeps when they hold more than MAX_OPEN: the first MAX_OPEN by the time of
  * their latest `assigned` event. Ties in the same second go by the event id (GitHub numbers events in
- * the order it creates them), then by issue number. An issue without a known event sorts first, so
- * an assignment that cannot be dated is never the one taken back.
- * @param {Array<{ number: number, assignedAt: string | null, eventId: number | null }>} issues
+ * the order it creates them), then by issue number. Every issue must have its event: handleComment
+ * fails rather than guess the order of an issue it cannot date.
+ * @param {Array<{ number: number, assignedAt: string, eventId: number }>} issues
  */
 export function keptIssues(issues, max = MAX_OPEN) {
-  const time = (i) => (i.assignedAt ? Date.parse(i.assignedAt) : -Infinity)
-  const id = (i) => (i.eventId ?? -Infinity)
   return [...issues]
-    .sort((a, b) => time(a) - time(b) || id(a) - id(b) || a.number - b.number)
+    .sort((a, b) => Date.parse(a.assignedAt) - Date.parse(b.assignedAt) || a.eventId - b.eventId || a.number - b.number)
     .slice(0, max)
     .map((i) => i.number)
 }
@@ -57,9 +59,10 @@ export function sameLogin(a, b) {
  *   listOpenAssigned(login) -> [{ number, pull_request? }]   (open issues assigned to login)
  *   assignedEvent(number, login) -> { id, created_at } | null  (latest `assigned` event of login)
  *   addAssignee(number, login), removeAssignee(number, login), comment(number, body)
+ * `pause(ms)` waits before reading a missing `assigned` event again; tests pass one that does not wait.
  * Returns a short description of what happened, for the job log.
  */
-export async function handleComment({ issue, author, body }, gh) {
+export async function handleComment({ issue, author, body }, gh, { pause = sleep } = {}) {
   const command = parseCommand(body)
   if (!command) return 'not a command'
   const current = await gh.getIssue(issue)
@@ -88,24 +91,33 @@ export async function handleComment({ issue, author, body }, gh) {
   await gh.addAssignee(issue, author)
   // Runs for different issues are parallel, so count again now that this one is assigned.
   let after
+  let undone = false
   try {
     after = await openIssues(gh, author)
     if (!after.includes(issue)) after.push(issue)
     if (after.length > MAX_OPEN) {
       const dated = []
       for (const number of after) {
-        const event = await gh.assignedEvent(number, author)
-        dated.push({ number, assignedAt: event?.created_at ?? null, eventId: event?.id ?? null })
+        const event = await datedEvent(gh, number, author, pause)
+        dated.push({ number, assignedAt: event.created_at, eventId: event.id })
       }
       if (!keptIssues(dated).includes(issue)) {
         await gh.removeAssignee(issue, author)
-        await gh.comment(issue, messages.limit(author, after.length - 1))
-        return 'take: undone, over the limit after the recount'
+        undone = true
       }
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     throw new Error(`issue-assign: #${issue} was assigned to @${author} but the check after assigning failed, so no reply was posted; check the assignment and the limit by hand (${reason})`, { cause: error })
+  }
+  if (undone) {
+    try {
+      await gh.comment(issue, messages.limit(author, after.length - 1))
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new Error(`issue-assign: #${issue} was unassigned from @${author} again because the recount found them over the limit, but the limit reply could not be posted; tell them by hand (${reason})`, { cause: error })
+    }
+    return 'take: undone, over the limit after the recount'
   }
   await gh.comment(issue, messages.assigned(author))
   return 'take: assigned'
@@ -113,4 +125,15 @@ export async function handleComment({ issue, author, body }, gh) {
 
 async function openIssues(gh, login) {
   return (await gh.listOpenAssigned(login)).filter((i) => !i.pull_request).map((i) => i.number)
+}
+
+/** The `assigned` event of `login` on an issue, read again up to EVENT_RETRIES times while missing. */
+async function datedEvent(gh, number, login, pause) {
+  let event = await gh.assignedEvent(number, login)
+  for (let retry = 0; !event && retry < EVENT_RETRIES; retry++) {
+    await pause(EVENT_RETRY_MS)
+    event = await gh.assignedEvent(number, login)
+  }
+  if (!event) throw new Error(`no assigned event of @${login} on #${number} after ${EVENT_RETRIES + 1} reads, so the order of the assignments is unknown`)
+  return event
 }

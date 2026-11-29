@@ -47,8 +47,10 @@ export function evaluate({ issue, login, timeline, now, maintainers }) {
   const pullRequest = timeline.some((e) => {
     const pr = e?.event === 'cross-referenced' ? e.source?.issue : null
     if (!pr?.pull_request || !sameLogin(pr.user?.login, login)) return false
-    if (!(pr.state === 'open' || pr.pull_request.merged_at)) return false
-    return Date.parse(pr.created_at) >= since
+    // Open: counts whenever it was opened. Merged: only at or after the assignment. Closed: never.
+    if (pr.state === 'open') return true
+    const mergedAt = pr.pull_request.merged_at
+    return Boolean(mergedAt) && Date.parse(mergedAt) >= since
   })
   if (pullRequest) return { remind: false, reason: 'pull request by the assignee' }
   const spoke = comments.some((c) => sameLogin(c.user?.login ?? c.actor?.login, login) && Date.parse(c.created_at) >= since)
