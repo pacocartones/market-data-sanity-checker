@@ -18,7 +18,7 @@ inputs:
     required: false
     default: ""
   symbol:
-    description: Symbol override for the file (optional)
+    description: Symbol for a file that has none, such as a CSV (optional; a JSON dataset's own symbol wins)
     required: false
     default: ""
   source:

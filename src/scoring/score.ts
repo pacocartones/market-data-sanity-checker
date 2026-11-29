@@ -16,11 +16,19 @@ export const SEVERITY_PENALTY: Record<Severity, number> = {
   info: 5,
 }
 
+/**
+ * 100 minus the findings' penalties, floored at 0; it expects one finding per rule (a rule
+ * that fired many times carries `occurrences`), so a rule listed twice would be penalized twice.
+ */
 export function computeSanityScore(findings: readonly Finding[]): number {
   const penalty = findings.reduce((sum, finding) => sum + SEVERITY_PENALTY[finding.severity], 0)
   return Math.max(0, 100 - penalty)
 }
 
+/**
+ * Per-severity count of findings; it expects one finding per rule, so each count is a
+ * number of distinct rules, not of occurrences.
+ */
 export function summarize(findings: readonly Finding[]): Record<Severity, number> {
   const summary: Record<Severity, number> = { critical: 0, warning: 0, info: 0 }
   for (const finding of findings) summary[finding.severity] = (summary[finding.severity] ?? 0) + 1
