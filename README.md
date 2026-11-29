@@ -61,6 +61,7 @@ That's the whole loop: **score** (0–100), **findings** (what's suspicious, why
 evidence), **action** (`block` / `flag` / `review`). See [docs/examples.md](docs/examples.md)
 for real caught-in-the-wild cases — the phantom −50% split crash, the $185 Berkshire tick,
 pence/pounds ×100 — each reproducible from the shipped fixtures.
+Starting from a yfinance, Alpha Vantage or JSON export? See [docs/recipes.md](docs/recipes.md).
 
 ## Why this exists
 
