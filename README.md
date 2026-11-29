@@ -222,10 +222,21 @@ Fail a workflow when a data file is bad, with the score and finding counts in th
 Pin the full commit SHA, as above, rather than the moving `v1` tag: a tag can be moved, a SHA
 cannot. The `v1` tag follows the latest 1.x release of the action.
 
-Inputs: `file` (required), `fail-on`, `min-score`, `symbol`, `source`, `currency` (ISO 4217
-code such as `USD` or `GBX` for a file without one, like `--currency`), `html` (also write the
-dashboard), `version` (npm version to run; default is the exact version released with the action ref you use, set a major such as `1` to follow updates) and `setup-node` (default `true`,
-installs Node 22). Outputs: `score`, `critical`, `warning`, `info` and `report` (path of the
+Inputs:
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `file` | required | Path to the `.csv` or `.json` file to check. |
+| `fail-on` | `critical` | Fail the step on findings at or above this severity: `critical`, `warning` or `info`. |
+| `min-score` | empty | Fail the step when the `sanity_score` is below this value (0-100). |
+| `symbol` | empty | Symbol for a file that has none, such as a CSV; a JSON dataset's own symbol wins. |
+| `source` | empty | Data source name recorded as provenance. |
+| `currency` | empty | Trading currency (ISO 4217, e.g. `USD`, `GBX` for pence) for a file that has none, like `--currency`. |
+| `html` | empty | Also write the self-contained HTML dashboard to this path. |
+| `version` | empty | npm package version to run (major, major.minor or exact); empty runs the exact version released with the action ref you use, a major such as `1` follows updates. |
+| `setup-node` | `true` | Install Node.js 22 with `actions/setup-node`; set `false` if the job already provides Node >= 22.12. |
+
+Outputs: `score`, `critical`, `warning`, `info` and `report` (path of the
 JSON report). Critical findings always fail the step; to report without failing the job, set
 `continue-on-error: true` on it.
 

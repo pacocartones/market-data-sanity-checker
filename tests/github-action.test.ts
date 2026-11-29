@@ -33,10 +33,16 @@ interface ActionResult {
 
 let dir = ''
 
-/** Runs action/run.sh with MDSC_* inputs; non-zero exits resolve with their code. */
+/**
+ * Runs action/run.sh with MDSC_* inputs; non-zero exits resolve with their code.
+ * Each call starts with empty output and summary files, so the outputs and the
+ * summary it returns are that call's own, never left over from an earlier call.
+ */
 async function runAction(env: Record<string, string>): Promise<ActionResult> {
   const outputPath = join(dir, 'output.txt')
   const summaryPath = join(dir, 'summary.md')
+  await writeFile(outputPath, '', 'utf8')
+  await writeFile(summaryPath, '', 'utf8')
   const fullEnv = {
     PATH: process.env.PATH ?? '',
     RUNNER_TEMP: dir,
@@ -215,6 +221,25 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
         `mdsc: CSV is missing required column(s): timestamp. Found columns: ${terminalSafeHeader}, open, high, low, close\n`,
       )
       expect(result.stdout).toContain('::error title=market-data-sanity-checker::mdsc produced no report')
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    'returns only its own outputs and summary when called again in the same test',
+    async () => {
+      const first = await runAction({ MDSC_FILE: fixture('ohlcv-valid.csv') })
+      expect(first.code).toBe(0)
+      expect(first.outputs.score).toBe('80')
+      expect(first.summary).toContain('market-data-sanity-checker: passed')
+
+      const csv = join(dir, 'no-report.csv')
+      await writeFile(csv, 'when,open,high,low,close\n2024-01-02,100,101,99,100.5\n', 'utf8')
+      const second = await runAction({ MDSC_FILE: csv })
+      expect(second.code).toBe(2)
+      expect(second.stdout).toContain('mdsc produced no report')
+      expect(second.outputs).toEqual({})
+      expect(second.summary).toBe('')
     },
     TIMEOUT_MS,
   )
