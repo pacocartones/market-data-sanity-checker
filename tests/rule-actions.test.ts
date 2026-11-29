@@ -137,6 +137,8 @@ const pairCases: PairCase[] = [
     a: { ...base, splits: [{ exDate: '2024-01-10', numerator: 2, denominator: 1 }] },
     b: base,
   },
+  { name: 'different currencies', a: { ...base, currency: 'USD' }, b: { ...base, currency: 'EUR' } },
+  { name: 'one side without a currency (info)', a: base, b: { symbol: base.symbol, source: base.source, bars: base.bars } },
 ]
 
 function assertActions(findings: Finding[], label: string): void {
@@ -191,6 +193,8 @@ describe('rule actions follow severity on direct check() calls', () => {
     const expected: Array<[string, Severity]> = [
       ['INSUFFICIENT_DATA', 'critical'],
       ['INSUFFICIENT_OVERLAP', 'critical'],
+      ['CURRENCY_MISMATCH', 'info'],
+      ['CURRENCY_MISMATCH', 'warning'],
       ['RETURN_SPIKE', 'info'],
       ['STALE_PRICE', 'info'],
       ['CURRENCY_SUSPECT', 'info'],

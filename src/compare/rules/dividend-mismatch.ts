@@ -1,6 +1,7 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import type { CompareRule } from '../types'
 import { createDateWindowIndex } from '../date-window-index'
+import { currenciesDiffer } from '../currency'
 
 /**
  * DIVIDEND_MISMATCH — a dividend present in one source is missing or carries
@@ -39,6 +40,9 @@ export const dividendMismatch: CompareRule = {
     const indexA = createDateWindowIndex(dividendsA)
     const indexB = createDateWindowIndex(dividendsB)
 
+    // Two different currency labels: amounts are not comparable, CURRENCY_MISMATCH owns the pair.
+    // Only the amount branch stands down; a dividend missing from one side is unit-free.
+    const compareAmounts = !currenciesDiffer(a, b)
     const findings: Finding[] = []
 
     for (const dividend of dividendsA) {
@@ -61,7 +65,7 @@ export const dividendMismatch: CompareRule = {
       }
       const scale = Math.max(Math.abs(dividend.amount), Math.abs(match.amount))
       const divergence = scale === 0 ? 0 : Math.abs(dividend.amount - match.amount) / scale
-      if (divergence > amountTolerancePct) {
+      if (compareAmounts && divergence > amountTolerancePct) {
         findings.push({
           rule: 'DIVIDEND_MISMATCH',
           severity: context.config.severity,

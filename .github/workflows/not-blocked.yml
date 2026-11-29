@@ -1,0 +1,15 @@
+name: Not blocked
+
+# Fails while the pull request carries the `blocked` label, so a blocked pull request cannot be
+# merged; removing the label reruns it. The check lives in the shared standard
+# (pacocartones/.github, not-blocked.yml): no checkout and no token, it only reads label names.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  not-blocked:
+    permissions: {}
+    uses: pacocartones/.github/.github/workflows/not-blocked.yml@8a6a0c4335457787cb9e32bfdbd43bf936e6cf63 # main 2026-11-29

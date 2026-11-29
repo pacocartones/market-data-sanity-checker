@@ -275,6 +275,10 @@ const swapKeys = (evidence: Evidence, x: string, y: string): Evidence => {
  * - VOLUME_DIVERGENCE: max / min is symmetric; same median and worst date.
  * - DIVIDEND_MISMATCH, SPLIT_MISMATCH: reason missing_in_a <-> missing_in_b with amount_a <-> amount_b
  *   (ratio_a <-> ratio_b). See ASYMMETRIC below for their amount/ratio sub-case.
+ * - CURRENCY_MISMATCH: compares the two labels and, for a sub-unit pair, the major/sub-unit ratio
+ *   (orientation-free), so severity and reason are symmetric; reason currency_missing_a <->
+ *   currency_missing_b, evidence currency_a <-> currency_b. Its observed_ratio is close_a / close_b, so
+ *   swapping inverts it: see INVERTED_RATIO below.
  */
 const SWAP: Record<string, (evidence: Evidence) => Evidence> = {
   SYMBOL_MISMATCH: (e) => swapKeys(e, 'symbol_a', 'symbol_b'),
@@ -285,10 +289,39 @@ const SWAP: Record<string, (evidence: Evidence) => Evidence> = {
   VOLUME_DIVERGENCE: (e) => e,
   DIVIDEND_MISMATCH: (e) => swapKeys(swapReason(e), 'amount_a', 'amount_b'),
   SPLIT_MISMATCH: (e) => swapKeys(swapReason(e), 'ratio_a', 'ratio_b'),
+  CURRENCY_MISMATCH: (e) => swapKeys(swapReason(e), 'currency_a', 'currency_b'),
 }
 function swapReason(evidence: Evidence): Evidence {
-  const reason = { missing_in_a: 'missing_in_b', missing_in_b: 'missing_in_a' }[String(evidence.reason)]
+  const reason = {
+    missing_in_a: 'missing_in_b',
+    missing_in_b: 'missing_in_a',
+    currency_missing_a: 'currency_missing_b',
+    currency_missing_b: 'currency_missing_a',
+  }[String(evidence.reason)]
   return reason === undefined ? evidence : { ...evidence, reason }
+}
+
+/**
+ * Evidence fields that are a ratio a / b, per rule. Swapping a and b inverts them, and the value is
+ * rounded to 4 decimals, so the inverse cannot be recovered exactly from the evidence: the canonical
+ * key keeps only whether the field is a number or null, and `assertInvertedRatios` checks that the two
+ * runs' values are inverses within the rounding error.
+ */
+const INVERTED_RATIO: Record<string, string> = { CURRENCY_MISMATCH: 'observed_ratio' }
+const withoutRatio = (id: string, evidence: Evidence): Evidence => {
+  const field = INVERTED_RATIO[id]
+  if (field === undefined || !(field in evidence)) return evidence
+  return { ...evidence, [field]: typeof evidence[field] === 'number' ? 'number' : evidence[field] }
+}
+function assertInvertedRatios(id: string, forward: Finding[], backward: Finding[]): void {
+  const field = INVERTED_RATIO[id]
+  if (field === undefined) return
+  // These rules report at most one occurrence per pair (checked by the key comparison).
+  const x = forward[0]?.evidence?.[field]
+  const y = backward[0]?.evidence?.[field]
+  if (typeof x !== 'number' || typeof y !== 'number' || x <= 0 || y <= 0) return
+  // Each value carries up to 5e-5 of absolute rounding error.
+  expect(Math.abs(Math.log(x) + Math.log(y)), `${id} ${field}: ${x} vs ${y}`).toBeLessThanOrEqual(5e-5 / x + 5e-5 / y + 1e-9)
 }
 
 /**
@@ -321,9 +354,11 @@ function assertSymmetric(a: MarketDataSet, b: MarketDataSet, oneToOne: boolean):
     const forward = occurrencesOf(rule, a, b)
     const backward = occurrencesOf(rule, b, a)
     const twoSided = (finding: Finding) => !ONE_SIDED_REASONS.has(String(finding.evidence?.reason))
-    expect(backward.filter(twoSided).map((finding) => key(finding, SWAP[id]!(finding.evidence ?? {}))).sort(), id).toEqual(
-      forward.filter(twoSided).map((finding) => key(finding)).sort(),
-    )
+    expect(
+      backward.filter(twoSided).map((finding) => key(finding, withoutRatio(id, SWAP[id]!(finding.evidence ?? {})))).sort(),
+      id,
+    ).toEqual(forward.filter(twoSided).map((finding) => key(finding, withoutRatio(id, finding.evidence ?? {}))).sort())
+    assertInvertedRatios(id, forward, backward)
     if (oneToOne) {
       const oneSided = (finding: Finding) => !twoSided(finding)
       expect(backward.filter(oneSided).map(unorderedKey).sort(), id).toEqual(forward.filter(oneSided).map(unorderedKey).sort())
@@ -515,6 +550,45 @@ const COMPARE_DEFECTS: CompareDefect[] = [
         reason: 'ratio_differs',
       }
     },
+  },
+  {
+    // CURRENCY_MISMATCH, different_currency: both labels present, not equal and not a known sub-unit
+    // pair. The clean pair carries currency 'USD' on both sides; b is relabelled. The price rules stand
+    // down on such a pair, so this is the only finding.
+    rule: 'CURRENCY_MISMATCH',
+    label: 'b relabelled in another currency',
+    inject: (a, b, { a: u }) => {
+      const others = ['EUR', 'JPY', 'CHF', 'GBX', 'ZAR']
+      return { a, b: { ...b, currency: others[pickInt(u, 0, others.length - 1)]! }, reason: 'different_currency' }
+    },
+  },
+  {
+    // CURRENCY_MISMATCH, currency_missing_b (info): a labelled, b without a currency.
+    rule: 'CURRENCY_MISMATCH',
+    label: 'b carries no currency',
+    inject: (a, b) => {
+      const { currency: _dropped, ...unlabelled } = b
+      return { a, b: unlabelled, reason: 'currency_missing_b', severity: 'info' }
+    },
+  },
+  {
+    // CURRENCY_MISMATCH, sub_unit_pair (info): a in GBP, b in GBX with every price x 100 (the clean
+    // series has >= 5 shared dates with positive closes), so the rescaled ratio is 1 (+/- float error).
+    rule: 'CURRENCY_MISMATCH',
+    label: 'b is the same series in pence',
+    inject: (a, b) => ({
+      a: { ...a, currency: 'GBP' },
+      b: { ...b, currency: 'GBX', bars: b.bars.map((bar) => scaleBar(bar, 100)) },
+      reason: 'sub_unit_pair',
+      severity: 'info',
+    }),
+  },
+  {
+    // CURRENCY_MISMATCH, sub_unit_label_conflict: labels GBX vs GBP on identical numbers (ratio 1, far
+    // outside 100 x (1 +/- 0.2)): one label is wrong.
+    rule: 'CURRENCY_MISMATCH',
+    label: 'GBX and GBP labels on the same numbers',
+    inject: (a, b) => ({ a: { ...a, currency: 'GBX' }, b: { ...b, currency: 'GBP' }, reason: 'sub_unit_label_conflict' }),
   },
 ]
 
