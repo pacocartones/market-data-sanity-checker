@@ -9,6 +9,6 @@ in its header.
 | [MAINTAINERS.md](MAINTAINERS.md) | [cncf/project-template `MAINTAINERS.md`](https://github.com/cncf/project-template/blob/main/MAINTAINERS.md) | `e66ba44` | Apache-2.0, modified |
 
 The full text of the Apache License 2.0 is in [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
-Both files were taken from the shared standard's templates in the maintainer's
-`dasousa-contributors-strategy` repository. The rest of this repository is under the
+Both files were taken from the templates of the account's shared standard
+(maintained privately). The rest of this repository is under the
 [MIT License](LICENSE).
