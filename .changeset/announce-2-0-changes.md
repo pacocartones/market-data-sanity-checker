@@ -2,7 +2,7 @@
 "market-data-sanity-checker": minor
 ---
 
-Announces the changes planned for 2.0 (around April 2027), so you can prepare before they happen. Nothing changes in this release except the notices: exit codes, stdout and the JSON, Markdown and HTML reports stay exactly as they were. The full plan is in [docs/proposals/v2.0.md](https://github.com/pacocartones/market-data-sanity-checker/blob/main/docs/proposals/v2.0.md).
+Announces the changes planned for 2.0 (around April 2027), so you can prepare before they happen. The notices change nothing else: for the cases below, exit codes, stdout and the JSON, Markdown and HTML reports stay exactly as they were. The full plan is in [docs/proposals/v2.0.md](https://github.com/pacocartones/market-data-sanity-checker/blob/main/docs/proposals/v2.0.md).
 
 - **`mdsc rules <unknown-id>` will exit `2`, not `1`.** It now also prints `mdsc: note: from 2.0 an unknown rule id exits 2 (usage error), not 1.` on stderr.
 - **Command-line usage errors will exit `2`, not `1`:** an unknown option or command, a missing option value, a missing required option (`mdsc history` without `--symbol`) or extra arguments. After the parser's own message, stderr now also shows `mdsc: note: from 2.0 usage errors exit 2, not 1.` `--help` and `--version` are unchanged.

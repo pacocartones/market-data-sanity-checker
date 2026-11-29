@@ -170,8 +170,8 @@ pair, not to a date, so the finding has no `where.date`.
 
 Keys are snake_case, like every compare rule's evidence (`median_divergence_pct`, `symbol_a`).
 The explanation names both labels, the measured ratio and the next step (for example: "feed-b
-labels GSK.L in GBX and feed-c in GBP; the closes differ by 100.00×, exactly the GBX/GBP factor:
-the feeds agree once feed-b is divided by 100. Rescale before comparing").
+labels GSK.L in GBX and feed-c in GBP; the closes differ by 100.00×, consistent with the GBX/GBP factor
+within scaleTolerance 0.2. Divide feed-b by 100 before comparing: this pair's closes are not compared further").
 
 ### `defaultParams`
 
