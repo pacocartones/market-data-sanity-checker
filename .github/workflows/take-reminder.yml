@@ -1,0 +1,40 @@
+name: Take reminder
+
+# Once a day, one comment on each issue claimed with /take a week ago or more with no pull request
+# or comment from the assignee since (scripts/take-reminder.mjs). It never unassigns, closes or
+# labels anything. TAKE_REMINDER_MODE: `on` posts, `shadow` only lists in the job summary,
+# anything else (or unset) does nothing. Checks out main only, without persisted credentials,
+# and installs no dependency.
+on:
+  schedule:
+    - cron: '23 10 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: take-reminder
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    if: github.repository == 'pacocartones/market-data-sanity-checker'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Remind assignees
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAKE_REMINDER_MODE: ${{ vars.TAKE_REMINDER_MODE }}
+        run: node scripts/take-reminder.mjs
