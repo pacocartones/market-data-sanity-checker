@@ -1,0 +1,22 @@
+export const MAX_OPEN: number
+export const messages: {
+  alreadyAssigned(author: string, assignee: string): string
+  limit(author: string, open: number): string
+  assigned(author: string): string
+  released(author: string): string
+}
+export function parseCommand(body: unknown): '/take' | '/release' | null
+export interface DatedIssue { number: number; assignedAt: string | null; eventId: number | null }
+export function keptIssues(issues: DatedIssue[], max?: number): number[]
+export interface AssignedEvent { id: number; event: string; created_at: string; assignee?: { login: string } }
+export function latestAssignedEvent(events: unknown[] | null | undefined, login: string): AssignedEvent | null
+export function sameLogin(a: unknown, b: unknown): boolean
+export interface IssueAssignGitHub {
+  getIssue(number: number): Promise<{ number: number; state: string; pull_request?: unknown; assignees?: Array<{ login: string }> }>
+  listOpenAssigned(login: string): Promise<Array<{ number: number; pull_request?: unknown }>>
+  assignedEvent(number: number, login: string): Promise<{ id: number; created_at: string } | null>
+  addAssignee(number: number, login: string): Promise<unknown>
+  removeAssignee(number: number, login: string): Promise<unknown>
+  comment(number: number, body: string): Promise<unknown>
+}
+export function handleComment(input: { issue: number; author: string; body: string }, gh: IssueAssignGitHub): Promise<string>
