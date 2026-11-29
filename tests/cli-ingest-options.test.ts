@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ensureFreshBuild } from './helpers/built-cli'
 
 /**
@@ -66,14 +66,66 @@ describe('check --currency', () => {
 })
 
 describe('compare --currency', () => {
-  // The compare rules do not read the currency today; this pins that the option is accepted
-  // with --files and leaves the JSON report on stdout intact.
-  it('is accepted with --files', async () => {
+  // A GBX/GBP pair: the same prices, the pence file ×100. Written to a temp dir per test.
+  const days = Array.from({ length: 10 }, (_, index) => new Date(Date.UTC(2025, 2, 3 + index)).toISOString().slice(0, 10))
+  const closeOn = (index: number) => 50 + (index % 4) * 0.25
+  const csv = (scale: number) =>
+    ['date,open,high,low,close,volume']
+      .concat(days.map((day, index) => {
+        const close = closeOn(index) * scale
+        return `${day},${close},${close * 1.01},${close * 0.99},${close},${1000 + index}`
+      }))
+      .join('\n') + '\n'
+
+  interface CompareJson {
+    findings: Array<{ rule: string; severity: string; evidence: Record<string, unknown> }>
+    consistency_score: number
+  }
+  const currencyFindings = (stdout: string) =>
+    (JSON.parse(stdout) as CompareJson).findings.filter((finding) => finding.rule === 'CURRENCY_MISMATCH')
+
+  let dir: string
+  let gbx: string
+  let gbp: string
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'mdsc-compare-currency-'))
+    gbx = join(dir, 'pence.csv')
+    gbp = join(dir, 'pounds.csv')
+    await writeFile(gbx, csv(100), 'utf8')
+    await writeFile(gbp, csv(1), 'utf8')
+  })
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('one code labels both files', async () => {
     const result = await runCli(['compare', '--files', `${AV_CSV},${AV_CSV}`, '--currency', 'USD', '--format', 'json'])
     expect(result.code).toBe(0)
-    const report = JSON.parse(result.stdout) as { consistency_score: number }
+    const report = JSON.parse(result.stdout) as CompareJson
     expect(report.consistency_score).toBe(100)
+    expect(currencyFindings(result.stdout)).toEqual([])
   }, CLI_TIMEOUT_MS)
+
+  it('two codes label the first and the second file, in --files order', async () => {
+    const result = await runCli(['compare', '--files', `${gbx},${gbp}`, '--currency', 'GBX,GBP', '--format', 'json'])
+    expect(result.stderr).toBe('')
+    const findings = currencyFindings(result.stdout)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({
+      severity: 'info',
+      evidence: { reason: 'sub_unit_pair', currency_a: 'GBX', currency_b: 'GBP', expected_factor: 100 },
+    })
+    // Labelled, the unit gap is one CURRENCY_MISMATCH note, not close divergences.
+    const rules = (JSON.parse(result.stdout) as CompareJson).findings.map((finding) => finding.rule)
+    expect(rules).not.toContain('CLOSE_DIVERGENCE')
+
+    // Swapped labels: the closes no longer match the labels.
+    const swapped = await runCli(['compare', '--files', `${gbx},${gbp}`, '--currency', 'GBP,GBX', '--format', 'json'])
+    expect(currencyFindings(swapped.stdout)[0]).toMatchObject({
+      severity: 'warning',
+      evidence: { reason: 'sub_unit_label_conflict', currency_a: 'GBP', currency_b: 'GBX' },
+    })
+  }, CLI_TIMEOUT_MS * 2)
 
   it('names ignored columns once per file on stderr', async () => {
     const result = await runCli(['compare', '--files', `${YF_CSV},${AV_CSV}`, '--currency', 'USD', '--format', 'json'])
@@ -86,6 +138,53 @@ describe('compare --currency', () => {
     const result = await runCli(['compare', '--files', `${AV_CSV},${AV_CSV}`, '--currency', 'eur'])
     expect(result.code).toBe(2)
     expect(result.stderr).toContain('currency must be a 3-letter uppercase code')
+  }, CLI_TIMEOUT_MS)
+
+  it.each([
+    ['USD,eur', 'second code "eur"'],
+    ['us,USD', 'first code "us"'],
+    ['USD,', 'second code ""'],
+  ])('rejects --currency %s before reading the files, naming the wrong code', async (codes, named) => {
+    const result = await runCli(['compare', '--files', 'missing-a.csv,missing-b.csv', '--currency', codes])
+    expect(result.code).toBe(2)
+    expect(result.stdout).toBe('')
+    expect(result.stderr.trim()).toBe(
+      `mdsc: --currency ${JSON.stringify(codes)}: ${named}: currency must be a 3-letter uppercase code (e.g. USD, EUR, GBX)`,
+    )
+  }, CLI_TIMEOUT_MS)
+
+  it('rejects three codes before reading the files', async () => {
+    const result = await runCli(['compare', '--files', 'missing-a.csv,missing-b.csv', '--currency', 'USD,GBP,EUR'])
+    expect(result.code).toBe(2)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toContain('mdsc: --currency "USD,GBP,EUR": give one code for both files, or two separated by a comma')
+    expect(result.stderr).toContain('not 3')
+    expect(result.stderr).not.toContain('missing-a.csv')
+  }, CLI_TIMEOUT_MS)
+
+  it('a JSON file keeps its own currency on its side only', async () => {
+    const json = join(dir, 'labelled.json')
+    const bars = days.map((day, index) => {
+      const close = closeOn(index)
+      return { date: day, open: close, high: close * 1.01, low: close * 0.99, close, volume: 1000 + index }
+    })
+    await writeFile(json, JSON.stringify({ symbol: 'DEMO', source: 'labelled', currency: 'USD', bars }), 'utf8')
+    const result = await runCli(['compare', '--files', `${json},${gbx}`, '--currency', 'GBP,GBX', '--format', 'json'])
+    const findings = currencyFindings(result.stdout)
+    expect(findings).toHaveLength(1)
+    // a: the JSON's USD wins over GBP; b: the CSV takes GBX from the option.
+    expect(findings[0]).toMatchObject({
+      severity: 'warning',
+      evidence: { reason: 'different_currency', currency_a: 'USD', currency_b: 'GBX' },
+    })
+  }, CLI_TIMEOUT_MS)
+
+  it('says in the help that it takes one code or one per file', async () => {
+    const { stdout } = await runCli(['compare', '--help'])
+    const help = stdout.replace(/\s+/g, ' ')
+    expect(help).toContain('--currency <code[,code]>')
+    expect(help).toContain('one code for both files, or two separated by a comma for the first and second file of --files')
+    expect(help).toContain('a currency already in a JSON file wins')
   }, CLI_TIMEOUT_MS)
 })
 
