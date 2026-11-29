@@ -8,6 +8,12 @@ with no pair-golden harness. The real-case fixture that [the rule contract](../.
 asks for is deferred until the Alpha Vantage terms are checked. The rest of this file is kept as
 the written justification.
 
+Later change to Q2: the Yahoo connector now stores the schema form (`GBp` → GBX, `ZAc` → ZAC)
+when it builds the dataset, so `mdsc check --provider yahoo` no longer ends in `SCHEMA_INVALID` on
+those symbols. The table of spellings is in [`src/schema/vendor-currency.ts`](../../src/schema/vendor-currency.ts),
+the compare rules still normalise a hand-built `GBp`, and the schema and user files are unchanged.
+The line citations below are to the base commit and describe the code before that change.
+
 Base: `origin/main` at `f3836c8` (2026-11-29). File and line citations are to that commit. Web
 sources were opened on **2026-11-29 (UTC)**.
 

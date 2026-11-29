@@ -1,19 +1,16 @@
 import type { MarketDataSet } from '../schema/market-data'
+import { schemaCurrencyLabel } from '../schema/vendor-currency'
 
 /**
  * Currency labels as the compare rules read them.
  *
- * `mdsc compare --providers` does not pass the datasets through the schema, so
- * vendor spellings arrive verbatim: the Yahoo connector stores `GBp` for a
- * London symbol. These spellings are normalised here, for the comparison only;
- * the datasets, the schema and the connectors are not changed.
+ * `mdsc compare --providers` does not pass the datasets through the schema. The
+ * Yahoo connector already stores the schema form (GBX for Yahoo's `GBp`), but a
+ * dataset an SDK user builds by hand may still carry a vendor spelling, so the
+ * compare rules normalise it here, for the comparison only. The table of
+ * spellings lives in ../schema/vendor-currency.ts; the datasets and the schema
+ * are not changed.
  */
-
-/** Vendor spellings of sub-units → the schema form (Twelve Data documents `GBp` and `ZAc`). */
-const VENDOR_SPELLINGS: ReadonlyMap<string, string> = new Map([
-  ['GBp', 'GBX'],
-  ['ZAc', 'ZAC'],
-])
 
 /**
  * Known sub-unit pairs, factor 100 in every case (1 GBP = 100 GBp, 1 ZAR = 100 ZAc,
@@ -30,7 +27,7 @@ export const SUB_UNIT_PAIRS: ReadonlyArray<{ readonly subUnit: string; readonly 
 /** The label used for comparison, or undefined when the dataset carries none. */
 export function normaliseCurrency(currency: unknown): string | undefined {
   if (typeof currency !== 'string' || currency === '') return undefined
-  return VENDOR_SPELLINGS.get(currency) ?? currency
+  return schemaCurrencyLabel(currency)
 }
 
 /**
