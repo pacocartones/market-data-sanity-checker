@@ -1,4 +1,5 @@
 import { actionForSeverity, type Finding } from '../../report/types'
+import { downgradeSeverity } from '../helpers'
 import type { Rule } from '../types'
 
 /**
@@ -90,7 +91,8 @@ export const splitRatioImprobable: Rule = {
               `feed produces exactly this signature. Possible, but verify against the issuer's ` +
               `announcement before adjusting prices.`
       // Deliberate 'info' for near-1:1: a probable spin-off, not a defect.
-      const severity = reason === 'near_one' ? 'info' : context.config.severity
+      const severity =
+        reason === 'near_one' ? downgradeSeverity(context.config.severity, 'info') : context.config.severity
 
       findings.push({
         rule: 'SPLIT_RATIO_IMPROBABLE',

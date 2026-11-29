@@ -1,4 +1,5 @@
 import { actionForSeverity, type Finding } from '../../report/types'
+import { downgradeSeverity } from '../helpers'
 import { isHampelOutlier, mad, median } from '../stats'
 import type { Rule } from '../types'
 
@@ -161,7 +162,7 @@ export const priceSpikeIntraday: Rule = {
       // what real large caps do, so it is flagged for a second-source check.
       const residualPct = Math.abs(next.close - center) / center
       const blockable = deviationPct >= grossDeviationPct && residualPct <= reversalTolerancePct
-      const severity = blockable ? context.config.severity : 'warning'
+      const severity = blockable ? context.config.severity : downgradeSeverity(context.config.severity, 'warning')
 
       findings.push({
         rule: 'PRICE_SPIKE_INTRADAY',

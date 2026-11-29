@@ -122,6 +122,46 @@ describe('renderCompareMarkdown', () => {
   })
 })
 
+describe('occurrence count', () => {
+  const finding = (occurrences: number | undefined): Finding => ({
+    rule: 'BAR_MISSING',
+    severity: 'warning',
+    action: 'flag',
+    dimension: 'completeness',
+    where: { date: '2024-06-03' },
+    explanation: 'Missing session',
+    ...(occurrences === undefined ? {} : { occurrences }),
+  })
+
+  it('shows ×N after the rule id in a check report when the rule fired more than once', () => {
+    const md = renderReportMarkdown(reportWith('AAPL', [finding(3)]))
+    expect(md.split('\n')[4]).toBe('| BAR_MISSING ×3 | warning | 2024-06-03 | Missing session |')
+  })
+
+  it('shows nothing extra for a single occurrence or when the count is absent, as the terminal does', () => {
+    for (const occurrences of [1, undefined]) {
+      const md = renderReportMarkdown(reportWith('AAPL', [finding(occurrences)]))
+      expect(md.split('\n')[4]).toBe('| BAR_MISSING | warning | 2024-06-03 | Missing session |')
+    }
+  })
+
+  it('shows ×N in a compare report too', () => {
+    const report: ComparisonReport = {
+      symbol: 'AAPL',
+      sources: ['yahoo', 'alphavantage'],
+      consistency_score: 85,
+      compared_dates: 248,
+      only_in: { yahoo: 0, alphavantage: 0 },
+      findings: [{ ...finding(847), rule: 'CLOSE_DIVERGENCE', dimension: 'consistency' }],
+      summary: { critical: 0, warning: 1, info: 0 },
+      generated_at: '2026-10-15T00:00:00.000Z',
+    }
+    expect(renderCompareMarkdown(report).split('\n')[4]).toBe(
+      '| CLOSE_DIVERGENCE ×847 | warning | 2024-06-03 | Missing session |',
+    )
+  })
+})
+
 describe('escapeCell', () => {
   it('escapes pipes and replaces newlines with spaces', () => {
     expect(escapeCell('hello|world')).toBe('hello\\|world')

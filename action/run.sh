@@ -60,7 +60,13 @@ else
   cli=(node "$prefix/node_modules/market-data-sanity-checker/dist/cli.js")
 fi
 
-report="$tmp/mdsc-report.json"
+# A unique report file per run, so a job that runs the Action twice keeps each
+# step's report (and its `report` output) its own. mktemp without a suffix
+# template is portable (BSD mktemp on macOS only replaces trailing Xs); the
+# placeholder it creates is then renamed to the .json name.
+placeholder=$(mktemp "$tmp/mdsc-report-XXXXXXXX") || die "could not create a report file in $tmp"
+report="$placeholder.json"
+mv -f "$placeholder" "$report" || die "could not create a report file in $tmp"
 diagnostics="$tmp/mdsc-diagnostics.log"
 "${cli[@]}" "${args[@]}" >"$report" 2>"$diagnostics"
 code=$?
@@ -71,6 +77,7 @@ fi
 rm -f "$diagnostics"
 
 if ! jq -e '.sanity_score' "$report" >/dev/null 2>&1; then
+  rm -f "$report"
   echo "::error title=market-data-sanity-checker::mdsc produced no report (exit $code)"
   exit $(( code == 0 ? 2 : code ))
 fi
