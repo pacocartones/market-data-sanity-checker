@@ -31,23 +31,37 @@ const { version } = createRequire(import.meta.url)('../package.json') as { versi
 
 const MAX_SCHEMA_FINDINGS = 20
 
-/** Maps structural (Zod) issues to findings. Plausibility is the rules engine's job. */
+/**
+ * Maps structural (Zod) issues to findings. Plausibility is the rules engine's job.
+ *
+ * Like every engine rule (see `collapse` in rules/engine.ts), SCHEMA_INVALID reports ONE
+ * finding per dataset, so the score penalizes it once and `summary` counts it once.
+ * `occurrences` is the total number of issues; the first MAX_SCHEMA_FINDINGS issues keep
+ * their path and message in the explanation and in `evidence.issues`, so none is hidden.
+ */
 function zodIssuesToFindings(issues: readonly ZodIssue[]): Finding[] {
-  const findings = issues.slice(0, MAX_SCHEMA_FINDINGS).map((issue): Finding => {
-    const path = issue.path.join('.') || '(root)'
-    return {
-      rule: 'SCHEMA_INVALID',
-      severity: 'critical',
-      action: 'block',
-      dimension: 'validity',
-      where: { path },
-      explanation: `Invalid structure at "${path}": ${issue.message}`,
-    }
-  })
-  if (findings.length > 0 && issues.length > MAX_SCHEMA_FINDINGS) {
-    findings[0]!.occurrences = issues.length
+  if (issues.length === 0) return []
+  const listed = issues.slice(0, MAX_SCHEMA_FINDINGS).map((issue) => ({
+    path: issue.path.join('.') || '(root)',
+    message: issue.message,
+  }))
+  const details = listed.map(({ path, message }) => `"${path}": ${message}`).join('; ')
+  const more = issues.length > listed.length ? `; and ${issues.length - listed.length} more` : ''
+  const explanation =
+    issues.length === 1
+      ? `Invalid structure at ${details}`
+      : `Invalid structure in ${issues.length} places: ${details}${more}`
+  const finding: Finding = {
+    rule: 'SCHEMA_INVALID',
+    severity: 'critical',
+    action: 'block',
+    dimension: 'validity',
+    where: { path: listed[0]!.path },
+    explanation,
+    evidence: { issues: listed },
   }
-  return findings
+  if (issues.length > 1) finding.occurrences = issues.length
+  return [finding]
 }
 
 function printFindings(findings: readonly Finding[]): void {

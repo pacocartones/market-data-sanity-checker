@@ -301,6 +301,147 @@ describe('check — gating exit codes', () => {
   )
 })
 
+describe('check — SCHEMA_INVALID penalizes once per dataset', () => {
+  /** Bars whose timestamps at `badIndexes` are not dates: one structural issue each. */
+  function datasetWithBadTimestamps(count: number, badIndexes: readonly number[]) {
+    return {
+      symbol: 'BAD',
+      source: 'test',
+      bars: Array.from({ length: count }, (_, index) => ({
+        timestamp: badIndexes.includes(index)
+          ? `not-a-date-${index}`
+          : new Date(Date.UTC(2024, 0, index + 1)).toISOString().slice(0, 10),
+        open: 1, high: 1, low: 1, close: 1,
+      })),
+    }
+  }
+
+  const THREE_BAD_PATHS = ['bars.1.timestamp', 'bars.3.timestamp', 'bars.4.timestamp'] as const
+
+  it(
+    'reports 3 bad timestamps as one critical finding (score 60, summary.critical 1) with all 3 paths',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'three-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(5, [1, 3, 4])), 'utf8')
+
+        const result = await runCli(['check', '--file', path, '--format', 'json'])
+        expect(result.code).toBe(1)
+        expect(result.stderr).toContain('gate failed — 1 critical finding(s)')
+        const report = JSON.parse(result.stdout) as {
+          sanity_score: number
+          summary: Record<string, number>
+          findings: { rule: string; severity: string; occurrences?: number; explanation: string; evidence?: { issues?: { path: string; message: string }[] } }[]
+        }
+        expect(report.sanity_score).toBe(60)
+        expect(report.summary).toEqual({ critical: 1, warning: 0, info: 0 })
+        expect(report.findings).toHaveLength(1)
+        const [finding] = report.findings
+        expect(finding).toMatchObject({ rule: 'SCHEMA_INVALID', severity: 'critical', occurrences: 3 })
+        expect(finding!.evidence?.issues?.map((issue) => issue.path)).toEqual(THREE_BAD_PATHS)
+        for (const issuePath of THREE_BAD_PATHS) expect(finding!.explanation).toContain(`"${issuePath}"`)
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'still fails the gate and keeps the score at 60 with --min-score and --fail-on',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'three-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(5, [1, 3, 4])), 'utf8')
+        expect((await runCli(['check', '--file', path, '--fail-on', 'info'])).code).toBe(1)
+        const minScore = await runCli(['check', '--file', path, '--min-score', '61'])
+        expect(minScore.code).toBe(1)
+        expect(minScore.stderr).toContain('score 60 below --min-score 61')
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'lists every issue path in the terminal, Markdown and HTML outputs',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'three-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(5, [1, 3, 4])), 'utf8')
+
+        const table = await runCli(['check', '--file', path])
+        expect(table.code).toBe(1)
+        expect(table.stdout).toContain('sanity_score: 60/100')
+        expect(table.stdout).toContain('findings: 1 critical · 0 warning · 0 info')
+        expect(table.stdout).toContain('SCHEMA_INVALID ×3')
+
+        const markdown = await runCli(['check', '--file', path, '--format', 'markdown'])
+        expect(markdown.code).toBe(1)
+        expect(markdown.stdout.split('\n').filter((line) => line.startsWith('| SCHEMA_INVALID'))).toHaveLength(1)
+
+        const htmlPath = join(dir, 'report.html')
+        expect((await runCli(['check', '--file', path, '--html', htmlPath])).code).toBe(1)
+        const html = await readFile(htmlPath, 'utf8')
+
+        for (const issuePath of THREE_BAD_PATHS) {
+          expect(table.stdout).toContain(issuePath)
+          expect(markdown.stdout).toContain(issuePath)
+          expect(html).toContain(issuePath)
+        }
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'reports the total when there are more than 20 issues, still as one penalty',
+    async () => {
+      await withTempDir(async (dir) => {
+        const bad = Array.from({ length: 25 }, (_, index) => index)
+        const path = join(dir, 'many-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(25, bad)), 'utf8')
+
+        const result = await runCli(['check', '--file', path, '--format', 'json'])
+        expect(result.code).toBe(1)
+        const report = JSON.parse(result.stdout) as {
+          sanity_score: number
+          summary: Record<string, number>
+          findings: { rule: string; occurrences?: number; explanation: string; evidence?: { issues?: unknown[] } }[]
+        }
+        expect(report.sanity_score).toBe(60)
+        expect(report.summary.critical).toBe(1)
+        expect(report.findings).toHaveLength(1)
+        expect(report.findings[0]).toMatchObject({ rule: 'SCHEMA_INVALID', occurrences: 25 })
+        expect(report.findings[0]!.evidence?.issues).toHaveLength(20)
+        expect(report.findings[0]!.explanation).toContain('Invalid structure in 25 places')
+        expect(report.findings[0]!.explanation).toContain('and 5 more')
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'keeps the single-issue explanation unchanged',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'one-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(3, [2])), 'utf8')
+
+        const result = await runCli(['check', '--file', path, '--format', 'json'])
+        expect(result.code).toBe(1)
+        const report = JSON.parse(result.stdout) as {
+          sanity_score: number
+          findings: { occurrences?: number; where?: { path?: string }; explanation: string }[]
+        }
+        expect(report.sanity_score).toBe(60)
+        expect(report.findings).toHaveLength(1)
+        expect(report.findings[0]!.occurrences).toBeUndefined()
+        expect(report.findings[0]!.where).toEqual({ path: 'bars.2.timestamp' })
+        expect(report.findings[0]!.explanation).toMatch(/^Invalid structure at "bars\.2\.timestamp": /)
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+})
+
 describe('check — early flag validation (exit 2, no report)', () => {
   it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
     'rejects --fail-on %s (an inherited Object.prototype name) instead of passing the gate',
