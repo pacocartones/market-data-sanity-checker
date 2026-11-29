@@ -46,6 +46,8 @@ const EXTRA_SEVERITIES: Record<string, Severity[]> = {
   CURRENCY_SUSPECT: ['info'],
   // src/compare/rules/insufficient-overlap.ts:34: `shared === 0 ? 'critical' : context.config.severity`
   INSUFFICIENT_OVERLAP: ['critical'],
+  // src/compare/rules/currency-mismatch.ts: `finding('info', ...)` (one side unlabelled; sub-unit pair scaled as labelled)
+  CURRENCY_MISMATCH: ['info'],
 }
 
 interface CatalogRow {

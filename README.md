@@ -14,7 +14,7 @@
 
 [Quickstart](#quickstart-30-seconds) · [Rule catalog](#rule-catalog) · [Contribute: good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 
-<img src="docs/assets/trust-layer-flow.svg" alt="Architecture: market data sources (Yahoo Finance, Alpha Vantage, your CSV/JSON) flow into mdsc — the trust layer that validates with 38 rules, scores 0-100, explains with evidence and recommends block/flag/review — and only then into your backtests, screeners, dashboards and ML pipelines, with CI gating via exit codes" width="860">
+<img src="docs/assets/trust-layer-flow.svg" alt="Architecture: market data sources (Yahoo Finance, Alpha Vantage, your CSV/JSON) flow into mdsc — the trust layer that validates with 39 rules, scores 0-100, explains with evidence and recommends block/flag/review — and only then into your backtests, screeners, dashboards and ML pipelines, with CI gating via exit codes" width="860">
 
 - [Quickstart](#quickstart-30-seconds)
 - [Why this exists](#why-this-exists)
@@ -387,7 +387,7 @@ zero; the finding carries `occurrences` instead.
 
 ## Rule catalog
 
-The corpus ships **38 rules**: 30 single-source across four blocks, plus 8 multi-source
+The corpus ships **39 rules**: 30 single-source across four blocks, plus 9 multi-source
 compare rules. Full details with defaults and references: `mdsc rules` (or
 `--format json`). Real-case fixtures anchor the headline rules:
 [`tests/fixtures/`](tests/fixtures/), documented in [`docs/fixtures.md`](docs/fixtures.md).
@@ -447,12 +447,13 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 | `SYMBOL_MAPPING_SUSPECT` | warning | ISIN checksum invalid; ISIN country inconsistent with exchange (ticker reuse). The ISIN check is case-insensitive. |
 | `DIVIDEND_FX_MISMATCH` | warning | Dividend currency differs from the series currency (Shell pays USD, trades GBX) |
 
-### Compare (multi-source, 8)
+### Compare (multi-source, 9)
 
 | Rule | Severity | What it catches |
 |---|---|---|
 | `SYMBOL_MISMATCH` | critical | The two datasets are for different symbols — comparison is meaningless |
 | `INSUFFICIENT_OVERLAP` | warning / critical | Too few shared dates between sources — agreement cannot be evaluated (critical when they share none) |
+| `CURRENCY_MISMATCH` | warning / info | The two sources carry different currencies, or one has none; GBX/GBP, ZAC/ZAR and ILA/ILS recognised with their ×100 factor (info when the closes match the factor, or one side is unlabelled) |
 | `SERIES_TAIL_TRUNCATED` | warning | One source ends sessions before the other — its most recent bars are missing |
 | `CLOSE_DIVERGENCE` | warning | Systematic close disagreement between two sources |
 | `DIVIDEND_MISMATCH` | warning | Dividend missing or different in the other source |
@@ -512,14 +513,14 @@ when the gate fails (0 pass, 2 operational error) — drop it into any pipeline.
 
 **How is this different from Great Expectations or Pandera?**
 Those are generic, structure-first validators (nulls, ranges, schemas) you configure
-yourself. `mdsc` is domain-first: it ships 38 rules that understand market-data semantics —
+yourself. `mdsc` is domain-first: it ships 39 rules that understand market-data semantics —
 splits, dividends, pence/pounds, ticker reuse — each with a causal explanation, evidence,
 a literature or incident reference, and a tunable severity, plus multi-source comparison.
 
 **Why not just write a few pandas checks?**
 You can, and for one dataset you already know well that may be enough. The hard part is
 knowing *which* checks: a 2:1 split looks like a −50% return, a pence/pounds switch like a
-×100 jump, a frozen feed like a calm market. Each of the 38 rules encodes one of those
+×100 jump, a frozen feed like a calm market. Each of the 39 rules encodes one of those
 documented failures with its threshold and its reference, and `mdsc` runs them all on any
 CSV/JSON with one command (or one call from TypeScript), with the same score in CI.
 

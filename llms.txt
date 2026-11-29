@@ -12,8 +12,8 @@
   Alpha Vantage needs `ALPHA_VANTAGE_API_KEY`).
 - CLI compare: `mdsc compare --symbol AAPL --providers yahoo,alpha-vantage` (or
   `--files a.json,b.csv`) — multi-source divergence detection with a consistency score.
-- Rule corpus: 38 rules — 30 single-source (price/OHLCV, corporate actions, fundamentals,
-  metadata) plus 8 multi-source compare rules. Catalog: `mdsc rules --format json`.
+- Rule corpus: 39 rules — 30 single-source (price/OHLCV, corporate actions, fundamentals,
+  metadata) plus 9 multi-source compare rules. Catalog: `mdsc rules --format json`.
 - Sanity score: `max(0, 100 − Σ penalties)` — critical −40, warning −15, info −5; each
   rule penalizes once per dataset (repeated defects count as `occurrences`). Bands:
   90–100 reliable, 70–89 usable with caution, 40–69 suspicious, <40 not fit for production.

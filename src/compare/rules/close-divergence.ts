@@ -1,6 +1,7 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import { median } from '../../rules/stats'
 import type { CompareRule } from '../types'
+import { currenciesDiffer } from '../currency'
 
 /**
  * CLOSE_DIVERGENCE — the two sources systematically disagree on the close.
@@ -33,6 +34,8 @@ export const closeDivergence: CompareRule = {
       medianTolerancePct: number
       minSharedDates: number
     }
+    // Two different currency labels: CURRENCY_MISMATCH owns this pair, the gap is a unit difference.
+    if (currenciesDiffer(a, b)) return []
     if (context.shared.length < minSharedDates) return []
 
     const divergences = context.shared

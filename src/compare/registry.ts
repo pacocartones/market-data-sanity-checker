@@ -1,6 +1,7 @@
 import type { CompareRule } from './types'
 import { symbolMismatch } from './rules/symbol-mismatch'
 import { insufficientOverlap } from './rules/insufficient-overlap'
+import { currencyMismatch } from './rules/currency-mismatch'
 import { seriesTailTruncated } from './rules/series-tail-truncated'
 import { closeDivergence } from './rules/close-divergence'
 import { priceDateMismatch } from './rules/price-date-mismatch'
@@ -19,6 +20,7 @@ import { volumeDivergence } from './rules/volume-divergence'
 export const compareRegistry: CompareRule[] = [
   symbolMismatch,
   insufficientOverlap,
+  currencyMismatch,
   seriesTailTruncated,
   closeDivergence,
   priceDateMismatch,
