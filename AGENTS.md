@@ -9,8 +9,7 @@ Repository-specific rules come first and are in this repository:
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): setup, the rule contract, branch names and commit identity.
 - [RELEASING.md](RELEASING.md): versions, changesets, tags (including the moving `v1`) and release notes.
-- [AI_POLICY.md](AI_POLICY.md) and [GOVERNANCE.md](GOVERNANCE.md): agents draft, a human maintainer
-  reviews every pull request, and only a human merges.
+- [AI_POLICY.md](AI_POLICY.md) and [GOVERNANCE.md](GOVERNANCE.md): how we work, and who decides.
 
 Accepted exception to the shared standard: claims use the `/take` bot (`.github/workflows/issue-assign.yml`) instead of manual assignment, for every issue type, including Data.
 
