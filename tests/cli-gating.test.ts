@@ -187,7 +187,7 @@ describe('check — gating exit codes', () => {
     CLI_TIMEOUT_MS,
   )
 
-  it('keeps non-string schema envelopes in the table gating flow and preserves JSON values', async () => {
+  it('keeps non-string schema envelopes in the table gating flow and reports them as UNKNOWN/unknown', async () => {
     await withTempDir(async (dir) => {
       const path = join(dir, 'non-string-envelope.json')
       await writeFile(
@@ -202,14 +202,15 @@ describe('check — gating exit codes', () => {
       const tableResult = await runCli(['check', '--file', path])
       expect(tableResult.code).toBe(1)
       expect(tableResult.stderr).toContain('gate failed')
-      expect(tableResult.stdout).toContain('42 (7) — sanity_score:')
+      expect(tableResult.stdout).toContain('UNKNOWN (unknown) — sanity_score:')
       expect(tableResult.stdout).toContain('SCHEMA_INVALID')
 
       const jsonResult = await runCli(['check', '--file', path, '--format', 'json'])
       expect(jsonResult.code).toBe(1)
       const report = JSON.parse(jsonResult.stdout) as { symbol?: unknown; source?: unknown }
-      expect(report.symbol).toBe(42)
-      expect(report.source).toBe(7)
+      // The published check-report schema requires strings; raw numbers are not stringified.
+      expect(report.symbol).toBe('UNKNOWN')
+      expect(report.source).toBe('unknown')
     })
   })
 
@@ -540,6 +541,66 @@ describe('every finding the CLI reports is a ReportedFinding', () => {
         ])
         expect(compare.length).toBeGreaterThan(0)
         for (const finding of compare) reportedSummary(expectReported(finding))
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+})
+
+describe('check — SCHEMA_INVALID with a non-string symbol or source', () => {
+  /** One bad bar, so the report is SCHEMA_INVALID; `envelope` sets symbol and source as raw JSON. */
+  async function writeInvalid(dir: string, name: string, envelope: Record<string, unknown>): Promise<string> {
+    const path = join(dir, name)
+    await writeFile(path, JSON.stringify({ ...envelope, bars: [{ timestamp: 'x', open: 'a' }] }), 'utf8')
+    return path
+  }
+
+  it(
+    '--save writes the history under UNKNOWN (number symbol) and keeps source a string (object source)',
+    async () => {
+      await withTempDir(async (dir) => {
+        const historyDir = join(dir, 'history')
+        const numberSymbol = await writeInvalid(dir, 'number-symbol.json', { symbol: 123, source: 'test' })
+        const objectSource = await writeInvalid(dir, 'object-source.json', { symbol: 'BAD', source: {} })
+
+        for (const path of [numberSymbol, objectSource]) {
+          const result = await runCli(['check', '--file', path, '--save', '--history-dir', historyDir])
+          expect(result.code, result.stderr).toBe(1)
+          expect(result.stderr).toContain('mdsc: saved to audit history')
+        }
+
+        expect((await readdir(historyDir)).sort()).toEqual(['BAD.jsonl', 'UNKNOWN.jsonl'])
+        const entryOf = async (file: string) =>
+          JSON.parse((await readFile(join(historyDir, file), 'utf8')).trim()) as { symbol: unknown; source: unknown }
+        expect(await entryOf('UNKNOWN.jsonl')).toMatchObject({ symbol: 'UNKNOWN', source: 'test' })
+        expect(await entryOf('BAD.jsonl')).toMatchObject({ symbol: 'BAD', source: 'unknown' })
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'the table, --format markdown and --html show the placeholders and exit 1',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = await writeInvalid(dir, 'both.json', { symbol: { a: 1 }, source: 42 })
+
+        const table = await runCli(['check', '--file', path])
+        expect(table.code, table.stderr).toBe(1)
+        expect(table.stdout).toContain('UNKNOWN (unknown) — sanity_score: 60/100')
+        expect(table.stdout).not.toContain('[object Object]')
+
+        const markdown = await runCli(['check', '--file', path, '--format', 'markdown'])
+        expect(markdown.code, markdown.stderr).toBe(1)
+        expect(markdown.stdout).toContain('SCHEMA_INVALID')
+        expect(markdown.stdout).toContain('UNKNOWN')
+
+        const html = join(dir, 'report.html')
+        const htmlResult = await runCli(['check', '--file', path, '--html', html])
+        expect(htmlResult.code, htmlResult.stderr).toBe(1)
+        const page = await readFile(html, 'utf8')
+        expect(page).toContain('<title>UNKNOWN — sanity report')
+        expect(page).not.toContain('[object Object]')
       })
     },
     CLI_TIMEOUT_MS,

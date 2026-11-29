@@ -270,6 +270,25 @@ describe('published JSON schemas: CLI output', () => {
     }
   }, CLI_TIMEOUT_MS * 6)
 
+  it.each([
+    ['a number symbol', { symbol: 123, source: 'test' }, 'UNKNOWN', 'test'],
+    ['an object source', { symbol: 'BAD', source: {} }, 'BAD', 'unknown'],
+    ['an empty symbol and an array source', { symbol: '', source: ['x'] }, 'UNKNOWN', 'unknown'],
+  ] as const)(
+    'mdsc check --format json validates a SCHEMA_INVALID report for a file with %s',
+    async (_label, envelope, symbol, source) => {
+      const path = join(dir, `envelope-${symbol}-${source}.json`)
+      await writeFile(path, JSON.stringify({ ...envelope, bars: [{ timestamp: 'x', open: 'a' }] }), 'utf8')
+      const result = await runCli(['check', '--file', path, '--format', 'json'])
+      expect(result.code, result.stderr).toBe(1)
+      const report = JSON.parse(result.stdout) as SanityReport
+      expectValid(validateCheck, report, path)
+      expect(report.findings.map((finding) => finding.rule)).toEqual(['SCHEMA_INVALID'])
+      expect({ symbol: report.symbol, source: report.source }).toEqual({ symbol, source })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
   it('mdsc compare --format json validates', async () => {
     for (const [a, b] of [
       ['mob-st-unadjusted-split.json', 'bars-array.json'],
