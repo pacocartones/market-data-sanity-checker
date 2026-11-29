@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module'
-import { basename } from 'node:path'
+import { basename, extname } from 'node:path'
 import { Command } from 'commander'
 import type { ZodIssue } from 'zod'
 import { ingestFile } from './ingest/index'
@@ -265,13 +265,15 @@ function validateCurrencyFlag(currency: string | undefined): number | null {
 }
 
 /**
- * Non-fatal input note: CSV columns the reader does not use are named once per file on stderr,
- * so they are not dropped silently. stdout (and so the JSON and Markdown reports) is unchanged.
+ * Non-fatal input note: CSV columns or JSON bar keys the reader does not use are named once per
+ * file on stderr, so they are not dropped silently. stdout (and so the JSON and Markdown reports)
+ * is unchanged.
  */
 function reportIgnoredColumns(path: string): (columns: string[]) => void {
+  const what = extname(path).toLowerCase() === '.json' ? 'JSON bar key(s)' : 'CSV column(s)'
   return (columns) => {
     console.error(
-      `mdsc: note — ignored CSV column(s) in ${escapeTerminalText(path)}: ` +
+      `mdsc: note — ignored ${what} in ${escapeTerminalText(path)}: ` +
         columns.map((column) => escapeTerminalText(JSON.stringify(column))).join(', '),
     )
   }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { checkMarketData } from '../src/checker'
-import { BAR_FIELD_ALIASES } from '../src/ingest/columns'
+import { BAR_FIELD_ALIASES, CANONICAL_BAR_FIELDS } from '../src/ingest/columns'
 import { parseMarketDataJson, parseOhlcvCsv } from '../src/ingest/index'
-import { marketDataSetSchema } from '../src/schema/market-data'
+import { barSchema, marketDataSetSchema } from '../src/schema/market-data'
 
 /**
  * The four ingest gaps docs/recipes.md documented: a currency for CSV input, the yfinance
@@ -138,6 +138,51 @@ describe('CSV columns that are still ignored', () => {
       onIgnoredColumns: (columns) => calls.push(columns),
     })
     expect(calls).toEqual([])
+  })
+})
+
+describe('JSON bar keys that are ignored', () => {
+  const collect = (text: string) => {
+    const calls: string[][] = []
+    parseMarketDataJson(text, { onIgnoredColumns: (keys) => calls.push(keys) })
+    return calls
+  }
+
+  it('are reported once for a bare array, as written and in first-seen order across bars', () => {
+    const text = JSON.stringify([
+      { date: '2024-01-02', o: 1, h: 2, l: 0.5, c: 1.5, v: 10, vwap: 1.2, 'Adj Close': 1.4 },
+      { date: '2024-01-03', o: 1, h: 2, l: 0.5, c: 1.5, v: 10, vwap: 1.3, trades: 7 },
+    ])
+    expect(collect(text)).toEqual([['vwap', 'Adj Close', 'trades']])
+  })
+
+  it('are reported once for a dataset object; dataset-level keys are not bar keys', () => {
+    const text = JSON.stringify({
+      symbol: 'X',
+      source: 's',
+      currency: 'USD',
+      bars: [
+        { timestamp: '2024-01-02', open: 1, high: 2, low: 0.5, close: 1.5, adjustmentFactor: 1, vwap: 1.2 },
+        { timestamp: '2024-01-03', open: 1, high: 2, low: 0.5, close: 1.5, vwap: 1.3 },
+      ],
+    })
+    expect(collect(text)).toEqual([['vwap']])
+  })
+
+  it('are not reported when every key is a canonical field or an alias, in any case', () => {
+    const aliases = Object.fromEntries(Object.keys(BAR_FIELD_ALIASES).map((alias, index) => [alias.toUpperCase(), index]))
+    const canonical = Object.fromEntries(CANONICAL_BAR_FIELDS.map((field, index) => [field, index]))
+    expect(collect(JSON.stringify([canonical, aliases]))).toEqual([])
+    expect(collect(JSON.stringify({ symbol: 'X', bars: [canonical, aliases] }))).toEqual([])
+  })
+
+  it('leave the parsed dataset unchanged', () => {
+    const text = JSON.stringify([{ timestamp: '2024-01-02', open: 1, high: 2, low: 0.5, close: 1.5, vwap: 1.2 }])
+    expect(parseMarketDataJson(text, { onIgnoredColumns: () => {} })).toEqual(parseMarketDataJson(text))
+  })
+
+  it('use the same canonical field list as the bar schema', () => {
+    expect([...CANONICAL_BAR_FIELDS].sort()).toEqual(Object.keys(barSchema.shape).sort())
   })
 })
 

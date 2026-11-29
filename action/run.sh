@@ -43,6 +43,7 @@ if [ -n "${MDSC_MIN_SCORE:-}" ]; then
 fi
 [ -z "${MDSC_SYMBOL:-}" ] || args+=(--symbol "$MDSC_SYMBOL")
 [ -z "${MDSC_SOURCE:-}" ] || args+=(--source "$MDSC_SOURCE")
+[ -z "${MDSC_CURRENCY:-}" ] || args+=(--currency "$MDSC_CURRENCY")
 [ -z "${MDSC_HTML:-}" ] || args+=(--html "$MDSC_HTML")
 
 tmp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"

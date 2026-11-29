@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { ensureFreshBuild } from './helpers/built-cli'
 
 /**
  * Tests for the GitHub Action wrapper (action.yml → action/run.sh). The script
@@ -67,11 +68,7 @@ async function runAction(env: Record<string, string>): Promise<ActionResult> {
 }
 
 beforeAll(async () => {
-  try {
-    await access(CLI)
-  } catch {
-    await execFileAsync('pnpm build', { cwd: REPO_ROOT, timeout: 120_000, shell: true })
-  }
+  await ensureFreshBuild()
 }, 180_000)
 
 beforeEach(async () => {
@@ -229,6 +226,30 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       expect((await runAction({ MDSC_FILE: clean, MDSC_FAIL_ON: 'warning' })).code).toBe(1)
       expect((await runAction({ MDSC_FILE: clean, MDSC_MIN_SCORE: '80' })).code).toBe(0)
       expect((await runAction({ MDSC_FILE: clean, MDSC_MIN_SCORE: '81' })).code).toBe(1)
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    'passes the currency input to mdsc as --currency only when it is set',
+    async () => {
+      const clean = fixture('ohlcv-valid.csv')
+      const readReport = async () =>
+        JSON.parse(await readFile(join(dir, 'mdsc-report.json'), 'utf8')) as { findings: Array<{ rule: string }> }
+
+      expect((await runAction({ MDSC_FILE: clean })).code).toBe(0)
+      const without = await readReport()
+      expect(without.findings.map((finding) => finding.rule)).toContain('CURRENCY_SUSPECT')
+
+      expect((await runAction({ MDSC_FILE: clean, MDSC_CURRENCY: 'USD' })).code).toBe(0)
+      const withCurrency = await readReport()
+      expect(withCurrency.findings.map((finding) => finding.rule)).not.toContain('CURRENCY_SUSPECT')
+
+      // One quoted argument: a value with spaces reaches mdsc whole, which rejects it.
+      const injected = await runAction({ MDSC_FILE: clean, MDSC_CURRENCY: 'USD --fail-on info' })
+      expect(injected.code).toBe(2)
+      expect(injected.stderr).toContain('--currency')
+      expect(injected.stdout).toContain('mdsc produced no report (exit 2)')
     },
     TIMEOUT_MS,
   )
