@@ -1123,7 +1123,9 @@ describe('compare — structurally invalid input (1.x: readable message, exit 2)
     CLI_TIMEOUT_MS,
   )
 
-  it(
+  // Windows does not allow control characters such as ESC in file names, so the hostile
+  // name cannot be created there; the escaping itself is platform-independent.
+  it.skipIf(process.platform === 'win32')(
     'keeps hostile file names and issue text terminal-safe',
     async () => {
       await withTempDir(async (dir) => {
