@@ -15,6 +15,7 @@ import { loadConfig, type MdscConfig } from './config'
 import { renderCheckHtml, renderCompareHtml } from './report/html'
 import { renderReportMarkdown, renderCompareMarkdown } from './report/markdown'
 import { escapeTerminalText, formatTerminalError } from './report/terminal'
+import { invalidInputEnvelope } from './report/envelope'
 import {
   appendHistory,
   readHistory,
@@ -178,11 +179,9 @@ function printComparison(report: ComparisonReport): void {
 function buildReport(raw: unknown, config: MdscConfig['checker'] = {}): SanityReport {
   const parsed = marketDataSetSchema.safeParse(raw)
   if (parsed.success) return checkMarketData(parsed.data, config)
-  const envelope = raw as { symbol?: string; source?: string }
   const findings = zodIssuesToFindings(parsed.error.issues)
   return {
-    symbol: envelope.symbol ?? 'UNKNOWN',
-    source: envelope.source ?? 'unknown',
+    ...invalidInputEnvelope(raw),
     sanity_score: computeSanityScore(findings),
     findings,
     summary: summarize(findings),
