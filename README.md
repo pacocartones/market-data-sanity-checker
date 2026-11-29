@@ -212,7 +212,7 @@ in lower-trust checkout content, not concurrent mutation by another local proces
 Fail a workflow when a data file is bad, with the score and finding counts in the job summary. It is listed on the [GitHub Marketplace](https://github.com/marketplace/actions/market-data-sanity-checker).
 
 ```yaml
-- uses: pacocartones/market-data-sanity-checker@c2f90c14e13f1fa290703d8b26f5cf4cf3ce7905 # v1.8.0
+- uses: pacocartones/market-data-sanity-checker@4900453704d12566fdc7e8f529d7b94ef7292cdc # v1.9.0
   with:
     file: data/prices.csv
     fail-on: warning # critical (default) | warning | info
@@ -366,6 +366,11 @@ The corpus ships **38 rules**: 30 single-source across four blocks, plus 8 multi
 compare rules. Full details with defaults and references: `mdsc rules` (or
 `--format json`). Real-case fixtures anchor the headline rules:
 [`tests/fixtures/`](tests/fixtures/), documented in [`docs/fixtures.md`](docs/fixtures.md).
+
+Rule ids are stable: they are not renamed in 1.x or in 2.0, so configs and scripts that name a rule
+keep working. Besides these rules, `mdsc check` reports `SCHEMA_INVALID` (critical) when the input
+does not match the dataset schema; it penalizes the score once per dataset and lists every structural
+issue with its path (see [The sanity score](#the-sanity-score)).
 
 ### Price / OHLCV (14)
 
