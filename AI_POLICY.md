@@ -15,11 +15,11 @@ What we ask for is the same thing we ask of every contribution: **good human jud
 
 ## Tell us
 
-If an AI tool helped, say so: add `Assisted-by: <tool>/<model>` to the commit message and tick the box in the pull request template. It never counts against you; it helps reviewers know where to look more carefully, and we review every pull request on its merits, by the same standard. An AI tool never appears as a co-author (`Co-authored-by`) or signs off; only people do. The rule for maintainer commits is in [CONTRIBUTING.md](CONTRIBUTING.md#branch-names-and-commit-identity).
+If an AI tool helped, say so: add an `Assisted-by: <tool>/<model>` line to the commit message or to the pull request description. It never counts against you; it helps reviewers know where to look more carefully, and we review every pull request on its merits, by the same standard. An AI tool never appears as a co-author (`Co-authored-by`) or signs off; only people do. The rule for maintainer commits is in [CONTRIBUTING.md](CONTRIBUTING.md#branch-names-and-commit-identity).
 
 ## How we work
 
-We maintain this project with the help of AI agents too, under human oversight. Agents do much of the routine work: re-checking sources, preparing updates, triaging issues and drafting code. A human maintainer reviews and is responsible for every merge. Automated review comments are advisory; a person makes the call.
+Quality comes first, however a change is drafted. Changes go through pull requests and are checked against written standards: automated checks, tests and a review that follows the project's protocols. We use AI agents across this work, under the direction of the maintainer ([MAINTAINERS.md](MAINTAINERS.md)), who sets the rules and the quality bar, decides scope, policy and releases, and answers for everything that is merged. We do not mark individual pull requests as AI-assisted, and our own commits carry no AI trailer or footer. Automated review comments are advisory.
 
 ## What we will close
 
