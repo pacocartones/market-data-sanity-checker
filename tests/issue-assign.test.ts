@@ -286,5 +286,6 @@ describe('three /take in the same second, every interleaving', () => {
       choices = [...full.slice(0, i), full[i]! + 1]
     }
     expect(total).toBeGreaterThan(1000)
-  })
+    // Thousands of orders: about 6 s on a Windows runner, over vitest's 5 s default.
+  }, 60_000)
 })
