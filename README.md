@@ -352,12 +352,12 @@ compare rules. Full details with defaults and references: `mdsc rules` (or
 | `TS_DUPLICATED` | critical | Two bars for the same timestamp |
 | `RETURN_SPIKE` | warning / info | Robust statistical outlier returns (modified z-score), deduplicated against splits |
 | `CURRENCY_SCALE_SUSPECT` | warning | Persistent ~100× level shifts — pence/pounds (GBX/GBP) block confusion |
-| `STALE_PRICE` | warning | Identical close for 3+ sessions with volume — frozen feed (`info` when the price is frozen with volume 0 for more than 10 sessions) |
+| `STALE_PRICE` | warning / info | Identical close for 3+ sessions with volume — frozen feed (`info` when the price is frozen with volume 0 for more than 10 sessions) |
 | `BAR_MISSING` | warning | Gaps of a full trading week or more |
 | `BAR_ON_WEEKEND` | info | Daily bar dated on a non-trading weekday (usually a timezone shift). Bars with a time of day are skipped; the rule reads daily, date-only bars |
 | `TS_UNORDERED` | warning | Bars out of chronological order |
 | `ZERO_VOLUME_MOVED` | warning | Zero volume but price moved intraday |
-| `INSUFFICIENT_DATA` | warning | Too few bars to evaluate plausibility — the score reflects absence of evidence |
+| `INSUFFICIENT_DATA` | warning / critical | Too few bars to evaluate plausibility — the score reflects absence of evidence (critical when there are no bars) |
 
 ### Corporate actions (9)
 
@@ -367,7 +367,7 @@ compare rules. Full details with defaults and references: `mdsc rules` (or
 | `DIV_DUPLICATED` | warning | Same dividend recorded twice within days (ALC.SW 2023) |
 | `EXDATE_MISPLACED` | warning | No price drop on the registered ex-date, matching drop days later (TETY.ST) |
 | `DIV_NOT_ADJUSTED` | warning | Dividend registered but pre-ex-date prices unadjusted (8TRA.DE, 1398.HK) |
-| `DIV_SCALE_100X` | warning | Single dividend implausibly large — ×100 pence/pounds error (HLCL.L, LTI.L) |
+| `DIV_SCALE_100X` | warning / info | Single dividend implausibly large — ×100 pence/pounds error (HLCL.L, LTI.L); info when the dividend is tagged special |
 | `DIV_YIELD_IMPOSSIBLE` | warning | TTM dividend yield above the 20% plausibility bound |
 | `DIV_SPECIAL_MISCLASSIFIED` | info | "Regular" dividend that is an extreme outlier vs the issuer's own history |
 | `SPLIT_RATIO_IMPROBABLE` | warning / info | Split ratio extreme or 1:1; near-1 ratios flagged as probable spin-offs (info) |
