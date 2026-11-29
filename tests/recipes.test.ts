@@ -52,6 +52,12 @@ describe('examples/recipes samples', () => {
     expect(await ids('alphavantage-daily-sorted.csv')).not.toContain('TS_UNORDERED')
   })
 
+  it('the Alpha Vantage samples keep the CRLF line endings of the real download', () => {
+    for (const name of ['alphavantage-daily.csv', 'alphavantage-daily-sorted.csv']) {
+      expect(readFileSync(recipe(name), 'utf8')).toMatch(/^timestamp,open,high,low,close,volume\r\n/)
+    }
+  })
+
   it('the sorted Alpha Vantage CSV is what the documented sort one-liner produces', () => {
     const [header, ...rows] = readFileSync(recipe('alphavantage-daily.csv'), 'utf8').split('\n').filter(Boolean)
     const sorted = [header, ...rows.sort()].map((line) => `${line}\n`).join('')
