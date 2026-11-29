@@ -387,7 +387,7 @@ compare rules. Full details with defaults and references: `mdsc rules` (or
 | Rule | Severity | What it catches |
 |---|---|---|
 | `CURRENCY_SUSPECT` | warning / info | GBP label on pence-looking prices; currency absent (info) |
-| `SYMBOL_MAPPING_SUSPECT` | warning | ISIN checksum invalid; ISIN country inconsistent with exchange (ticker reuse) |
+| `SYMBOL_MAPPING_SUSPECT` | warning | ISIN checksum invalid; ISIN country inconsistent with exchange (ticker reuse). The ISIN check is case-insensitive. |
 | `DIVIDEND_FX_MISMATCH` | warning | Dividend currency differs from the series currency (Shell pays USD, trades GBX) |
 
 ### Compare (multi-source, 8)
