@@ -349,7 +349,7 @@ compare rules. Full details with defaults and references: `mdsc rules` (or
 | Rule | Severity | What it catches |
 |---|---|---|
 | `SPLIT_NOT_ADJUSTED` ⭐ | critical | Price jump matching a split ratio with no split registered (phantom −50% "crashes") |
-| `PRICE_SPIKE_INTRADAY` | critical | Isolated bad ticks: far outside the neighbourhood AND reverted next session (Berkshire 2024) |
+| `PRICE_SPIKE_INTRADAY` | critical / warning | Isolated bad ticks: far outside the neighbourhood AND reverted next session (Berkshire 2024). `critical` only for a gross tick (≥ 50% from the median) that fully reverts (next close within 3%); otherwise `warning`, since it may be a real move to check against a second source |
 | `PRICE_NONPOSITIVE` | critical | Zero/negative/NaN prices |
 | `OHLC_INCONSISTENT` | critical | `high < low`, open/close outside [low, high] |
 | `VOLUME_NEGATIVE` | critical | Negative or non-finite volume |

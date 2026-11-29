@@ -32,6 +32,8 @@ const TABLE_FOR_BLOCK: Record<RuleBlock | 'compare', string> = {
 const EXTRA_SEVERITIES: Record<string, Severity[]> = {
   // src/rules/price/return-spike.ts:94: `fullSeverity ? context.config.severity : 'info'`
   RETURN_SPIKE: ['info'],
+  // src/rules/price/price-spike-intraday.ts:164: `blockable ? context.config.severity : 'warning'`
+  PRICE_SPIKE_INTRADAY: ['warning'],
   // src/rules/price/insufficient-data.ts:36: `count === 0 ? 'critical' : context.config.severity`
   INSUFFICIENT_DATA: ['critical'],
   // src/rules/price/stale-price.ts:83: `severity: 'info'` (frozen with volume 0 past maxHaltSessions)
