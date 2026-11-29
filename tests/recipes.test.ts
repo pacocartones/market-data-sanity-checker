@@ -42,7 +42,26 @@ describe('examples/recipes samples', () => {
   it('the yfinance CSV keeps the timezone-aware Date column verbatim', async () => {
     const parsed = marketDataSetSchema.parse(await ingestFile(recipe('yfinance-history.csv')))
     expect(parsed.bars[0]).toMatchObject({ timestamp: '2025-03-03 00:00:00-05:00', close: 50.6 })
-    expect(parsed.dividends).toBeUndefined()
+  })
+
+  it('the yfinance CSV is read with its currency, dividends and splits, and only Adj Close is ignored', async () => {
+    const ignored: string[][] = []
+    const raw = await ingestFile(recipe('yfinance-history.csv'), {
+      symbol: 'DEMO',
+      currency: 'USD',
+      onIgnoredColumns: (columns) => ignored.push(columns),
+    })
+    const parsed = marketDataSetSchema.parse(raw)
+    expect(parsed.currency).toBe('USD')
+    expect(parsed.dividends).toEqual([{ exDate: '2025-03-07 00:00:00-05:00', amount: 0.25, currency: 'USD' }])
+    expect(parsed.splits).toEqual([])
+    expect(ignored).toEqual([['Adj Close']])
+    expect(checkMarketData(parsed).findings).toEqual([])
+  })
+
+  it('the bars array is read with --currency as recipe 3 shows, without wrapping it', async () => {
+    const raw = await ingestFile(recipe('bars-array.json'), { symbol: 'DEMO', source: 'my-export', currency: 'USD' })
+    expect(checkMarketData(marketDataSetSchema.parse(raw)).findings).toEqual([])
   })
 
   it('the Alpha Vantage CSV runs newest-first and the sorted copy does not', async () => {

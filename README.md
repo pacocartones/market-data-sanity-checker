@@ -108,15 +108,17 @@ npm install market-data-sanity-checker   # or: pnpm add market-data-sanity-check
 ### CLI
 
 ```bash
-# check a CSV of OHLCV bars (date,open,high,low,close,volume — headers are auto-mapped)
-mdsc check --file aapl.csv --symbol AAPL --source yahoo
+# check a CSV of OHLCV bars (date,open,high,low,close,volume — headers are auto-mapped;
+# yfinance-style Dividends and Stock Splits columns are read too)
+mdsc check --file aapl.csv --symbol AAPL --source yahoo --currency USD
+# --symbol, --source and --currency are fallbacks for files: a JSON dataset's own values win
 
 # fetch and check straight from a provider (no API key needed for Yahoo)
 mdsc check --provider yahoo --symbol AAPL --range 1y
 
 # compare two sources for the same symbol
 mdsc compare --symbol AAPL --providers yahoo,alpha-vantage
-mdsc compare --files yahoo-aapl.json,stooq-aapl.csv
+mdsc compare --files yahoo-aapl.json,stooq-aapl.csv --currency USD
 # (PowerShell: quote values with commas — "yahoo,alpha-vantage" — or the shell swallows the comma)
 
 # machine-readable report
@@ -231,7 +233,7 @@ JSON report). Critical findings always fail the step; to report without failing 
 ```ts
 import { ingestFile, marketDataSetSchema, checkMarketData } from 'market-data-sanity-checker'
 
-const raw = await ingestFile('aapl.csv', { symbol: 'AAPL', source: 'yahoo' })
+const raw = await ingestFile('aapl.csv', { symbol: 'AAPL', source: 'yahoo', currency: 'USD' })
 const dataset = marketDataSetSchema.parse(raw)
 const report = checkMarketData(dataset)
 

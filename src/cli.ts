@@ -4,7 +4,7 @@ import { basename } from 'node:path'
 import { Command } from 'commander'
 import type { ZodIssue } from 'zod'
 import { ingestFile } from './ingest/index'
-import { marketDataSetSchema, type MarketDataSet } from './schema/market-data'
+import { currencySchema, marketDataSetSchema, type MarketDataSet } from './schema/market-data'
 import { checkMarketData } from './checker'
 import { compareDatasets, type ComparisonReport } from './compare/comparator'
 import { computeSanityScore, summarize } from './scoring/score'
@@ -223,6 +223,32 @@ function parseLimit(raw: string): number | null {
   return Number.isSafeInteger(limit) && limit >= 1 ? limit : null
 }
 
+/**
+ * Validates --currency with the schema's own `currencySchema`, so the CLI accepts exactly the
+ * codes a dataset's `currency` accepts. Prints the reason to stderr and returns exit code 2 when
+ * it is invalid; null when it is absent or valid.
+ */
+function validateCurrencyFlag(currency: string | undefined): number | null {
+  if (currency === undefined) return null
+  const parsed = currencySchema.safeParse(currency)
+  if (parsed.success) return null
+  console.error(`mdsc: --currency ${escapeTerminalText(JSON.stringify(currency))}: ${parsed.error.issues[0]?.message ?? 'invalid currency'}`)
+  return 2
+}
+
+/**
+ * Non-fatal input note: CSV columns the reader does not use are named once per file on stderr,
+ * so they are not dropped silently. stdout (and so the JSON and Markdown reports) is unchanged.
+ */
+function reportIgnoredColumns(path: string): (columns: string[]) => void {
+  return (columns) => {
+    console.error(
+      `mdsc: note — ignored CSV column(s) in ${escapeTerminalText(path)}: ` +
+        columns.map((column) => escapeTerminalText(JSON.stringify(column))).join(', '),
+    )
+  }
+}
+
 /** True for Node's ENOENT ("no such file or directory") errors. */
 function isFileNotFound(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ENOENT'
@@ -240,9 +266,16 @@ program
   .description('Check market data against the rule corpus (from a file, or fetched from a provider)')
   .option('--file <path>', 'path to a .csv or .json file')
   .option('--provider <name>', 'fetch from a provider instead (e.g. yahoo, alpha-vantage)')
-  .option('--symbol <symbol>', 'symbol to fetch (required with --provider) or override for files')
+  .option(
+    '--symbol <symbol>',
+    'symbol to fetch (required with --provider); for files, a fallback used only when the file has no symbol (a JSON dataset\'s own symbol wins)',
+  )
   .option('--range <range>', 'history range for providers, e.g. 1mo, 1y, 5y', '1y')
-  .option('--source <source>', 'data source name for provenance (files only)')
+  .option('--source <source>', 'data source name for provenance (files only; a JSON dataset\'s own source wins)')
+  .option(
+    '--currency <code>',
+    'trading currency of a file, ISO 4217 three uppercase letters (e.g. USD, GBX for pence); files only; a currency already in a JSON file wins',
+  )
   .option('--format <format>', 'output format: table | json | markdown', 'table')
   .option('--config <path>', 'path to a config file (default: ./mdsc.config.json if present)')
   .option('--fail-on <severity>', 'exit 1 on findings at or above: critical | warning | info')
@@ -256,6 +289,7 @@ program
     symbol?: string
     range: string
     source?: string
+    currency?: string
     format: string
     config?: string
     failOn?: string
@@ -264,7 +298,7 @@ program
     historyDir: string
     html?: string
   }) => {
-    const invalidFlags = validateCommonFlags(options)
+    const invalidFlags = validateCommonFlags(options) ?? validateCurrencyFlag(options.currency)
     if (invalidFlags !== null) {
       process.exitCode = invalidFlags
       return
@@ -283,7 +317,12 @@ program
         raw = await getConnector(options.provider).fetchDaily(options.symbol, { range: options.range })
       } else if (options.file) {
         try {
-          raw = await ingestFile(options.file, { symbol: options.symbol, source: options.source })
+          raw = await ingestFile(options.file, {
+            symbol: options.symbol,
+            source: options.source,
+            currency: options.currency,
+            onIgnoredColumns: reportIgnoredColumns(options.file),
+          })
         } catch (error) {
           if (isFileNotFound(error)) throw new Error(`cannot read file '${options.file}': file not found`, { cause: error })
           throw error
@@ -337,6 +376,10 @@ program
   .option('--symbol <symbol>', 'symbol to fetch from both providers')
   .option('--providers <a,b>', 'two providers, e.g. yahoo,alpha-vantage')
   .option('--files <a,b>', 'two local files (.csv/.json) to compare')
+  .option(
+    '--currency <code>',
+    'trading currency of both files, ISO 4217 three uppercase letters (e.g. USD, GBX for pence); a currency already in a JSON file wins',
+  )
   .option('--range <range>', 'history range for providers, e.g. 1mo, 1y, 5y', '1y')
   .option('--format <format>', 'output format: table | json | markdown', 'table')
   .option('--config <path>', 'path to a config file (default: ./mdsc.config.json if present)')
@@ -347,6 +390,7 @@ program
     symbol?: string
     providers?: string
     files?: string
+    currency?: string
     range: string
     format: string
     config?: string
@@ -354,7 +398,7 @@ program
     minScore?: string
     html?: string
   }) => {
-    const invalidFlags = validateCommonFlags(options)
+    const invalidFlags = validateCommonFlags(options) ?? validateCurrencyFlag(options.currency)
     if (invalidFlags !== null) {
       process.exitCode = invalidFlags
       return
@@ -398,8 +442,10 @@ program
 
       if (input.mode === 'files') {
         const [fileA, fileB] = input.values
-        a = marketDataSetSchema.parse(await ingestFile(fileA, { source: basename(fileA) }))
-        b = marketDataSetSchema.parse(await ingestFile(fileB, { source: basename(fileB) }))
+        const read = (path: string) =>
+          ingestFile(path, { source: basename(path), currency: options.currency, onIgnoredColumns: reportIgnoredColumns(path) })
+        a = marketDataSetSchema.parse(await read(fileA))
+        b = marketDataSetSchema.parse(await read(fileB))
       } else {
         const [nameA, nameB] = input.values
         a = await getConnector(nameA).fetchDaily(input.symbol, { range: options.range })
