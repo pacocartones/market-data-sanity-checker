@@ -1,8 +1,12 @@
 # Proposal: a compare rule for currency and sub-unit disagreements
 
-Status: **open proposal**, for the maintainer to decide. It changes no code, test, fixture or
-registry entry; nothing in it is promised to users. If it is accepted, the rule ships in its own
-pull request under [the rule contract](../../CONTRIBUTING.md#the-rule-contract).
+Status: **accepted and implemented** (maintainer decision of 2026-11-29; the rule shipped in
+pacocartones/market-data-sanity-checker#329). The decisions on the open questions at the end:
+`different_currency` is a `warning`, not `critical`; the vendor spellings `GBp` and `ZAc` are
+normalised only inside the rule, with no schema or connector change; and the tests are synthetic,
+with no pair-golden harness. The real-case fixture that [the rule contract](../../CONTRIBUTING.md#the-rule-contract)
+asks for is deferred until the Alpha Vantage terms are checked. The rest of this file is kept as
+the written justification.
 
 Base: `origin/main` at `f3836c8` (2026-11-29). File and line citations are to that commit. Web
 sources were opened on **2026-11-29 (UTC)**.
@@ -130,7 +134,7 @@ skip the schema) behave like files: `GBp` → `GBX`, `ZAc` → `ZAC`. Then, with
 | Neither present | both undefined | no finding (`CURRENCY_SUSPECT` covers this per dataset in `check`) | — |
 | One present, one absent | exactly one undefined | `info` | `currency_missing_a` / `currency_missing_b` |
 | Same | `ca === cb` | no finding | — |
-| Known sub-unit pair, scaled as labelled | pair in the table below, and the median close ratio (major-unit side × factor ÷ sub-unit side) is within `scaleTolerance` of 1 | `info` | `sub_unit_pair` |
+| Known sub-unit pair, scaled as labelled | pair in the table below, and the median close ratio (sub-unit side ÷ (major-unit side × factor)) is within `scaleTolerance` of 1, so `scaleTolerance: 0.2` means 80× to 120× | `info` | `sub_unit_pair` |
 | Known sub-unit pair, **not** scaled as labelled | pair in the table, ratio outside tolerance (for example ≈ 1: one label is wrong; or ≈ 100 the wrong way) | `warning` | `sub_unit_label_conflict` |
 | Known sub-unit pair, ratio not measurable | fewer than `minSharedDates` shared dates with positive closes on both sides | `warning` | `sub_unit_pair` (ratio `null`) |
 | Different currencies | any other `ca !== cb` | `warning` | `different_currency` |
