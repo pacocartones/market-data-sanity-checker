@@ -1,12 +1,18 @@
 name: Commit policy
 
-# New commits of a pull request only (base..head), never the history before.
-# Fails on maintainer-identity commits with an AI attribution trailer or footer,
-# or without a GitHub noreply address. Contributors are not checked.
-# The branch-name rule is not in this repository: the branch-rule job calls the shared
-# reusable from pacocartones/.github with its default branch-pattern (standards v2).
+# New commits of a pull request only (base..head), never the history before. Every rule
+# lives in the shared reusable from pacocartones/.github, called with its defaults:
+#  - maintainer-identity commits (by name, login, noreply address, or the tool and agent
+#    identities its default maintainer-patterns catch) use exactly the maintainer name
+#    and noreply email, and carry no AI attribution trailer or footer;
+#  - branches of this repository follow the shared branch-pattern (standards v2).
+# Contributors and fork branches are not checked.
+# The job keeps the id and name `branch-rule` / "branch rule" because the main ruleset
+# requires the check "branch rule / Commit policy" by that name.
 # Pinned by full commit SHA; take a newer one in a pull request so CI runs on it:
 #   git ls-remote https://github.com/pacocartones/.github refs/heads/main
+# CONTRIBUTING.md (Branch names and commit identity) links the reusable at the same SHA:
+# bump both in the same pull request.
 on:
   pull_request:
 
@@ -14,23 +20,8 @@ permissions:
   contents: read
 
 jobs:
-  commits:
-    name: commit policy
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Check the commits of this pull request
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bash scripts/check-commit-policy.sh "$BASE_SHA" "$HEAD_SHA"
-
   branch-rule:
     name: branch rule
     permissions:
       contents: read
-    uses: pacocartones/.github/.github/workflows/commit-policy.yml@8a6a0c4335457787cb9e32bfdbd43bf936e6cf63 # main 2026-11-29
+    uses: pacocartones/.github/.github/workflows/commit-policy.yml@7e75f24fe71f90523ede06715dfcbb40a4c3b67f # main 2026-11-29
