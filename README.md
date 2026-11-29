@@ -449,7 +449,7 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 |---|---|---|
 | `CURRENCY_SUSPECT` | warning / info | GBP label on pence-looking prices; currency absent (info) |
 | `SYMBOL_MAPPING_SUSPECT` | warning | ISIN checksum invalid; ISIN country inconsistent with exchange (ticker reuse). The ISIN check is case-insensitive. |
-| `DIVIDEND_FX_MISMATCH` | warning | Dividend currency differs from the series currency (Shell pays USD, trades GBX) |
+| `DIVIDEND_FX_MISMATCH` | warning | Dividend currency differs from the series currency (Shell pays USD, trades GBX); needs dividends with their own `currency`, which the Yahoo and Alpha Vantage connectors do not set and the CSV reader sets to the series currency |
 
 ### Compare (multi-source, 9)
 
