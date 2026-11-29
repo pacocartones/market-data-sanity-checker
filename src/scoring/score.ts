@@ -9,6 +9,10 @@ import type { Finding, Severity } from '../report/types'
  * Penalty per rule fires ONCE per dataset at its highest severity — 847 bars
  * with the same defect must not drive the score below zero; the finding
  * carries `occurrences` instead.
+ *
+ * Changing in 2.0 (announced in 1.x, see docs/proposals/v2.0.md, Decisions): this table
+ * becomes read-only, typed `readonly` and frozen, so code that mutates it (pushing, removing or
+ * replacing entries, or assigning to it) stops working. Nothing changes in 1.x.
  */
 export const SEVERITY_PENALTY: Record<Severity, number> = {
   critical: 40,

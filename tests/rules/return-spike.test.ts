@@ -112,3 +112,31 @@ describe('RETURN_SPIKE — severity tiering (anti-cry-wolf, 2026-07-31 audit)', 
     expect(findings[0]!.explanation).not.toContain('statistically anomalous but within ordinary')
   })
 })
+
+describe('RETURN_SPIKE — configurable full-severity caps', () => {
+  it('keeps info by default but warns once fullSeverityReturnPct is lowered below the move', () => {
+    const closes = [...STEADY_CLOSES.slice(0, 16)]
+    closes[15] = closes[14]! * (1 - 0.057) // −5.7%, z ≈ −4.5: below both default caps (5, 8%)
+    const data = steadySeries(closes)
+    const byDefault = returnSpike.check(data, ctxWithProfile(0, 0.0085))
+    expect(byDefault).toHaveLength(1)
+    expect(byDefault[0]!.severity).toBe('info')
+
+    const custom = ctxWithProfile(0, 0.0085)
+    custom.config.params = { ...custom.config.params, fullSeverityReturnPct: 0.05 }
+    const findings = returnSpike.check(data, custom)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.severity).toBe('warning')
+    expect(findings[0]!.explanation).not.toContain('statistically anomalous but within ordinary')
+  })
+
+  it('warns on the same move once fullSeverityZscore is lowered below its |z|', () => {
+    const closes = [...STEADY_CLOSES.slice(0, 16)]
+    closes[15] = closes[14]! * (1 - 0.057)
+    const custom = ctxWithProfile(0, 0.0085)
+    custom.config.params = { ...custom.config.params, fullSeverityZscore: 4 }
+    const findings = returnSpike.check(steadySeries(closes), custom)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.severity).toBe('warning')
+  })
+})

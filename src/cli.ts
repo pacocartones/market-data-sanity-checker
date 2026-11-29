@@ -32,6 +32,16 @@ const { version } = createRequire(import.meta.url)('../package.json') as { versi
 const MAX_SCHEMA_FINDINGS = 20
 
 /**
+ * One-line stderr notes announcing the 2.0 changes (docs/proposals/v2.0.md, C1-C3), worded as the
+ * proposal gives them. In 1.x they change nothing else: exit codes, stdout and reports stay as
+ * they were, and each note is printed only in the case it describes.
+ */
+const NOTE_RULES_UNKNOWN_ID = 'mdsc: note: from 2.0 an unknown rule id exits 2 (usage error), not 1.'
+const NOTE_USAGE_ERROR = 'mdsc: note: from 2.0 usage errors exit 2, not 1.'
+const NOTE_COMPARE_INVALID_INPUT =
+  'mdsc: note: from 2.0 invalid input to compare is reported as SCHEMA_INVALID and exits 1, like check.'
+
+/**
  * The shared wording of structural (Zod) issues, used by check's SCHEMA_INVALID explanation and
  * by compare's error message: the first MAX_SCHEMA_FINDINGS issues as `"path": message`, and how
  * many more were left out.
@@ -60,6 +70,7 @@ function printCompareSchemaError(side: 'a' | 'b', name: string, issues: readonly
   console.error(`mdsc: compare input ${side} (${escapeTerminalText(name)}) has invalid structure in ${places}:`)
   for (const line of details) console.error(`  ${escapeTerminalText(line)}`)
   if (more > 0) console.error(`  and ${more} more`)
+  console.error(NOTE_COMPARE_INVALID_INPUT)
 }
 
 /**
@@ -290,6 +301,15 @@ program
   .name('mdsc')
   .description('Trust layer for market data — validate, score and explain anomalies')
   .version(version)
+  // Set before the subcommands are added so they inherit it. commander calls outputError only
+  // for the errors its parser detects (unknown option or command, missing option value or
+  // required option, extra arguments), never for --help or --version, and then exits 1.
+  .configureOutput({
+    outputError: (message, write) => {
+      write(message)
+      write(`${NOTE_USAGE_ERROR}\n`)
+    },
+  })
 
 program
   .command('check')
@@ -602,6 +622,7 @@ program
           ? `\nmdsc: did you mean one of: ${suggestions.join(', ')}?`
           : ''
         console.error(`mdsc: unknown rule "${escapeTerminalText(id)}"${suggestionText}`)
+        console.error(NOTE_RULES_UNKNOWN_ID)
         process.exitCode = 1
         return
       }

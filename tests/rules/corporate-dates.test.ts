@@ -416,3 +416,43 @@ describe('DIV_NOT_ADJUSTED', () => {
     expect(findings[0]).toMatchObject({ rule: 'DIV_NOT_ADJUSTED', where: { date: '2024-01-07' } })
   })
 })
+
+describe('DIV_NOT_ADJUSTED — configurable sample size (maxFactorBars)', () => {
+  // Oldest → newest: three bars adjusted by 6%, then two unadjusted bars right before the ex-date.
+  const dataset = {
+    symbol: 'X',
+    source: 'test',
+    bars: [
+      ...[0.94, 0.94, 0.94, 1, 1].map((adjustmentFactor, i) => ({
+        timestamp: `2024-01-0${i + 2}`,
+        open: 100,
+        high: 100,
+        low: 100,
+        close: 100,
+        adjustmentFactor,
+      })),
+      { timestamp: '2024-01-07', open: 100, high: 100, low: 100, close: 100 },
+    ],
+    dividends: [{ exDate: '2024-01-07', amount: 5 }],
+  }
+
+  it('samples 5 bars by default (median 0.94, adjusted) but only the 3 newest with maxFactorBars: 3', () => {
+    expect(divNotAdjusted.meta.defaultParams.maxFactorBars).toBe(5)
+    expect(divNotAdjusted.check(dataset, ctxNotAdjusted)).toEqual([])
+    const customCtx: RuleContext = {
+      config: {
+        severity: divNotAdjusted.meta.severity,
+        params: { ...divNotAdjusted.meta.defaultParams, maxFactorBars: 3 },
+      },
+      profile: { returns: [], medianReturn: 0, madReturn: 0 },
+    }
+    const findings = divNotAdjusted.check(dataset, customCtx)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({
+      rule: 'DIV_NOT_ADJUSTED',
+      where: { date: '2024-01-07' },
+      evidence: { median_factor_before: 1, observed_adjustment_pct: 0 },
+    })
+    expect(findings[0]!.explanation).toContain('of the 3 session(s) before it')
+  })
+})

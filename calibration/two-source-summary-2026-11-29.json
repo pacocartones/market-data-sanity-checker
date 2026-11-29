@@ -1,0 +1,749 @@
+{
+  "description": "Aggregated results of the two-source calibration (Yahoo vs Alpha Vantage). No prices or series are published; reproduce the full run with .github/workflows/calibration.yml and your own Alpha Vantage key (see calibration/README.md).",
+  "run": {
+    "workflow": "calibration.yml",
+    "run_id": 46248180120,
+    "commit": "f3836c836d90ca2d2033580f2a59691d7534a156",
+    "generated_at": "2026-11-29T09:36:36.919Z"
+  },
+  "mode": "two-source",
+  "providers": [
+    "yahoo",
+    "alpha-vantage"
+  ],
+  "alpha_vantage_tier": "free",
+  "range": {
+    "yahoo": "6mo",
+    "alpha_vantage": "compact (latest 100 sessions)"
+  },
+  "disabled_compare_rules": [
+    "DIVIDEND_MISMATCH",
+    "SPLIT_MISMATCH"
+  ],
+  "symbols": [
+    "AAPL",
+    "KO",
+    "JPM",
+    "GE",
+    "SPY",
+    "MSFT",
+    "PG",
+    "BAC",
+    "CAT",
+    "QQQ",
+    "NVDA",
+    "JNJ",
+    "GS",
+    "BA",
+    "IWM",
+    "AMZN",
+    "XOM",
+    "V",
+    "UNP",
+    "GLD",
+    "TSLA",
+    "VZ",
+    "BRK-B",
+    "TLT"
+  ],
+  "skipped": [],
+  "failed": [],
+  "summary": {
+    "symbols_compared": 24,
+    "symbols_skipped": 0,
+    "symbols_failed": 0,
+    "totals": {
+      "fired": 38,
+      "corroborated": 34,
+      "contradicted": 0,
+      "not_comparable": 4
+    },
+    "by_rule": {
+      "PRICE_SPIKE_INTRADAY": {
+        "fired": 3,
+        "corroborated": 3,
+        "contradicted": 0,
+        "not_comparable": 0
+      },
+      "RETURN_SPIKE": {
+        "fired": 35,
+        "corroborated": 31,
+        "contradicted": 0,
+        "not_comparable": 4
+      }
+    }
+  },
+  "results": [
+    {
+      "symbol": "AAPL",
+      "sanity_score": {
+        "yahoo": 85,
+        "alpha_vantage": 80
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-06-25",
+          "classification": "not_comparable",
+          "reason": "outside-overlap",
+          "return_pct": -6.1
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-07-31",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -7.4
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-11-04",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 5.3
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "KO",
+      "sanity_score": {
+        "yahoo": 95,
+        "alpha_vantage": 90
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-07-28",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 5.0
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "JPM",
+      "sanity_score": {
+        "yahoo": 95,
+        "alpha_vantage": 90
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-11-04",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 4.2
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-11-05",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -4.2
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "GE",
+      "sanity_score": {
+        "yahoo": 100,
+        "alpha_vantage": 95
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [],
+      "compare_findings": []
+    },
+    {
+      "symbol": "SPY",
+      "sanity_score": {
+        "yahoo": 85,
+        "alpha_vantage": 80
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-11-05",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -4.4
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-11-23",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 4.7
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "MSFT",
+      "sanity_score": {
+        "yahoo": 85,
+        "alpha_vantage": 80
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-07-30",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 15.5
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "PG",
+      "sanity_score": {
+        "yahoo": 95,
+        "alpha_vantage": 90
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-10-22",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 5.6
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "BAC",
+      "sanity_score": {
+        "yahoo": 95,
+        "alpha_vantage": 90
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-09-14",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -5.1
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-10-14",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -4.8
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "CAT",
+      "sanity_score": {
+        "yahoo": 45,
+        "alpha_vantage": 40
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "PRICE_SPIKE_INTRADAY",
+          "severity": "critical",
+          "date": "2026-07-29",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "PRICE_SPIKE_INTRADAY",
+          "deviation_from_median_pct": -10.3,
+          "next_session_reversal_pct": 30
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-10-29",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -9.3
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "QQQ",
+      "sanity_score": {
+        "yahoo": 95,
+        "alpha_vantage": 80
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-11-05",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -6.5
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-11-20",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -5.7
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-11-23",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 7.0
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "NVDA",
+      "sanity_score": {
+        "yahoo": 45,
+        "alpha_vantage": 40
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "PRICE_SPIKE_INTRADAY",
+          "severity": "critical",
+          "date": "2026-11-20",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "PRICE_SPIKE_INTRADAY",
+          "deviation_from_median_pct": -19.2,
+          "next_session_reversal_pct": 132
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-11-20",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -14.0
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-11-23",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 31.5
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "JNJ",
+      "sanity_score": {
+        "yahoo": 95,
+        "alpha_vantage": 90
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-10-13",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -5.7
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "GS",
+      "sanity_score": {
+        "yahoo": 85,
+        "alpha_vantage": 80
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-07-14",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 9.0
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-11-20",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -6.7
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "BA",
+      "sanity_score": {
+        "yahoo": 85,
+        "alpha_vantage": 80
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-06-11",
+          "classification": "not_comparable",
+          "reason": "outside-overlap",
+          "return_pct": 6.0
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-08-03",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 8.0
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-09-28",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -6.9
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-10-27",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -10.7
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "IWM",
+      "sanity_score": {
+        "yahoo": 95,
+        "alpha_vantage": 80
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-11-05",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -4.6
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "AMZN",
+      "sanity_score": {
+        "yahoo": 85,
+        "alpha_vantage": 80
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-07-31",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 15.3
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "XOM",
+      "sanity_score": {
+        "yahoo": 95,
+        "alpha_vantage": 90
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-11-04",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -4.6
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "V",
+      "sanity_score": {
+        "yahoo": 100,
+        "alpha_vantage": 95
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [],
+      "compare_findings": []
+    },
+    {
+      "symbol": "UNP",
+      "sanity_score": {
+        "yahoo": 100,
+        "alpha_vantage": 95
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [],
+      "compare_findings": []
+    },
+    {
+      "symbol": "GLD",
+      "sanity_score": {
+        "yahoo": 100,
+        "alpha_vantage": 95
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [],
+      "compare_findings": []
+    },
+    {
+      "symbol": "TSLA",
+      "sanity_score": {
+        "yahoo": 45,
+        "alpha_vantage": 40
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-06-29",
+          "classification": "not_comparable",
+          "reason": "outside-overlap",
+          "return_pct": 8.5
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-07-23",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -14.5
+        },
+        {
+          "rule": "PRICE_SPIKE_INTRADAY",
+          "severity": "critical",
+          "date": "2026-11-05",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "PRICE_SPIKE_INTRADAY",
+          "deviation_from_median_pct": -12.8,
+          "next_session_reversal_pct": 29
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-11-05",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -10.8
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-11-23",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 11.5
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "VZ",
+      "sanity_score": {
+        "yahoo": 85,
+        "alpha_vantage": 80
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-06-29",
+          "classification": "not_comparable",
+          "reason": "outside-overlap",
+          "return_pct": -5.2
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "info",
+          "date": "2026-07-24",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": 5.8
+        },
+        {
+          "rule": "RETURN_SPIKE",
+          "severity": "warning",
+          "date": "2026-10-09",
+          "classification": "corroborated",
+          "basis": "same-rule",
+          "by": "RETURN_SPIKE",
+          "return_pct": -10.1
+        }
+      ],
+      "compare_findings": []
+    },
+    {
+      "symbol": "BRK-B",
+      "sanity_score": {
+        "yahoo": 100,
+        "alpha_vantage": 95
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [],
+      "compare_findings": []
+    },
+    {
+      "symbol": "TLT",
+      "sanity_score": {
+        "yahoo": 100,
+        "alpha_vantage": 95
+      },
+      "consistency_score": 100,
+      "overlap_sessions": 100,
+      "overlap_from": "2026-07-09",
+      "overlap_to": "2026-11-27",
+      "findings": [],
+      "compare_findings": []
+    }
+  ]
+}

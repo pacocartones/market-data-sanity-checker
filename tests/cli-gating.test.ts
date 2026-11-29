@@ -840,7 +840,8 @@ describe('rules — catalog listing', () => {
     expect(result.code).toBe(1)
     expect(result.stdout).toBe('')
     expectTerminalSafeText(result.stderr)
-    expect(result.stderr.trimEnd().split('\n')).toHaveLength(1)
+    // The diagnostic line, then the 2.0 notice (tests/deprecation-notices.test.ts).
+    expect(result.stderr.trimEnd().split('\n')).toHaveLength(2)
     expect(result.stderr).toContain('\\n')
     expect(result.stderr).toContain('\\u202E')
     expect(result.stderr).not.toContain('evil.example')
@@ -1058,6 +1059,9 @@ describe('compare — structurally invalid input (1.x: readable message, exit 2)
   }
 
   const validFile = fixture('ohlcv-valid.csv')
+  /** The 2.0 notice printed after the issue list (tests/deprecation-notices.test.ts). */
+  const COMPARE_INVALID_NOTE =
+    'mdsc: note: from 2.0 invalid input to compare is reported as SCHEMA_INVALID and exits 1, like check.'
 
   it(
     'names side a and its path, lists each issue on its own line, exits 2 with empty stdout',
@@ -1073,7 +1077,8 @@ describe('compare — structurally invalid input (1.x: readable message, exit 2)
         expect(lines[0]).toBe(`mdsc: compare input a (${path}) has invalid structure in 2 places:`)
         expect(lines[1]).toMatch(/^ {2}"bars\.1\.timestamp": \S/)
         expect(lines[2]).toMatch(/^ {2}"bars\.3\.timestamp": \S/)
-        expect(lines).toHaveLength(3)
+        expect(lines[3]).toBe(COMPARE_INVALID_NOTE)
+        expect(lines).toHaveLength(4)
         expect(result.stderr).not.toContain('"code"')
       })
     },
@@ -1093,6 +1098,7 @@ describe('compare — structurally invalid input (1.x: readable message, exit 2)
         expect(result.stderr.trimEnd().split('\n')).toEqual([
           `mdsc: compare input b (${path}) has invalid structure in 1 place:`,
           expect.stringMatching(/^ {2}"bars\.2\.timestamp": \S/),
+          COMPARE_INVALID_NOTE,
         ])
       })
     },
@@ -1113,8 +1119,9 @@ describe('compare — structurally invalid input (1.x: readable message, exit 2)
         const lines = result.stderr.trimEnd().split('\n')
         expect(lines[0]).toContain('has invalid structure in 25 places:')
         expect(lines.filter((line) => /^ {2}"bars\.\d+\.timestamp": /.test(line))).toHaveLength(20)
-        expect(lines.at(-1)).toBe('  and 5 more')
-        expect(lines).toHaveLength(22)
+        expect(lines.at(-2)).toBe('  and 5 more')
+        expect(lines.at(-1)).toBe(COMPARE_INVALID_NOTE)
+        expect(lines).toHaveLength(23)
       })
     },
     CLI_TIMEOUT_MS,
