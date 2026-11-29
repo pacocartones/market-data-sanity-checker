@@ -1,10 +1,20 @@
 import type { Finding, SanityReport } from './types'
 import type { ComparisonReport } from '../compare/comparator'
+import { escapeTerminalText } from './terminal'
 
 const ZERO_WIDTH_SPACE = '\u200b'
 
 function foldLines(value: string): string {
   return value.replaceAll(/[\r\n]+/g, ' ')
+}
+
+/**
+ * Brings the value onto one line, then shows the characters that do not print
+ * as visible text the way the terminal output does (for example `\x1B`), so the
+ * escapes added after this treat that visible form like any other text.
+ */
+function visibleText(value: string): string {
+  return escapeTerminalText(foldLines(value))
 }
 
 /**
@@ -29,7 +39,7 @@ function neutralizeGithubExtensions(value: string): string {
 }
 
 export function escapeCell(value: string): string {
-  const escaped = foldLines(value)
+  const escaped = visibleText(value)
     .replaceAll(/[\\[\]<>`*~&|]/g, '\\$&')
     // Intraword underscores are literal in CommonMark and stable rule IDs rely on them.
     .replaceAll(/(?<![a-z0-9])_|_(?![a-z0-9])/gi, '\\_')
@@ -61,7 +71,7 @@ const HEADING_ESCAPES: ReadonlyArray<readonly [string, string]> = [
  * punctuation that can start a construct.
  */
 export function escapeHeading(value: string): string {
-  let out = foldLines(value)
+  let out = visibleText(value)
   for (const [from, to] of HEADING_ESCAPES) out = out.replaceAll(from, to)
   return neutralizeGithubExtensions(out)
 }
