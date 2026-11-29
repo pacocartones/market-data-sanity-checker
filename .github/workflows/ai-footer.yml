@@ -1,0 +1,19 @@
+name: AI footer
+on:
+  pull_request:
+    types: [opened, edited]
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+  pull_request_review:
+    types: [submitted, edited]
+permissions: {}
+jobs:
+  strip:
+    permissions:
+      issues: write
+      pull-requests: write
+    uses: pacocartones/.github/.github/workflows/ai-footer-strip.yml@927bf3956ca4d0e409f4f3eaf0872764d8bb2394 # main 2026-11-27

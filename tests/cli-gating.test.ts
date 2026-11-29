@@ -5,11 +5,12 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { ensureFreshBuild } from './helpers/built-cli'
 
 /**
  * Platform tests for the compiled CLI: exit codes (CI gating), early flag
  * validation and config overrides. These run `node dist/cli.js` as a real
- * subprocess; the beforeAll builds dist/ when missing (clean checkout, CI).
+ * subprocess; the beforeAll builds dist/ when it is missing or older than src/ (tests/helpers/built-cli.ts).
  * Each invocation takes ~1s; timeouts are generous.
  */
 
@@ -65,11 +66,7 @@ async function runCli(args: string[], options: { cwd?: string; env?: NodeJS.Proc
 beforeAll(async () => {
   // Self-sufficient: build when dist is missing (clean checkout / CI before the
   // build step runs). shell: true so pnpm resolves on both POSIX and Windows.
-  try {
-    await access(CLI)
-  } catch {
-    await execFileAsync('pnpm build', { cwd: REPO_ROOT, timeout: 120_000, shell: true })
-  }
+  await ensureFreshBuild()
 }, 180_000)
 
 describe('check — gating exit codes', () => {
@@ -301,6 +298,147 @@ describe('check — gating exit codes', () => {
   )
 })
 
+describe('check — SCHEMA_INVALID penalizes once per dataset', () => {
+  /** Bars whose timestamps at `badIndexes` are not dates: one structural issue each. */
+  function datasetWithBadTimestamps(count: number, badIndexes: readonly number[]) {
+    return {
+      symbol: 'BAD',
+      source: 'test',
+      bars: Array.from({ length: count }, (_, index) => ({
+        timestamp: badIndexes.includes(index)
+          ? `not-a-date-${index}`
+          : new Date(Date.UTC(2024, 0, index + 1)).toISOString().slice(0, 10),
+        open: 1, high: 1, low: 1, close: 1,
+      })),
+    }
+  }
+
+  const THREE_BAD_PATHS = ['bars.1.timestamp', 'bars.3.timestamp', 'bars.4.timestamp'] as const
+
+  it(
+    'reports 3 bad timestamps as one critical finding (score 60, summary.critical 1) with all 3 paths',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'three-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(5, [1, 3, 4])), 'utf8')
+
+        const result = await runCli(['check', '--file', path, '--format', 'json'])
+        expect(result.code).toBe(1)
+        expect(result.stderr).toContain('gate failed — 1 critical finding(s)')
+        const report = JSON.parse(result.stdout) as {
+          sanity_score: number
+          summary: Record<string, number>
+          findings: { rule: string; severity: string; occurrences?: number; explanation: string; evidence?: { issues?: { path: string; message: string }[] } }[]
+        }
+        expect(report.sanity_score).toBe(60)
+        expect(report.summary).toEqual({ critical: 1, warning: 0, info: 0 })
+        expect(report.findings).toHaveLength(1)
+        const [finding] = report.findings
+        expect(finding).toMatchObject({ rule: 'SCHEMA_INVALID', severity: 'critical', occurrences: 3 })
+        expect(finding!.evidence?.issues?.map((issue) => issue.path)).toEqual(THREE_BAD_PATHS)
+        for (const issuePath of THREE_BAD_PATHS) expect(finding!.explanation).toContain(`"${issuePath}"`)
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'still fails the gate and keeps the score at 60 with --min-score and --fail-on',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'three-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(5, [1, 3, 4])), 'utf8')
+        expect((await runCli(['check', '--file', path, '--fail-on', 'info'])).code).toBe(1)
+        const minScore = await runCli(['check', '--file', path, '--min-score', '61'])
+        expect(minScore.code).toBe(1)
+        expect(minScore.stderr).toContain('score 60 below --min-score 61')
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'lists every issue path in the terminal, Markdown and HTML outputs',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'three-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(5, [1, 3, 4])), 'utf8')
+
+        const table = await runCli(['check', '--file', path])
+        expect(table.code).toBe(1)
+        expect(table.stdout).toContain('sanity_score: 60/100')
+        expect(table.stdout).toContain('findings: 1 critical · 0 warning · 0 info')
+        expect(table.stdout).toContain('SCHEMA_INVALID ×3')
+
+        const markdown = await runCli(['check', '--file', path, '--format', 'markdown'])
+        expect(markdown.code).toBe(1)
+        expect(markdown.stdout.split('\n').filter((line) => line.startsWith('| SCHEMA_INVALID'))).toHaveLength(1)
+
+        const htmlPath = join(dir, 'report.html')
+        expect((await runCli(['check', '--file', path, '--html', htmlPath])).code).toBe(1)
+        const html = await readFile(htmlPath, 'utf8')
+
+        for (const issuePath of THREE_BAD_PATHS) {
+          expect(table.stdout).toContain(issuePath)
+          expect(markdown.stdout).toContain(issuePath)
+          expect(html).toContain(issuePath)
+        }
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'reports the total when there are more than 20 issues, still as one penalty',
+    async () => {
+      await withTempDir(async (dir) => {
+        const bad = Array.from({ length: 25 }, (_, index) => index)
+        const path = join(dir, 'many-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(25, bad)), 'utf8')
+
+        const result = await runCli(['check', '--file', path, '--format', 'json'])
+        expect(result.code).toBe(1)
+        const report = JSON.parse(result.stdout) as {
+          sanity_score: number
+          summary: Record<string, number>
+          findings: { rule: string; occurrences?: number; explanation: string; evidence?: { issues?: unknown[] } }[]
+        }
+        expect(report.sanity_score).toBe(60)
+        expect(report.summary.critical).toBe(1)
+        expect(report.findings).toHaveLength(1)
+        expect(report.findings[0]).toMatchObject({ rule: 'SCHEMA_INVALID', occurrences: 25 })
+        expect(report.findings[0]!.evidence?.issues).toHaveLength(20)
+        expect(report.findings[0]!.explanation).toContain('Invalid structure in 25 places')
+        expect(report.findings[0]!.explanation).toContain('and 5 more')
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'keeps the single-issue explanation unchanged',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'one-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(3, [2])), 'utf8')
+
+        const result = await runCli(['check', '--file', path, '--format', 'json'])
+        expect(result.code).toBe(1)
+        const report = JSON.parse(result.stdout) as {
+          sanity_score: number
+          findings: { occurrences?: number; where?: { path?: string }; explanation: string }[]
+        }
+        expect(report.sanity_score).toBe(60)
+        expect(report.findings).toHaveLength(1)
+        expect(report.findings[0]!.occurrences).toBeUndefined()
+        expect(report.findings[0]!.where).toEqual({ path: 'bars.2.timestamp' })
+        expect(report.findings[0]!.explanation).toMatch(/^Invalid structure at "bars\.2\.timestamp": /)
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+})
+
 describe('check — early flag validation (exit 2, no report)', () => {
   it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
     'rejects --fail-on %s (an inherited Object.prototype name) instead of passing the gate',
@@ -320,6 +458,29 @@ describe('check — early flag validation (exit 2, no report)', () => {
       expect(result.code).toBe(2)
       expect(result.stdout).toBe('')
       expect(result.stderr).toContain('--fail-on must be one of')
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'rejects --min-score out of range with exit 2, the same message and empty stdout',
+    async () => {
+      for (const value of ['500', '-1', 'abc']) {
+        const result = await runCli(['check', '--file', fixture('aet-l-currency-scale.json'), '--min-score', value])
+        expect(result.code).toBe(2)
+        expect(result.stdout).toBe('')
+        expect(result.stderr.trim()).toBe('mdsc: --min-score must be a number between 0 and 100')
+      }
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'rejects --fail-on bogus with the exact message',
+    async () => {
+      const result = await runCli(['check', '--file', fixture('aet-l-currency-scale.json'), '--fail-on', 'bogus'])
+      expect(result.code).toBe(2)
+      expect(result.stderr.trim()).toBe('mdsc: --fail-on must be one of: critical, warning, info')
     },
     CLI_TIMEOUT_MS,
   )
@@ -880,6 +1041,116 @@ describe('compare — error paths and exit codes', () => {
       expect(historyResult.stderr).toContain('\\u2066')
     })
   })
+})
+
+describe('compare — structurally invalid input (1.x: readable message, exit 2)', () => {
+  function datasetWithBadTimestamps(count: number, badIndexes: readonly number[]) {
+    return {
+      symbol: 'BAD',
+      source: 'test',
+      bars: Array.from({ length: count }, (_, index) => ({
+        timestamp: badIndexes.includes(index)
+          ? `not-a-date-${index}`
+          : new Date(Date.UTC(2024, 0, index + 1)).toISOString().slice(0, 10),
+        open: 1, high: 1, low: 1, close: 1,
+      })),
+    }
+  }
+
+  const validFile = fixture('ohlcv-valid.csv')
+
+  it(
+    'names side a and its path, lists each issue on its own line, exits 2 with empty stdout',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'bad-a.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(5, [1, 3])), 'utf8')
+
+        const result = await runCli(['compare', '--files', `${path},${validFile}`, '--format', 'json'])
+        expect(result.code).toBe(2)
+        expect(result.stdout).toBe('')
+        const lines = result.stderr.trimEnd().split('\n')
+        expect(lines[0]).toBe(`mdsc: compare input a (${path}) has invalid structure in 2 places:`)
+        expect(lines[1]).toMatch(/^ {2}"bars\.1\.timestamp": \S/)
+        expect(lines[2]).toMatch(/^ {2}"bars\.3\.timestamp": \S/)
+        expect(lines).toHaveLength(3)
+        expect(result.stderr).not.toContain('"code"')
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'names side b and its path when only the second file is invalid',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'bad-b.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(3, [2])), 'utf8')
+
+        const result = await runCli(['compare', '--files', `${validFile},${path}`])
+        expect(result.code).toBe(2)
+        expect(result.stdout).toBe('')
+        expect(result.stderr.trimEnd().split('\n')).toEqual([
+          `mdsc: compare input b (${path}) has invalid structure in 1 place:`,
+          expect.stringMatching(/^ {2}"bars\.2\.timestamp": \S/),
+        ])
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'caps the list like check does and ends with "and N more"',
+    async () => {
+      await withTempDir(async (dir) => {
+        const bad = Array.from({ length: 25 }, (_, index) => index)
+        const path = join(dir, 'many-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(25, bad)), 'utf8')
+
+        const result = await runCli(['compare', '--files', `${path},${validFile}`])
+        expect(result.code).toBe(2)
+        expect(result.stdout).toBe('')
+        const lines = result.stderr.trimEnd().split('\n')
+        expect(lines[0]).toContain('has invalid structure in 25 places:')
+        expect(lines.filter((line) => /^ {2}"bars\.\d+\.timestamp": /.test(line))).toHaveLength(20)
+        expect(lines.at(-1)).toBe('  and 5 more')
+        expect(lines).toHaveLength(22)
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  // Windows does not allow control characters such as ESC in file names, so the hostile
+  // name cannot be created there; the escaping itself is platform-independent.
+  it.skipIf(process.platform === 'win32')(
+    'keeps hostile file names and issue text terminal-safe',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'bad\u001b[2J‮.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(2, [0])), 'utf8')
+
+        const result = await runCli(['compare', '--files', `${path},${validFile}`])
+        expect(result.code).toBe(2)
+        expect(result.stdout).toBe('')
+        expectTerminalSafeText(result.stderr)
+        expect(result.stderr).toContain('\\u202E')
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'leaves a valid pair unaffected (exit 0, report on stdout, nothing on stderr)',
+    async () => {
+      const result = await runCli(['compare', '--files', `${validFile},${validFile}`, '--format', 'json'])
+      expect(result.code).toBe(0)
+      expect(result.stderr).toBe('')
+      const report = JSON.parse(result.stdout) as { consistency_score?: number; findings?: { rule: string }[] }
+      expect(report.consistency_score).toBe(100)
+      expect(report.findings?.some((finding) => finding.rule === 'SCHEMA_INVALID')).toBe(false)
+    },
+    CLI_TIMEOUT_MS,
+  )
 })
 
 describe('providers — --format', () => {

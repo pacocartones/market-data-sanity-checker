@@ -1,4 +1,4 @@
-import type { Finding } from '../../report/types'
+import { actionForSeverity, type Finding } from '../../report/types'
 import type { Rule } from '../types'
 
 const ISIN_FORMAT = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/
@@ -75,12 +75,16 @@ export const symbolMappingSuspect: Rule = {
     const findings: Finding[] = []
     const isin = data.identifiers?.isin
     if (isin === undefined) return findings
+    // ISO 6166 ISINs are upper-case; a lower-case one is the same identifier, so
+    // normalize once for the checksum and the country prefix. Messages and
+    // evidence keep the ISIN as given.
+    const normalizedIsin = isin.toUpperCase()
 
-    if (!hasValidIsinChecksum(isin)) {
+    if (!hasValidIsinChecksum(normalizedIsin)) {
       findings.push({
         rule: 'SYMBOL_MAPPING_SUSPECT',
         severity: context.config.severity,
-        action: 'flag',
+        action: actionForSeverity(context.config.severity),
         dimension: 'consistency',
         explanation:
           `ISIN ${isin} fails the ISO 6166 check digit. A corrupt identifier means joins against ` +
@@ -93,7 +97,7 @@ export const symbolMappingSuspect: Rule = {
 
     const exchange = data.exchange?.toUpperCase()
     if (exchange !== undefined) {
-      const isinCountry = isin.slice(0, 2)
+      const isinCountry = normalizedIsin.slice(0, 2)
       const exchangeCountry = Object.entries(COUNTRY_EXCHANGES).find(([, exchanges]) =>
         exchanges.includes(exchange),
       )?.[0]
@@ -101,7 +105,7 @@ export const symbolMappingSuspect: Rule = {
         findings.push({
           rule: 'SYMBOL_MAPPING_SUSPECT',
           severity: context.config.severity,
-          action: 'flag',
+          action: actionForSeverity(context.config.severity),
           dimension: 'consistency',
           explanation:
             `ISIN ${isin} has country prefix ${isinCountry} but the series is attributed to ` +

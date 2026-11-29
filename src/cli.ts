@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module'
-import { basename } from 'node:path'
+import { basename, extname } from 'node:path'
 import { Command } from 'commander'
 import type { ZodIssue } from 'zod'
 import { ingestFile } from './ingest/index'
-import { marketDataSetSchema, type MarketDataSet } from './schema/market-data'
+import { currencySchema, marketDataSetSchema, type MarketDataSet } from './schema/market-data'
 import { checkMarketData } from './checker'
 import { compareDatasets, type ComparisonReport } from './compare/comparator'
 import { computeSanityScore, summarize } from './scoring/score'
@@ -31,23 +31,65 @@ const { version } = createRequire(import.meta.url)('../package.json') as { versi
 
 const MAX_SCHEMA_FINDINGS = 20
 
-/** Maps structural (Zod) issues to findings. Plausibility is the rules engine's job. */
+/**
+ * The shared wording of structural (Zod) issues, used by check's SCHEMA_INVALID explanation and
+ * by compare's error message: the first MAX_SCHEMA_FINDINGS issues as `"path": message`, and how
+ * many more were left out.
+ */
+function describeSchemaIssues(issues: readonly ZodIssue[]): {
+  listed: { path: string; message: string }[]
+  details: string[]
+  more: number
+} {
+  const listed = issues.slice(0, MAX_SCHEMA_FINDINGS).map((issue) => ({
+    path: issue.path.join('.') || '(root)',
+    message: issue.message,
+  }))
+  const details = listed.map(({ path, message }) => `"${path}": ${message}`)
+  return { listed, details, more: issues.length - listed.length }
+}
+
+/**
+ * Prints compare's error for an input that fails schema validation: which side and file, then
+ * one issue per line. In 1.x this stays an operational error (exit 2, nothing on stdout); 2.0
+ * reports it as SCHEMA_INVALID instead (docs/proposals/v2.0.md, C3 and Q3).
+ */
+function printCompareSchemaError(side: 'a' | 'b', name: string, issues: readonly ZodIssue[]): void {
+  const { details, more } = describeSchemaIssues(issues)
+  const places = issues.length === 1 ? '1 place' : `${issues.length} places`
+  console.error(`mdsc: compare input ${side} (${escapeTerminalText(name)}) has invalid structure in ${places}:`)
+  for (const line of details) console.error(`  ${escapeTerminalText(line)}`)
+  if (more > 0) console.error(`  and ${more} more`)
+}
+
+/**
+ * Maps structural (Zod) issues to findings. Plausibility is the rules engine's job.
+ *
+ * Like every engine rule (see `collapse` in rules/engine.ts), SCHEMA_INVALID reports ONE
+ * finding per dataset, so the score penalizes it once and `summary` counts it once.
+ * `occurrences` is the total number of issues; the first MAX_SCHEMA_FINDINGS issues keep
+ * their path and message in the explanation and in `evidence.issues`, so none is hidden.
+ */
 function zodIssuesToFindings(issues: readonly ZodIssue[]): Finding[] {
-  const findings = issues.slice(0, MAX_SCHEMA_FINDINGS).map((issue): Finding => {
-    const path = issue.path.join('.') || '(root)'
-    return {
-      rule: 'SCHEMA_INVALID',
-      severity: 'critical',
-      action: 'block',
-      dimension: 'validity',
-      where: { path },
-      explanation: `Invalid structure at "${path}": ${issue.message}`,
-    }
-  })
-  if (findings.length > 0 && issues.length > MAX_SCHEMA_FINDINGS) {
-    findings[0]!.occurrences = issues.length
+  if (issues.length === 0) return []
+  const { listed, details: lines, more: hidden } = describeSchemaIssues(issues)
+  const details = lines.join('; ')
+  const more = hidden > 0 ? `; and ${hidden} more` : ''
+  const explanation =
+    issues.length === 1
+      ? `Invalid structure at ${details}`
+      : `Invalid structure in ${issues.length} places: ${details}${more}`
+  const finding: Finding = {
+    rule: 'SCHEMA_INVALID',
+    severity: 'critical',
+    action: 'block',
+    dimension: 'validity',
+    where: { path: listed[0]!.path },
+    explanation,
+    evidence: { issues: listed },
   }
-  return findings
+  if (issues.length > 1) finding.occurrences = issues.length
+  return [finding]
 }
 
 function printFindings(findings: readonly Finding[]): void {
@@ -142,6 +184,10 @@ function isSeverity(value: string): value is Severity {
  * CI gating ("alerts"). Exit 1 when: any critical finding (default), or any
  * finding at or above --fail-on severity, or score below --min-score.
  * Returns the exit code and prints the reason to stderr.
+ *
+ * Precondition: `validateCommonFlags` has accepted these options. Every
+ * command that gates (`check`, `compare`) calls it first and exits 2 on a bad
+ * --fail-on or --min-score, so the values here are already valid.
  */
 function evaluateGating(
   summary: Record<Severity, number>,
@@ -152,10 +198,6 @@ function evaluateGating(
 
   if (options.failOn !== undefined) {
     const threshold = options.failOn as Severity
-    if (!isSeverity(threshold)) {
-      console.error(`mdsc: --fail-on must be one of: ${Object.keys(SEVERITY_ORDER).join(', ')}`)
-      return 2
-    }
     const count = (Object.keys(summary) as Severity[])
       .filter((severity) => SEVERITY_ORDER[severity] <= SEVERITY_ORDER[threshold])
       .reduce((total, severity) => total + summary[severity], 0)
@@ -166,10 +208,6 @@ function evaluateGating(
 
   if (options.minScore !== undefined) {
     const minScore = Number(options.minScore)
-    if (!Number.isFinite(minScore) || minScore < 0 || minScore > 100) {
-      console.error('mdsc: --min-score must be a number between 0 and 100')
-      return 2
-    }
     if (score < minScore) reasons.push(`score ${score} below --min-score ${minScore}`)
   }
 
@@ -213,6 +251,34 @@ function parseLimit(raw: string): number | null {
   return Number.isSafeInteger(limit) && limit >= 1 ? limit : null
 }
 
+/**
+ * Validates --currency with the schema's own `currencySchema`, so the CLI accepts exactly the
+ * codes a dataset's `currency` accepts. Prints the reason to stderr and returns exit code 2 when
+ * it is invalid; null when it is absent or valid.
+ */
+function validateCurrencyFlag(currency: string | undefined): number | null {
+  if (currency === undefined) return null
+  const parsed = currencySchema.safeParse(currency)
+  if (parsed.success) return null
+  console.error(`mdsc: --currency ${escapeTerminalText(JSON.stringify(currency))}: ${parsed.error.issues[0]?.message ?? 'invalid currency'}`)
+  return 2
+}
+
+/**
+ * Non-fatal input note: CSV columns or JSON bar keys the reader does not use are named once per
+ * file on stderr, so they are not dropped silently. stdout (and so the JSON and Markdown reports)
+ * is unchanged.
+ */
+function reportIgnoredColumns(path: string): (columns: string[]) => void {
+  const what = extname(path).toLowerCase() === '.json' ? 'JSON bar key(s)' : 'CSV column(s)'
+  return (columns) => {
+    console.error(
+      `mdsc: note — ignored ${what} in ${escapeTerminalText(path)}: ` +
+        columns.map((column) => escapeTerminalText(JSON.stringify(column))).join(', '),
+    )
+  }
+}
+
 /** True for Node's ENOENT ("no such file or directory") errors. */
 function isFileNotFound(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ENOENT'
@@ -230,9 +296,16 @@ program
   .description('Check market data against the rule corpus (from a file, or fetched from a provider)')
   .option('--file <path>', 'path to a .csv or .json file')
   .option('--provider <name>', 'fetch from a provider instead (e.g. yahoo, alpha-vantage)')
-  .option('--symbol <symbol>', 'symbol to fetch (required with --provider) or override for files')
+  .option(
+    '--symbol <symbol>',
+    'symbol to fetch (required with --provider); for files, a fallback used only when the file has no symbol (a JSON dataset\'s own symbol wins)',
+  )
   .option('--range <range>', 'history range for providers, e.g. 1mo, 1y, 5y', '1y')
-  .option('--source <source>', 'data source name for provenance (files only)')
+  .option('--source <source>', 'data source name for provenance (files only; a JSON dataset\'s own source wins)')
+  .option(
+    '--currency <code>',
+    'trading currency of a file, ISO 4217 three uppercase letters (e.g. USD, GBX for pence); files only; a currency already in a JSON file wins',
+  )
   .option('--format <format>', 'output format: table | json | markdown', 'table')
   .option('--config <path>', 'path to a config file (default: ./mdsc.config.json if present)')
   .option('--fail-on <severity>', 'exit 1 on findings at or above: critical | warning | info')
@@ -246,6 +319,7 @@ program
     symbol?: string
     range: string
     source?: string
+    currency?: string
     format: string
     config?: string
     failOn?: string
@@ -254,7 +328,7 @@ program
     historyDir: string
     html?: string
   }) => {
-    const invalidFlags = validateCommonFlags(options)
+    const invalidFlags = validateCommonFlags(options) ?? validateCurrencyFlag(options.currency)
     if (invalidFlags !== null) {
       process.exitCode = invalidFlags
       return
@@ -273,7 +347,12 @@ program
         raw = await getConnector(options.provider).fetchDaily(options.symbol, { range: options.range })
       } else if (options.file) {
         try {
-          raw = await ingestFile(options.file, { symbol: options.symbol, source: options.source })
+          raw = await ingestFile(options.file, {
+            symbol: options.symbol,
+            source: options.source,
+            currency: options.currency,
+            onIgnoredColumns: reportIgnoredColumns(options.file),
+          })
         } catch (error) {
           if (isFileNotFound(error)) throw new Error(`cannot read file '${options.file}': file not found`, { cause: error })
           throw error
@@ -327,6 +406,10 @@ program
   .option('--symbol <symbol>', 'symbol to fetch from both providers')
   .option('--providers <a,b>', 'two providers, e.g. yahoo,alpha-vantage')
   .option('--files <a,b>', 'two local files (.csv/.json) to compare')
+  .option(
+    '--currency <code>',
+    'trading currency of both files, ISO 4217 three uppercase letters (e.g. USD, GBX for pence); a currency already in a JSON file wins',
+  )
   .option('--range <range>', 'history range for providers, e.g. 1mo, 1y, 5y', '1y')
   .option('--format <format>', 'output format: table | json | markdown', 'table')
   .option('--config <path>', 'path to a config file (default: ./mdsc.config.json if present)')
@@ -337,6 +420,7 @@ program
     symbol?: string
     providers?: string
     files?: string
+    currency?: string
     range: string
     format: string
     config?: string
@@ -344,7 +428,7 @@ program
     minScore?: string
     html?: string
   }) => {
-    const invalidFlags = validateCommonFlags(options)
+    const invalidFlags = validateCommonFlags(options) ?? validateCurrencyFlag(options.currency)
     if (invalidFlags !== null) {
       process.exitCode = invalidFlags
       return
@@ -388,8 +472,22 @@ program
 
       if (input.mode === 'files') {
         const [fileA, fileB] = input.values
-        a = marketDataSetSchema.parse(await ingestFile(fileA, { source: basename(fileA) }))
-        b = marketDataSetSchema.parse(await ingestFile(fileB, { source: basename(fileB) }))
+        const read = (path: string) =>
+          ingestFile(path, { source: basename(path), currency: options.currency, onIgnoredColumns: reportIgnoredColumns(path) })
+        const parsedA = marketDataSetSchema.safeParse(await read(fileA))
+        if (!parsedA.success) {
+          printCompareSchemaError('a', fileA, parsedA.error.issues)
+          process.exitCode = 2
+          return
+        }
+        const parsedB = marketDataSetSchema.safeParse(await read(fileB))
+        if (!parsedB.success) {
+          printCompareSchemaError('b', fileB, parsedB.error.issues)
+          process.exitCode = 2
+          return
+        }
+        a = parsedA.data
+        b = parsedB.data
       } else {
         const [nameA, nameB] = input.values
         a = await getConnector(nameA).fetchDaily(input.symbol, { range: options.range })

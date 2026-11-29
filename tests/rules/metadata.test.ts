@@ -187,4 +187,69 @@ describe('SYMBOL_MAPPING_SUSPECT', () => {
   it('handles datasets without identifiers', () => {
     expect(symbolMappingSuspect.check({ symbol: 'AB', source: 'test', bars: [] }, symbolCtx)).toEqual([])
   })
+
+  it('returns no findings for a valid ISIN on an unmapped exchange', () => {
+    const data = {
+      symbol: 'AB',
+      source: 'test',
+      exchange: 'KRX',
+      identifiers: { isin: 'US0028241000' },
+      bars: [],
+    }
+    expect(symbolMappingSuspect.check(data, symbolCtx)).toEqual([])
+  })
+
+  it('accepts a valid lower-case ISIN on its own exchange', () => {
+    const data = {
+      symbol: 'AAPL',
+      source: 'test',
+      exchange: 'NASDAQ',
+      identifiers: { isin: 'us0378331005' },
+      bars: [],
+    }
+    expect(symbolMappingSuspect.check(data, symbolCtx)).toEqual([])
+  })
+})
+
+describe('SYMBOL_MAPPING_SUSPECT with lower-case ISINs', () => {
+  it('still flags a lower-case ISIN with a wrong checksum', () => {
+    const data = {
+      symbol: 'AAPL',
+      source: 'test',
+      exchange: 'NASDAQ',
+      identifiers: { isin: 'us0378331006' },
+      bars: [],
+    }
+    const findings = symbolMappingSuspect.check(data, symbolCtx)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({
+      rule: 'SYMBOL_MAPPING_SUSPECT',
+      severity: 'warning',
+      evidence: { isin: 'us0378331006', reason: 'isin_checksum' },
+    })
+    expect(findings[0]?.explanation).toContain('ISIN us0378331006 ')
+  })
+
+  it('still flags a lower-case ISIN whose country differs from the exchange', () => {
+    const data = {
+      symbol: 'AB',
+      source: 'test',
+      exchange: 'LSE',
+      identifiers: { isin: 'us0028241000' },
+      bars: [],
+    }
+    const findings = symbolMappingSuspect.check(data, symbolCtx)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({
+      rule: 'SYMBOL_MAPPING_SUSPECT',
+      severity: 'warning',
+      evidence: {
+        isin: 'us0028241000',
+        isin_country: 'US',
+        exchange: 'LSE',
+        reason: 'country_exchange_mismatch',
+      },
+    })
+    expect(findings[0]?.explanation).toContain('ISIN us0028241000 ')
+  })
 })

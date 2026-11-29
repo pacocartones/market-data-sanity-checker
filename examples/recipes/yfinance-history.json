@@ -1,0 +1,105 @@
+{
+  "symbol": "DEMO",
+  "currency": "USD",
+  "source": "yfinance",
+  "bars": [
+    {
+      "timestamp": "2025-03-03",
+      "open": 50.1,
+      "high": 50.9,
+      "low": 49.8,
+      "close": 50.6,
+      "volume": 1204300,
+      "adjustmentFactor": 0.9950592885375494
+    },
+    {
+      "timestamp": "2025-03-04",
+      "open": 50.6,
+      "high": 51.2,
+      "low": 50.2,
+      "close": 50.9,
+      "volume": 1187650,
+      "adjustmentFactor": 0.9950884086444007
+    },
+    {
+      "timestamp": "2025-03-05",
+      "open": 50.8,
+      "high": 51,
+      "low": 50.1,
+      "close": 50.4,
+      "volume": 1093420,
+      "adjustmentFactor": 0.9950396825396826
+    },
+    {
+      "timestamp": "2025-03-06",
+      "open": 50.4,
+      "high": 50.7,
+      "low": 49.9,
+      "close": 50.2,
+      "volume": 1150870,
+      "adjustmentFactor": 0.9950199203187251
+    },
+    {
+      "timestamp": "2025-03-07",
+      "open": 49.8,
+      "high": 50.3,
+      "low": 49.5,
+      "close": 50,
+      "volume": 1321900,
+      "adjustmentFactor": 1
+    },
+    {
+      "timestamp": "2025-03-10",
+      "open": 50,
+      "high": 50.6,
+      "low": 49.7,
+      "close": 50.3,
+      "volume": 1088140,
+      "adjustmentFactor": 1
+    },
+    {
+      "timestamp": "2025-03-11",
+      "open": 50.3,
+      "high": 50.8,
+      "low": 50,
+      "close": 50.5,
+      "volume": 1012560,
+      "adjustmentFactor": 1
+    },
+    {
+      "timestamp": "2025-03-12",
+      "open": 50.5,
+      "high": 51.1,
+      "low": 50.2,
+      "close": 50.9,
+      "volume": 1140330,
+      "adjustmentFactor": 1
+    },
+    {
+      "timestamp": "2025-03-13",
+      "open": 50.9,
+      "high": 51.3,
+      "low": 50.4,
+      "close": 50.7,
+      "volume": 998710,
+      "adjustmentFactor": 1
+    },
+    {
+      "timestamp": "2025-03-14",
+      "open": 50.7,
+      "high": 51,
+      "low": 50.3,
+      "close": 50.8,
+      "volume": 1056220,
+      "adjustmentFactor": 1
+    }
+  ],
+  "dividends": [
+    {
+      "exDate": "2025-03-07",
+      "amount": 0.25,
+      "currency": "USD"
+    }
+  ],
+  "splits": []
+}

@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.png binary
 *.gif binary
+# Alpha Vantage recipe samples keep the vendor's CRLF line endings (docs/recipes.md).
+examples/recipes/alphavantage-*.csv -text
