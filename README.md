@@ -162,6 +162,9 @@ value or required option, extra arguments). 2.0 changes these to `2` and `compar
 input to `1` ([the 2.0 plan](docs/proposals/v2.0.md)); in 1.x each case prints one extra stderr
 line starting `mdsc: note: from 2.0`, and exit codes, stdout and reports stay as they are.
 
+`mdsc compare` aligns bars by UTC calendar day: if a source has several bars on one UTC day, only
+the last one in input order is compared.
+
 Providers are plugins: `yahoo` works keyless; `alpha-vantage` needs the
 `ALPHA_VANTAGE_API_KEY` env var. A free key (alphavantage.co) returns the latest 100 daily
 bars, unadjusted and without dividends or splits; Alpha Vantage serves the adjusted series
