@@ -20,7 +20,9 @@ import { normaliseCurrency, SUB_UNIT_PAIRS } from '../currency'
  * spellings `GBp` and `ZAc` (see ../currency.ts). When both labels are present and
  * differ, CLOSE_DIVERGENCE, PRICE_DATE_MISMATCH and the amount branch of
  * DIVIDEND_MISMATCH stand down (`currenciesDiffer`), so this rule reports the unit
- * difference once.
+ * difference once. A label that `currencySchema` does not accept after that mapping is validated
+ * as invalid: it counts as no usable currency and gives one info finding with `invalid` in place
+ * of the label, which never reaches the finding.
  *
  * Severity is `warning`, not `critical`: a label can be wrong on otherwise correct
  * data, so the comparison is suspect, not proven meaningless.
@@ -54,18 +56,54 @@ export const currencyMismatch: CompareRule = {
     }
     const currencyA = normaliseCurrency(a.currency)
     const currencyB = normaliseCurrency(b.currency)
+    // A non-empty string that the schema does not accept is an invalid label, not a missing one.
+    const invalidA = isPresent(a.currency) && currencyA === undefined
+    const invalidB = isPresent(b.currency) && currencyB === undefined
     // Neither labelled: CURRENCY_SUSPECT reports the missing currency per dataset in `check`.
-    if (currencyA === undefined && currencyB === undefined) return []
-    if (currencyA === currencyB) return []
+    if (currencyA === undefined && currencyB === undefined && !invalidA && !invalidB) return []
+    if (currencyA === currencyB && !invalidA && !invalidB) return []
 
+    // An invalid label is never copied into the finding: the evidence says `invalid` in its place.
     const labels = {
-      currency_a: typeof a.currency === 'string' ? a.currency : null,
-      currency_b: typeof b.currency === 'string' ? b.currency : null,
+      currency_a: invalidA ? 'invalid' : typeof a.currency === 'string' ? a.currency : null,
+      currency_b: invalidB ? 'invalid' : typeof b.currency === 'string' ? b.currency : null,
     }
     const ratio = closeRatio(context, minSharedDates)
     const ratioEvidence = ratio === undefined
       ? { observed_ratio: null }
       : { observed_ratio: roundedRatio(ratio.logMedian), shared_dates: ratio.sharedDates }
+
+    if (invalidA || invalidB) {
+      // Deliberate downgrade to info, as for a missing label: a label the schema does not accept gives no
+      // usable currency, so nothing proves the units differ. The price rules keep running on this pair
+      // (`currenciesDiffer` is false), so a real gap still surfaces as CLOSE_DIVERGENCE next to this note.
+      const describeSide = (dataset: MarketDataSet, invalid: boolean, currency: string | undefined): string =>
+        invalid
+          ? `${dataset.source} carries an invalid currency label`
+          : currency === undefined
+            ? `${dataset.source} carries no currency`
+            : `${dataset.source} labels ${a.symbol} in ${currency}`
+      const sides = invalidA && invalidB
+        ? `${a.source} and ${b.source} both carry an invalid currency label for ${a.symbol}`
+        : invalidA
+          ? `${describeSide(a, true, currencyA)} for ${a.symbol}, and ${describeSide(b, false, currencyB)}`
+          : `${describeSide(a, false, currencyA)}, but ${describeSide(b, true, currencyB)}`
+      const fix = invalidA && invalidB ? 'both labels' : `the label of ${invalidA ? a.source : b.source}`
+      return [
+        finding('info', {
+          explanation:
+            `${sides}${describeRatio(a, b, ratio, minSharedDates)}. A valid currency label is a three-letter ` +
+            `uppercase code such as USD, EUR or GBX (pence); the vendor spellings GBp and ZAc are also read. ` +
+            `Without a valid label on both sides nothing proves the two series are in the same unit. Fix ${fix} ` +
+            `before comparing prices.`,
+          evidence: {
+            reason: invalidA && invalidB ? 'currency_invalid_both' : invalidA ? 'currency_invalid_a' : 'currency_invalid_b',
+            ...labels,
+            ...ratioEvidence,
+          },
+        }),
+      ]
+    }
 
     if (currencyA === undefined || currencyB === undefined) {
       // Deliberate downgrade to info: one side has no currency, a completeness gap (the same reasoning as
@@ -181,6 +219,11 @@ function closeRatio(context: CompareContext, minSharedDates: number): CloseRatio
   }
   if (logs.length === 0 || logs.length < minSharedDates) return undefined
   return { logMedian: median(logs), sharedDates: logs.length }
+}
+
+/** True for a currency label that is present: a non-empty string (it may still be invalid). */
+function isPresent(currency: unknown): currency is string {
+  return typeof currency === 'string' && currency !== ''
 }
 
 function countPositive(context: CompareContext): number {

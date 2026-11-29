@@ -5,6 +5,12 @@ import type { Finding } from '../../src/report/types'
 import { currencyMismatch } from '../../src/compare/rules/currency-mismatch'
 import { currenciesDiffer, normaliseCurrency } from '../../src/compare/currency'
 import { buildCompareContext, runCompareRules } from '../../src/compare/engine'
+import { compareDatasets } from '../../src/compare/comparator'
+import { renderCompareMarkdown } from '../../src/report/markdown'
+import { renderCompareHtml } from '../../src/report/html/compare'
+import { parseYahooChart } from '../../src/connectors/yahoo'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 
 /**
  * CURRENCY_MISMATCH. Every dataset here is SYNTHETIC, built in this file. The GBX/GBP
@@ -342,12 +348,137 @@ describe('currenciesDiffer / normaliseCurrency', () => {
     expect(currenciesDiffer(labelled(''), labelled('USD'))).toBe(false)
   })
 
+  it('returns undefined for a label the schema does not accept, after mapping the vendor spellings', () => {
+    for (const label of ['usd', 'USDX', 'US D', 'GBP\n', 'U$D', 'gbp', 'GBP.', 'X'.repeat(5000)]) {
+      expect(normaliseCurrency(label)).toBeUndefined()
+    }
+    expect(currenciesDiffer(labelled('usd'), labelled('EUR'))).toBe(false)
+    expect(currenciesDiffer(labelled('usd'), labelled('USDX'))).toBe(false)
+  })
+
   it('maps only the vendor spellings GBp and ZAc', () => {
     expect(normaliseCurrency('GBp')).toBe('GBX')
     expect(normaliseCurrency('ZAc')).toBe('ZAC')
     expect(normaliseCurrency('USD')).toBe('USD')
-    expect(normaliseCurrency('constructor')).toBe('constructor')
+    expect(normaliseCurrency('constructor')).toBeUndefined()
     expect(normaliseCurrency(undefined)).toBeUndefined()
     expect(normaliseCurrency(42)).toBeUndefined()
+  })
+})
+
+describe('CURRENCY_MISMATCH validates the currency label (synthetic data)', () => {
+  // Each label fails currencySchema and is distinctive enough that its absence from a rendered report is
+  // meaningful: a lowercase code, four letters, a space, a line break, punctuation and a 5,000-character label.
+  const INVALID: Array<[string, string]> = [
+    ['lowercase code', 'usd'],
+    ['four letters', 'USDX'],
+    ['a space', 'US D'],
+    ['a line break', 'QZXJ\nWVKP'],
+    ['punctuation', 'Q.Z-X/J!K?'],
+    ['5,000 characters', 'QZXJWVKP'.repeat(625)],
+  ]
+
+  /** The label, and the visible pieces of it that a renderer could print on their own. */
+  const pieces = (label: string): string[] => [label, ...label.split(/\s+/).filter((piece) => piece.length >= 4), label.slice(0, 40)]
+
+  function expectAbsent(label: string, finding: Finding, a: MarketDataSet, b: MarketDataSet): void {
+    const report = compareDatasets(a, b)
+    const outputs = [JSON.stringify(finding), JSON.stringify(report), renderCompareMarkdown(report), renderCompareHtml(report, { a, b })]
+    for (const output of outputs) {
+      for (const piece of new Set(pieces(label))) expect(output).not.toContain(piece)
+    }
+  }
+
+  describe.each(INVALID)('label with %s', (_name, label) => {
+    it('as side a: one info, currency_invalid_a, `invalid` in currency_a, label absent from the reports', () => {
+      const a = dataset('feed-a', PENCE, label)
+      const b = dataset('feed-b', PENCE, 'USD')
+      const finding = only(a, b)
+      expect(finding.severity).toBe('info')
+      expect(finding.evidence).toEqual({
+        reason: 'currency_invalid_a',
+        currency_a: 'invalid',
+        currency_b: 'USD',
+        observed_ratio: 1,
+        shared_dates: 15,
+      })
+      expect(finding.explanation).toContain('feed-a carries an invalid currency label')
+      expect(finding.explanation).toContain('three-letter uppercase code')
+      expectAbsent(label, finding, a, b)
+    })
+
+    it('as side b: one info, currency_invalid_b, `invalid` in currency_b, label absent from the reports', () => {
+      const a = dataset('feed-a', PENCE, 'GBX')
+      const b = dataset('feed-b', scaled(PENCE, 0.01), label)
+      const finding = only(a, b)
+      expect(finding.severity).toBe('info')
+      expect(finding.evidence).toEqual({
+        reason: 'currency_invalid_b',
+        currency_a: 'GBX',
+        currency_b: 'invalid',
+        observed_ratio: 100,
+        shared_dates: 15,
+      })
+      expect(finding.explanation).toContain('feed-b carries an invalid currency label')
+      expectAbsent(label, finding, a, b)
+    })
+
+    it('on both sides: one info, currency_invalid_both, label absent from the reports', () => {
+      const a = dataset('feed-a', PENCE, label)
+      const b = dataset('feed-b', PENCE, label)
+      const finding = only(a, b)
+      expect(finding.severity).toBe('info')
+      expect(finding.evidence).toMatchObject({ reason: 'currency_invalid_both', currency_a: 'invalid', currency_b: 'invalid' })
+      expectAbsent(label, finding, a, b)
+    })
+
+    it('against a missing label: one info, currency_invalid_a, the other side null', () => {
+      for (const missing of [undefined, '']) {
+        const a = dataset('feed-a', PENCE, label)
+        const b = dataset('feed-b', PENCE, missing)
+        const finding = only(a, b)
+        expect(finding.evidence).toMatchObject({ reason: 'currency_invalid_a', currency_a: 'invalid', currency_b: missing ?? null })
+        expectAbsent(label, finding, a, b)
+        expect(only(b, a).evidence).toMatchObject({ reason: 'currency_invalid_b', currency_a: missing ?? null, currency_b: 'invalid' })
+      }
+    })
+
+    it('the price rules run on the pair as for an unlabelled side', () => {
+      // A 5% close gap and a 10% dividend amount gap, as in the "behave as before" block above.
+      const withDividend = (source: string, closes: number[], currency: string | undefined, amount: number) =>
+        dataset(source, closes, currency, { dividends: [{ exDate: '2026-10-05', amount }] })
+      const unlabelled = runCompareRules(withDividend('feed-a', PENCE, undefined, 10), withDividend('feed-b', scaled(PENCE, 1.05), undefined, 9))
+      for (const [currencyA, currencyB] of [[label, 'EUR'], ['EUR', label], [label, label]] as const) {
+        const findings = runCompareRules(
+          withDividend('feed-a', PENCE, currencyA, 10),
+          withDividend('feed-b', scaled(PENCE, 1.05), currencyB, 9),
+        )
+        expect(findings.filter((finding) => finding.rule !== 'CURRENCY_MISMATCH')).toEqual(unlabelled)
+        expect(findings.filter((finding) => finding.rule === 'CURRENCY_MISMATCH')).toHaveLength(1)
+      }
+    })
+  })
+
+  it('an accepted vendor spelling against an invalid label keeps its label as given', () => {
+    const finding = only(dataset('feed-a', PENCE, 'GBp'), dataset('feed-b', PENCE, 'usd'))
+    expect(finding.evidence).toMatchObject({ reason: 'currency_invalid_b', currency_a: 'GBp', currency_b: 'invalid' })
+    expect(finding.explanation).toContain('feed-a labels NWG.L in GBX')
+  })
+
+  it('a parseYahooChart dataset with an invalid meta.currency compared with another dataset', async () => {
+    const raw = JSON.parse(
+      await readFile(fileURLToPath(new URL('../fixtures/connectors/yahoo-chart-aapl.json', import.meta.url)), 'utf8'),
+    ) as { chart: { result: Array<{ meta: Record<string, unknown> }> } }
+    const label = 'QZ dollars'
+    raw.chart.result[0]!.meta['currency'] = label
+    const fromYahoo = parseYahooChart(raw, 'AAPL')
+    const other: MarketDataSet = { ...fromYahoo, source: 'feed-b', currency: 'USD' }
+
+    const report = compareDatasets(fromYahoo, other)
+    expect(report.findings).toHaveLength(1)
+    const finding = report.findings[0]!
+    expect(finding).toMatchObject({ rule: 'CURRENCY_MISMATCH', severity: 'info' })
+    expect(finding.evidence).toMatchObject({ reason: 'currency_invalid_a', currency_a: 'invalid', currency_b: 'USD', observed_ratio: 1 })
+    expectAbsent(label, finding, fromYahoo, other)
   })
 })
