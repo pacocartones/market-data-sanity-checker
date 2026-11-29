@@ -1,5 +1,6 @@
 // scripts/check-commit-policy.sh: the maintainer rules never fire on a contributor, whatever their
-// name, and the branch rule never fires on a fork. Each case builds a throwaway repository.
+// name. Branch names belong to the shared reusable workflow from pacocartones/.github, not to this
+// script. Each case builds a throwaway repository.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -80,56 +81,8 @@ describe.skipIf(process.platform === 'win32')('check-commit-policy.sh', () => {
     expect(run({ name: 'Someone Else', email: 'someone@example.com' })).toBe(0)
   })
 
-  it('checks the name of a branch of this repository, never a fork branch', () => {
-    expect(run({ name: 'Paco Cartones', email: NOREPLY, branch: 'web/hero', headRepo: OWN })).toBe(1)
-    expect(run({ name: 'Paco Cartones', email: NOREPLY, branch: 'feat/hero', headRepo: OWN })).toBe(0)
-    expect(run({ name: 'Paco Cartones', email: NOREPLY, branch: 'gh-pages', headRepo: OWN })).toBe(0)
-    expect(
-      run({ name: 'Someone Else', email: 'someone@example.com', branch: 'web/hero', headRepo: 'someone/market-data-sanity-checker' }),
-    ).toBe(0)
-  })
-
-  it('accepts dots in a branch slug only inside a version', () => {
-    for (const branch of ['docs/pin-action-v1.8.0', 'chore/release-1.9.0']) {
-      expect(run({ name: 'Paco Cartones', email: NOREPLY, branch, headRepo: OWN })).toBe(0)
-    }
-    for (const branch of ['docs/foo.bar', 'docs/.hidden', 'docs/v1..2', 'docs/v1.8.', 'chore/release-1.9.0.']) {
-      expect(run({ name: 'Paco Cartones', email: NOREPLY, branch, headRepo: OWN })).toBe(1)
-    }
-  })
-
-  // Observed heads of PRs #228, #230 and #232 on 2026-11-13.
-  const securityBranches = [
-    'codex-security/arp_b06980db192926d399661d7abb8f0352',
-    'codex-security/arp_279198e0aa0e35849fb7165ca2e24d00',
-    'codex-security/arp_d2a5c9ec03795d7469a6418266d2f390',
-  ] as const
-  const securityPr = { name: 'Paco Cartones', email: NOREPLY, branch: securityBranches[0], headRepo: OWN }
-
-  for (const branch of securityBranches) {
-    it(`accepts the generated Codex Security format: ${branch}`, () => {
-      expect(run({ ...securityPr, branch })).toBe(0)
-    })
-  }
-
-  it('rejects malformed or lookalike Codex Security branch names', () => {
-    for (const branch of [
-      'codex-security', 'codex-security/fix-network', 'codex-security/arp_',
-      'codex-security/arp_b06980db192926d399661d7abb8f035',
-      'codex-security/arp_b06980db192926d399661d7abb8f03520',
-      'codex-security/arp_b06980db192926d399661d7abb8f035g',
-      'codex-security/arp_B06980DB192926D399661D7ABB8F0352',
-      `${securityBranches[0]}-fix`, `${securityBranches[0]}/fix`,
-      `prefix/${securityBranches[0]}`,
-    ]) expect(run({ ...securityPr, branch })).toBe(1)
-  })
-
-  it('does not use a PR author or workflow actor to bypass branch naming', () => {
-    for (const actor of ['pacocartones', 'dependabot[bot]', 'codex-security']) {
-      expect(run({ ...securityPr, branch: 'codex-security/fix-network', actor })).toBe(1)
-      expect(run({ ...securityPr, branch: 'web/hero', prAuthor: 'dependabot[bot]', actor })).toBe(1)
-    }
-  })
+  // An automation branch (the observed head of PR #228 on 2026-11-13).
+  const securityPr = { name: 'Paco Cartones', email: NOREPLY, branch: 'codex-security/arp_b06980db192926d399661d7abb8f0352', headRepo: OWN }
 
   it('keeps maintainer author and committer identity checks on automation and fork PRs', () => {
     for (const headRepo of [OWN, 'someone/market-data-sanity-checker']) {
@@ -148,46 +101,9 @@ describe.skipIf(process.platform === 'win32')('check-commit-policy.sh', () => {
     }
   })
 
-  it('keeps contributor fork names unrestricted', () => {
-    for (const branch of ['Patch-1', 'codex-security/fix-network', securityBranches[0]]) {
-      expect(run({ ...securityPr, branch, headRepo: 'someone/market-data-sanity-checker' })).toBe(0)
-    }
-  })
-
-  it('preserves existing conventional and reserved branch formats', () => {
-    for (const branch of ['gh-pages', 'changeset-release/main', 'bot/scoreboard', 'ci/policy', 'data/fixtures']) {
+  it('no longer checks branch names (the shared reusable does)', () => {
+    for (const branch of ['web/hero', 'Patch-1', 'chore/release-1.9.0', 'dependabot/other/actions-5c5d6f0779']) {
       expect(run({ ...securityPr, branch })).toBe(0)
-    }
-    for (const branch of ['main', 'security/network', 'fix/Network']) {
-      expect(run({ ...securityPr, branch })).toBe(1)
-    }
-  })
-
-  it('accepts the existing Dependabot ecosystems when Dependabot opened the PR', () => {
-    for (const branch of [
-      'dependabot/github_actions/actions-5c5d6f0779',
-      'dependabot/npm_and_yarn/dev-minor-patch-8b5854b875',
-      'dependabot/npm_and_yarn/zod-4.6.7',
-    ]) {
-      expect(run({ name: 'dependabot[bot]', email: '49699333+dependabot[bot]@users.noreply.github.com', branch, headRepo: OWN, prAuthor: 'dependabot[bot]' })).toBe(0)
-    }
-  })
-
-  it('rejects Dependabot-shaped branches from other PR authors', () => {
-    for (const actor of ['pacocartones', 'dependabot[bot]']) {
-      expect(run({ name: 'Someone Else', email: 'someone@example.com', branch: 'dependabot/github_actions/actions-5c5d6f0779', headRepo: OWN, prAuthor: 'pacocartones', actor })).toBe(1)
-    }
-  })
-
-  it('rejects malformed Dependabot branch names even for the bot', () => {
-    for (const branch of [
-      'dependabot/other/actions-5c5d6f0779',
-      'dependabot/npm_and_yarn/',
-      'dependabot/npm_and_yarn/-zod',
-      'dependabot/npm_and_yarn/zod/4.6.7',
-      'dependabot/npm_and_yarn/Zod-4.6.7',
-    ]) {
-      expect(run({ name: 'dependabot[bot]', email: '49699333+dependabot[bot]@users.noreply.github.com', branch, headRepo: OWN, prAuthor: 'dependabot[bot]' })).toBe(1)
     }
   })
 

@@ -3,6 +3,10 @@ name: Commit policy
 # New commits of a pull request only (base..head), never the history before.
 # Fails on maintainer-identity commits with an AI attribution trailer or footer,
 # or without a GitHub noreply address. Contributors are not checked.
+# The branch-name rule is not in this repository: the branch-rule job calls the shared
+# reusable from pacocartones/.github with its default branch-pattern (standards v2).
+# Pinned by full commit SHA; take a newer one in a pull request so CI runs on it:
+#   git ls-remote https://github.com/pacocartones/.github refs/heads/main
 on:
   pull_request:
 
@@ -24,3 +28,9 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/check-commit-policy.sh "$BASE_SHA" "$HEAD_SHA"
+
+  branch-rule:
+    name: branch rule
+    permissions:
+      contents: read
+    uses: pacocartones/.github/.github/workflows/commit-policy.yml@8a6a0c4335457787cb9e32bfdbd43bf936e6cf63 # main 2026-11-29
