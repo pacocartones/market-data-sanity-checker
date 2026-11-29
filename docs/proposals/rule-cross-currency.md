@@ -52,6 +52,7 @@ As in [v2.0.md](v2.0.md), **facts** (what the code does, measured) are kept apar
   the mixed-case vendor spellings `GBp` and `ZAc` are rejected. In `compare --files`, both files are
   parsed with that schema (`src/cli.ts`, lines 477-488), and `--currency` sets **one** currency for
   both files (`src/cli.ts`, line 476), so two different currencies can only come from JSON files.
+  Since 1.10, `--currency a,b` labels each file.
   In `compare --providers`, the datasets are **not** parsed with the schema (`src/cli.ts`,
   lines 492-494): the Yahoo connector copies `meta.currency` verbatim (`src/connectors/yahoo.ts`,
   line 174), so a London symbol arrives as `GBp`, and the Alpha Vantage connector sets no currency
