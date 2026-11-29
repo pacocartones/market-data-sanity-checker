@@ -7,7 +7,7 @@
  * series has NOT been adjusted (a 2:1 split shows as a −50% "crash").
  * Reverse splits included: a 1:5 reverse split shows as +400%.
  */
-export const SPLIT_RATIO_RETURNS: ReadonlyArray<{ ratio: string; impliedReturn: number }> = [
+const SPLIT_RATIO_RETURNS: ReadonlyArray<{ ratio: string; impliedReturn: number }> = [
   { ratio: '2:1', impliedReturn: -0.5 },
   { ratio: '3:1', impliedReturn: -2 / 3 },
   { ratio: '3:2', impliedReturn: -1 / 3 },

@@ -12,7 +12,7 @@ import { z } from 'zod'
  */
 
 /** Base URL the published schemas' `$id`s live under (GitHub Pages). */
-export const SCHEMA_BASE_URL = 'https://pacocartones.github.io/market-data-sanity-checker/schemas'
+const SCHEMA_BASE_URL = 'https://pacocartones.github.io/market-data-sanity-checker/schemas'
 
 const severitySchema = z.enum(['critical', 'warning', 'info'])
 
