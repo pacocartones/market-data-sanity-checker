@@ -57,6 +57,22 @@ export interface Finding {
   occurrences?: number
 }
 
+/**
+ * A finding as the engines put it in a report: {@link Finding} with `references` and
+ * `occurrences` always present. Both rule engines already set them on every finding; the CLI's
+ * `SCHEMA_INVALID` finding does not yet (it has no `references`, and `occurrences` only when
+ * there is more than one issue).
+ *
+ * Added in 1.x so code can adopt it early; nothing uses it yet. In 2.0, `SanityReport.findings`
+ * and `ComparisonReport.findings` become `ReportedFinding[]` (code that builds reports by hand
+ * then adds the two fields), while `rule.check()` keeps returning `Finding`, so custom rules
+ * need no change (docs/proposals/v2.0.md, C4).
+ */
+export interface ReportedFinding extends Finding {
+  references: string[]
+  occurrences: number
+}
+
 export interface SanityReport {
   symbol: string
   source: string

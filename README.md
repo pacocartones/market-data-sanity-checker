@@ -103,6 +103,10 @@ in between: checks that know about splits, dividends, currencies and exchange ca
 npm install market-data-sanity-checker   # or: pnpm add market-data-sanity-checker
 ```
 
+Requires Node.js 22.12 or newer. Planned for 2.0 (around April 2027, when Node.js 22 leaves
+support): the minimum moves to a newer Node.js LTS line; every 1.x release keeps working on
+Node.js 22.12 ([2.0 plan](docs/proposals/v2.0.md)).
+
 ## Usage
 
 ### CLI
@@ -145,11 +149,17 @@ Input dates must be real `YYYY-MM-DD` calendar dates. Datetimes should carry an 
 CSV-export form `2024-01-02 14:30:00`) is still accepted and read in the local time of the
 process running `mdsc`, so set `TZ` or add the zone when it matters. Bar timestamps in compact `YYYYMMDD` or plausible epoch
 seconds are normalized when CSV or JSON files are ingested. Invalid dates produce a
-`SCHEMA_INVALID` finding and fail the data gate.
+`SCHEMA_INVALID` finding and fail the data gate in `mdsc check`. In 1.x, `mdsc compare` reports
+structurally invalid input (invalid dates included) as an operational error on stderr and exits
+`2`, with nothing on stdout; from 2.0 it reports `SCHEMA_INVALID` and exits `1`, like `check`.
 
 Exit codes: `0` gate passed · `1` gate failed (critical findings, or `--fail-on`/`--min-score`)
 · `2` operational error (file unreadable, invalid flags, provider unavailable, invalid config).
-One 1.x exception, kept for compatibility: `mdsc rules <unknown-id>` exits `1`.
+One 1.x exception, kept for compatibility: `mdsc rules <unknown-id>` exits `1`, and so do
+command-line usage errors the argument parser detects (unknown option or command, missing option
+value or required option, extra arguments). 2.0 changes these to `2` and `compare` on invalid
+input to `1` ([the 2.0 plan](docs/proposals/v2.0.md)); in 1.x each case prints one extra stderr
+line starting `mdsc: note: from 2.0`, and exit codes, stdout and reports stay as they are.
 
 Providers are plugins: `yahoo` works keyless; `alpha-vantage` needs the
 `ALPHA_VANTAGE_API_KEY` env var. A free key (alphavantage.co) returns the latest 100 daily
@@ -255,6 +265,21 @@ const comparison = compareDatasets(a, b)
 
 console.log(comparison.consistency_score, comparison.compared_dates)
 ```
+
+Report findings always carry `references` and `occurrences` when the rule engines produce
+them. The `ReportedFinding` type (a `Finding` with both fields required) is exported now so
+code can adopt it early; in 2.0, `SanityReport.findings` and `ComparisonReport.findings` become
+`ReportedFinding[]`, while `rule.check()` keeps returning `Finding`
+([2.0 plan](docs/proposals/v2.0.md), C4).
+
+```ts
+import type { ReportedFinding } from 'market-data-sanity-checker'
+```
+
+Also from 2.0, the exported `registry`, `compareRegistry` and `SEVERITY_PENALTY` are read-only
+(typed `readonly` and frozen), so code that mutates them stops working, and rule ids must match
+the v1 report schema's rule-id pattern (SCREAMING_SNAKE_CASE, `^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$`).
+To tune or disable rules, pass a config instead, as below.
 
 Every threshold is a parameter — rules can be tuned, re-severitized or disabled:
 
