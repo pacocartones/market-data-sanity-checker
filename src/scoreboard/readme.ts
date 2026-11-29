@@ -19,7 +19,7 @@ interface ExcludedProvider {
   failed: number
 }
 
-export interface ScoreboardFinding {
+interface ScoreboardFinding {
   rule: string
   severity: string
   where?: Record<string, string | number>
@@ -44,7 +44,7 @@ interface ScoreboardReadmeInput {
 }
 
 /** Coverage warning only; a missing field does not adjudicate provider accuracy. */
-export const ALPHA_VANTAGE_FREE_PLAN_NOTE =
+const ALPHA_VANTAGE_FREE_PLAN_NOTE =
   'This run uses Alpha Vantage’s free daily endpoint, which returns the latest 100 daily bars ' +
   'without dividends or splits. Corporate-action findings can reflect unavailable coverage and ' +
   'do not by themselves establish a defect in either feed. This snapshot does not retain the raw ' +

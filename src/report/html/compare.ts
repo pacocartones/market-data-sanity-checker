@@ -49,7 +49,7 @@ const OVERLAY_MAX_POINTS = 600
 const OVERLAY_DIVERGENCE_PCT = 0.02
 
 /** Aligned shared-date close pair: the payload point shape. */
-export interface OverlayPoint {
+interface OverlayPoint {
   d: string
   a: number
   b: number

@@ -35,7 +35,7 @@ function isValidTimestamp(value: string): boolean {
     && !Number.isNaN(Date.parse(value))
 }
 
-export const timestampSchema = z
+const timestampSchema = z
   .string()
   .refine(isValidTimestamp, {
     message: 'must be a real ISO 8601 date or datetime',

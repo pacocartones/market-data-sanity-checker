@@ -40,7 +40,7 @@ export interface DataProfile {
   madReturn: number
 }
 
-export interface ResolvedRuleConfig {
+interface ResolvedRuleConfig {
   severity: Severity
   params: Record<string, number>
 }
