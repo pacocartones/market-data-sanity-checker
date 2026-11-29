@@ -8,9 +8,16 @@ function dataset(source: string, dividends: Dividend[]): MarketDataSet {
   return { symbol: 'TEST', source, bars: [], dividends }
 }
 
-function ctxFor(a: MarketDataSet, b: MarketDataSet): CompareContext {
+function ctxFor(
+  a: MarketDataSet,
+  b: MarketDataSet,
+  params: { amountTolerancePct?: number; matchWindowDays?: number } = {},
+): CompareContext {
   return {
-    config: { severity: dividendMismatch.meta.severity, params: { ...dividendMismatch.meta.defaultParams } },
+    config: {
+      severity: dividendMismatch.meta.severity,
+      params: { ...dividendMismatch.meta.defaultParams, ...params },
+    },
     ...buildCompareContext(a, b),
   }
 }
@@ -72,5 +79,39 @@ describe('DIVIDEND_MISMATCH', () => {
     const a = dataset('yahoo', [])
     const b = dataset('other', [])
     expect(dividendMismatch.check(a, b, ctxFor(a, b))).toEqual([])
+  })
+
+  it('matches the same dividend 7 days apart and reports it missing 8 days apart', () => {
+    const a = dataset('yahoo', [{ exDate: '2024-03-15', amount: 0.5 }])
+    const withinWindow = dataset('other', [{ exDate: '2024-03-22', amount: 0.5 }])
+    expect(dividendMismatch.check(a, withinWindow, ctxFor(a, withinWindow))).toEqual([])
+
+    const outsideWindow = dataset('other', [{ exDate: '2024-03-23', amount: 0.5 }])
+    const findings = dividendMismatch.check(a, outsideWindow, ctxFor(a, outsideWindow))
+    expect(findings).toHaveLength(2)
+    expect(findings[0]!.evidence).toMatchObject({ reason: 'missing_in_b', exDate: '2024-03-15', amount_a: 0.5 })
+    expect(findings[1]!.evidence).toMatchObject({ reason: 'missing_in_a', exDate: '2024-03-23', amount_b: 0.5 })
+  })
+
+  it('pins the amount tolerance boundary at the default 1%', () => {
+    const a = dataset('yahoo', [{ exDate: '2024-03-15', amount: 0.5 }])
+    const withinTolerance = dataset('other', [{ exDate: '2024-03-15', amount: 0.505 }])
+    expect(dividendMismatch.check(a, withinTolerance, ctxFor(a, withinTolerance))).toEqual([])
+
+    const beyondTolerance = dataset('other', [{ exDate: '2024-03-15', amount: 0.506 }])
+    const findings = dividendMismatch.check(a, beyondTolerance, ctxFor(a, beyondTolerance))
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.evidence).toMatchObject({
+      reason: 'amount_differs',
+      exDate: '2024-03-15',
+      amount_a: 0.5,
+      amount_b: 0.506,
+    })
+  })
+
+  it('stays silent when a wider amount tolerance covers the difference', () => {
+    const a = dataset('yahoo', [{ exDate: '2024-03-15', amount: 0.5 }])
+    const b = dataset('other', [{ exDate: '2024-03-15', amount: 0.506 }])
+    expect(dividendMismatch.check(a, b, ctxFor(a, b, { amountTolerancePct: 0.05 }))).toEqual([])
   })
 })
