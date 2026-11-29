@@ -144,3 +144,26 @@ describe('loadConfig — strict validation', () => {
     await expect(loadConfig(path)).rejects.toThrow(ConfigError)
   })
 })
+
+describe('loadConfig — formerly fixed rule thresholds', () => {
+  it('accepts the new params of RETURN_SPIKE, DIV_SPECIAL_MISCLASSIFIED and DIV_NOT_ADJUSTED', async () => {
+    const params = {
+      RETURN_SPIKE: { fullSeverityZscore: 4, fullSeverityReturnPct: 0.06 },
+      DIV_SPECIAL_MISCLASSIFIED: { peerWindowDays: 730 },
+      DIV_NOT_ADJUSTED: { maxFactorBars: 10 },
+    }
+    const path = await writeConfig({
+      rules: Object.fromEntries(Object.entries(params).map(([id, p]) => [id, { params: p }])),
+    })
+    const config = await loadConfig(path)
+    for (const [id, p] of Object.entries(params)) {
+      expect(config.checker.rules?.[id]?.params).toEqual(p)
+      for (const key of Object.keys(p)) expect(defaultParamKeys(id)).toContain(key)
+    }
+  })
+
+  it('rejects a non-finite value for them like any other param', async () => {
+    const error = await loadConfigError('{"rules":{"DIV_NOT_ADJUSTED":{"params":{"maxFactorBars":1e999}}}}')
+    expect(error).toBeInstanceOf(ConfigError)
+  })
+})

@@ -92,3 +92,33 @@ describe('DIV_SPECIAL_MISCLASSIFIED indexed peers', () => {
     }
   })
 })
+
+describe('DIV_SPECIAL_MISCLASSIFIED — configurable peer window', () => {
+  // The oldest peer (2023-01-02) is exactly 395 days before the outlier (2024-02-01).
+  const dividends = [
+    { exDate: '2023-01-02', amount: 1, type: 'regular' as const },
+    { exDate: '2023-04-03', amount: 1, type: 'regular' as const },
+    { exDate: '2023-07-03', amount: 1, type: 'regular' as const },
+    { exDate: '2023-10-02', amount: 1, type: 'regular' as const },
+    { exDate: '2024-02-01', amount: 10, type: 'regular' as const },
+  ]
+  const data = { symbol: 'TEST', source: 'synthetic', bars: [], dividends }
+  const withWindow = (peerWindowDays: number): RuleContext => ({
+    ...ctx,
+    config: { ...ctx.config, params: { ...ctx.config.params, peerWindowDays } },
+  })
+
+  it('defaults to a 3-year window and says so in the explanation', () => {
+    expect(divSpecialMisclassified.meta.defaultParams.peerWindowDays).toBe(365 * 3)
+    const findings = divSpecialMisclassified.check(data, ctx)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.explanation).toContain('over the prior 3 years')
+  })
+
+  it('drops a peer just outside a shorter window, leaving too few peers to judge', () => {
+    const atEdge = divSpecialMisclassified.check(data, withWindow(395))
+    expect(atEdge).toHaveLength(1)
+    expect(atEdge[0]!.explanation).toContain('over the prior 395 days')
+    expect(divSpecialMisclassified.check(data, withWindow(394))).toEqual([])
+  })
+})

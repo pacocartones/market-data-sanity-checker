@@ -222,7 +222,7 @@ in lower-trust checkout content, not concurrent mutation by another local proces
 Fail a workflow when a data file is bad, with the score and finding counts in the job summary. It is listed on the [GitHub Marketplace](https://github.com/marketplace/actions/market-data-sanity-checker).
 
 ```yaml
-- uses: pacocartones/market-data-sanity-checker@c2f90c14e13f1fa290703d8b26f5cf4cf3ce7905 # v1.8.0
+- uses: pacocartones/market-data-sanity-checker@4900453704d12566fdc7e8f529d7b94ef7292cdc # v1.9.0
   with:
     file: data/prices.csv
     fail-on: warning # critical (default) | warning | info
@@ -232,10 +232,21 @@ Fail a workflow when a data file is bad, with the score and finding counts in th
 Pin the full commit SHA, as above, rather than the moving `v1` tag: a tag can be moved, a SHA
 cannot. The `v1` tag follows the latest 1.x release of the action.
 
-Inputs: `file` (required), `fail-on`, `min-score`, `symbol`, `source`, `currency` (ISO 4217
-code such as `USD` or `GBX` for a file without one, like `--currency`), `html` (also write the
-dashboard), `version` (npm version to run; default is the exact version released with the action ref you use, set a major such as `1` to follow updates) and `setup-node` (default `true`,
-installs Node 22). Outputs: `score`, `critical`, `warning`, `info` and `report` (path of the
+Inputs:
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `file` | required | Path to the `.csv` or `.json` file to check. |
+| `fail-on` | `critical` | Fail the step on findings at or above this severity: `critical`, `warning` or `info`. |
+| `min-score` | empty | Fail the step when the `sanity_score` is below this value (0-100). |
+| `symbol` | empty | Symbol for a file that has none, such as a CSV; a JSON dataset's own symbol wins. |
+| `source` | empty | Data source name recorded as provenance. |
+| `currency` | empty | Trading currency (ISO 4217, e.g. `USD`, `GBX` for pence) for a file that has none, like `--currency`. |
+| `html` | empty | Also write the self-contained HTML dashboard to this path. |
+| `version` | empty | npm package version to run (major, major.minor or exact); empty runs the exact version released with the action ref you use, a major such as `1` follows updates. |
+| `setup-node` | `true` | Install Node.js 22 with `actions/setup-node`; set `false` if the job already provides Node >= 22.12. |
+
+Outputs: `score`, `critical`, `warning`, `info` and `report` (path of the
 JSON report). Critical findings always fail the step; to report without failing the job, set
 `continue-on-error: true` on it.
 
@@ -380,6 +391,11 @@ The corpus ships **38 rules**: 30 single-source across four blocks, plus 8 multi
 compare rules. Full details with defaults and references: `mdsc rules` (or
 `--format json`). Real-case fixtures anchor the headline rules:
 [`tests/fixtures/`](tests/fixtures/), documented in [`docs/fixtures.md`](docs/fixtures.md).
+
+Rule ids are stable: they are not renamed in 1.x or in 2.0, so configs and scripts that name a rule
+keep working. Besides these rules, `mdsc check` reports `SCHEMA_INVALID` (critical) when the input
+does not match the dataset schema; it penalizes the score once per dataset and lists every structural
+issue with its path (see [The sanity score](#the-sanity-score)).
 
 ### Price / OHLCV (14)
 
