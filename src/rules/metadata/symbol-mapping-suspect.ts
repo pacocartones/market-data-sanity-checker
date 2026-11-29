@@ -75,8 +75,12 @@ export const symbolMappingSuspect: Rule = {
     const findings: Finding[] = []
     const isin = data.identifiers?.isin
     if (isin === undefined) return findings
+    // ISO 6166 ISINs are upper-case; a lower-case one is the same identifier, so
+    // normalize once for the checksum and the country prefix. Messages and
+    // evidence keep the ISIN as given.
+    const normalizedIsin = isin.toUpperCase()
 
-    if (!hasValidIsinChecksum(isin)) {
+    if (!hasValidIsinChecksum(normalizedIsin)) {
       findings.push({
         rule: 'SYMBOL_MAPPING_SUSPECT',
         severity: context.config.severity,
@@ -93,7 +97,7 @@ export const symbolMappingSuspect: Rule = {
 
     const exchange = data.exchange?.toUpperCase()
     if (exchange !== undefined) {
-      const isinCountry = isin.slice(0, 2)
+      const isinCountry = normalizedIsin.slice(0, 2)
       const exchangeCountry = Object.entries(COUNTRY_EXCHANGES).find(([, exchanges]) =>
         exchanges.includes(exchange),
       )?.[0]
