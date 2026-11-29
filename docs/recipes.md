@@ -15,21 +15,28 @@ How `mdsc` reads a file, in short (the full contract is in [`src/ingest/csv.ts`]
 [`src/ingest/json.ts`](../src/ingest/json.ts) and [`src/schema/market-data.ts`](../src/schema/market-data.ts)):
 
 - **CSV:** headers are trimmed and lowercased, then matched to `timestamp` (`date`, `timestamp`,
-  `time`, `datetime`), `open` (`o`), `high` (`h`), `low` (`l`), `close` (`c`) and `volume` (`vol`, `v`).
-  Other columns are ignored. A CSV holds bars only: it cannot carry a currency, dividends or splits.
+  `time`, `datetime`), `open` (`o`), `high` (`h`), `low` (`l`), `close` (`c`) and `volume` (`vol`, `v`)
+  (the alias map in [`src/ingest/columns.ts`](../src/ingest/columns.ts)). A `Dividends` column becomes
+  the dataset's `dividends` and a `Stock Splits` column its `splits` (one event per non-zero value, see
+  recipe 1). Any other column is ignored and named once on stderr (`mdsc: note — ignored CSV column(s)
+  in <file>: ...`); stdout and the JSON report are unchanged. A CSV has no currency column:
+  pass `--currency <code>`.
 - **JSON:** either a bare array of bars, or an object with `symbol`, `source`, `bars` and the optional
-  `currency`, `dividends`, `splits`, `identifiers` and `fundamentals`.
+  `currency`, `dividends`, `splits`, `identifiers` and `fundamentals`. Bars accept the same aliases as
+  CSV headers (`date`, `o`, `c`, ...); a canonical key wins when both are present.
+- **`--symbol`, `--source` and `--currency`** are fallbacks for files: they fill in what the file does
+  not say. A JSON dataset object with its own `symbol`, `source` or `currency` keeps it.
 - **Timestamps:** an ISO date or datetime (`2025-03-03`, `2025-03-03 00:00:00-05:00`). Compact
   `YYYYMMDD` dates and 10-digit epoch seconds are turned into ISO dates.
 
-Because a CSV has no currency, every CSV check reports `CURRENCY_SUSPECT` (info). To record the
-currency, use the JSON input (recipes 1 and 3 show how).
+Without a currency, a check reports `CURRENCY_SUSPECT` (info). Pass `--currency` (ISO 4217,
+three uppercase letters; `GBX` for pence-quoted series) to record it, as the commands below do.
 
 | Recipe | Read as it is | Change needed |
 | --- | --- | --- |
-| [1. yfinance `history().to_csv()`](#1-yfinance-tickerhistory-written-with-to_csv) | bars | a short script for dividends, splits and currency |
+| [1. yfinance `history().to_csv()`](#1-yfinance-tickerhistory-written-with-to_csv) | bars, dividends, splits | none (a short script only to keep `Adj Close`) |
 | [2. Alpha Vantage `TIME_SERIES_DAILY`, `datatype=csv`](#2-alpha-vantage-time_series_daily-with-datatypecsv) | bars | sort oldest-first |
-| [3. A JSON array of bars](#3-a-json-array-of-bars) | everything | none (one `jq` line to add the currency) |
+| [3. A JSON array of bars](#3-a-json-array-of-bars) | everything | none |
 
 ## 1. yfinance `Ticker.history()` written with `to_csv()`
 
@@ -47,7 +54,7 @@ yf.Ticker("MSFT").history(period="1y", auto_adjust=False, actions=True).to_csv("
 zone, so the offset changes with daylight saving time (`-05:00`, then `-04:00`). The price
 columns are `Open, High, Low, Close, Adj Close` (`_PRICE_COLNAMES_`), then `Volume`, then
 `Dividends` and `Stock Splits`, which are `0.0` on days without an event. `Stock Splits` is the
-ratio (`2.0` for a 2-for-1). Mutual funds and ETFs also get a `Capital Gains` column, which the script below ignores. With the default
+ratio (`2.0` for a 2-for-1). Mutual funds and ETFs also get a `Capital Gains` column. With the default
 `auto_adjust=True`, `Adj Close` is dropped and Open/High/Low/Close are already adjusted; with
 `actions=False` the event columns are dropped.
 
@@ -58,25 +65,32 @@ Date,Open,High,Low,Close,Adj Close,Volume,Dividends,Stock Splits
 
 This recipe covers `Ticker.history()`. `yf.download()` builds its table differently and is not covered here.
 
-**Read as it is:** the bars. `Date` is accepted with its offset and kept verbatim. `Adj Close`,
-`Dividends` and `Stock Splits` are ignored, so the dividend and split rules see nothing.
+**Read as it is:** the bars, the dividends and the splits. `Date` is accepted with its offset and
+kept verbatim. Each non-zero `Dividends` value becomes a dividend whose ex-date is that row's `Date`,
+with the `--currency` you pass. Each non-zero `Stock Splits` ratio r becomes a split in the schema's
+`numerator`-for-`denominator` form, ratio = numerator / denominator: `2.0` is 2-for-1 and `0.5` is
+1-for-2 (pinned in [`tests/ingest-gaps.test.ts`](../tests/ingest-gaps.test.ts)). `Adj Close` and
+`Capital Gains` are ignored and named on stderr.
 
 ```bash
-mdsc check --file examples/recipes/yfinance-history.csv --symbol DEMO
+mdsc check --file examples/recipes/yfinance-history.csv --symbol DEMO --currency USD
 ```
 
 ```text
-DEMO (csv) — sanity_score: 95/100
-findings: 0 critical · 0 warning · 1 info
-  INFO     CURRENCY_SUSPECT → review
-           Dataset for DEMO has no currency. Without it, prices cannot be interpreted (the LSE quotes in pence (GBX), not pounds — a GBP/GBX mix-up is a silent ×100 error). Record the trading currency explicitly, and use GBX for pence-quoted series.
+mdsc: note — ignored CSV column(s) in examples/recipes/yfinance-history.csv: "Adj Close"
+
+DEMO (csv) — sanity_score: 100/100
+findings: 0 critical · 0 warning · 0 info
+  No findings. 10 bars · 1 dividends · 0 splits checked.
 ```
 
-**To check dividends and splits too**, convert the CSV to the JSON input with
+**To keep `Adj Close` too**, convert the CSV to the JSON input with
 [`examples/recipes/yfinance-to-mdsc.mjs`](../examples/recipes/yfinance-to-mdsc.mjs) (Node, no
-dependencies). It keeps the exchange-local date, turns non-zero `Dividends` into `dividends`,
-non-zero `Stock Splits` into `splits`, `Adj Close / Close` into each bar's `adjustmentFactor`,
-and records the currency you pass.
+dependencies). What it adds over reading the CSV directly: `Adj Close / Close` becomes each bar's
+`adjustmentFactor`, which the CSV reader does not read, so the rules that audit the vendor's
+adjustment (`CORPORATE_ACTION_MISSING_FROM_FACTOR`, `DIV_NOT_ADJUSTED`) have something to check. It also writes
+exchange-local dates (`2025-03-07`) instead of the full `Date` value, and the dividends, splits and
+currency as the CSV reader does.
 
 ```bash
 node examples/recipes/yfinance-to-mdsc.mjs examples/recipes/yfinance-history.csv DEMO USD > examples/recipes/yfinance-history.json
@@ -112,16 +126,14 @@ timestamp,open,high,low,close,volume
 **Read as it is:** every column. The rows run newest-first, which `TS_UNORDERED` flags:
 
 ```bash
-mdsc check --file examples/recipes/alphavantage-daily.csv --symbol DEMO
+mdsc check --file examples/recipes/alphavantage-daily.csv --symbol DEMO --currency USD
 ```
 
 ```text
-DEMO (csv) — sanity_score: 80/100
-findings: 0 critical · 1 warning · 1 info
+DEMO (csv) — sanity_score: 85/100
+findings: 0 critical · 1 warning · 0 info
   WARNING  TS_UNORDERED [2025-03-14] → flag
            The whole series runs newest-first: 10 bars from 2025-03-14 back to 2025-03-03. Any calculation that walks it in order (returns, gaps, positional slices) reads it backwards. Hypothesis: the vendor or the client library delivers descending order; sort ascending by timestamp before consuming.
-  INFO     CURRENCY_SUSPECT → review
-           Dataset for DEMO has no currency. Without it, prices cannot be interpreted (the LSE quotes in pence (GBX), not pounds — a GBP/GBX mix-up is a silent ×100 error). Record the trading currency explicitly, and use GBX for pence-quoted series.
 ```
 
 **Change:** sort the rows oldest-first and keep the header. ISO dates sort correctly as text:
@@ -131,14 +143,13 @@ findings: 0 critical · 1 warning · 1 info
 ```
 
 ```bash
-mdsc check --file examples/recipes/alphavantage-daily-sorted.csv --symbol DEMO
+mdsc check --file examples/recipes/alphavantage-daily-sorted.csv --symbol DEMO --currency USD
 ```
 
 ```text
-DEMO (csv) — sanity_score: 95/100
-findings: 0 critical · 0 warning · 1 info
-  INFO     CURRENCY_SUSPECT → review
-           Dataset for DEMO has no currency. Without it, prices cannot be interpreted (the LSE quotes in pence (GBX), not pounds — a GBP/GBX mix-up is a silent ×100 error). Record the trading currency explicitly, and use GBX for pence-quoted series.
+DEMO (csv) — sanity_score: 100/100
+findings: 0 critical · 0 warning · 0 info
+  No findings. 10 bars · 0 dividends · 0 splits checked.
 ```
 
 ## 3. A JSON array of bars
@@ -146,8 +157,10 @@ findings: 0 critical · 0 warning · 1 info
 **Source:** `mdsc`'s own input schema, [`src/schema/market-data.ts`](../src/schema/market-data.ts)
 (`barSchema`, `marketDataSetSchema`) and [`src/ingest/json.ts`](../src/ingest/json.ts).
 
-**Layout.** One object per bar, with the canonical field names. `volume` and `adjustmentFactor`
-are optional. Unlike the CSV reader, the JSON reader does not accept aliases such as `date`, `o` or `c`.
+**Layout.** One object per bar. `volume` and `adjustmentFactor` are optional. The keys may be the
+canonical field names or the same aliases the CSV reader accepts (`date`, `o`, `h`, `l`, `c`, `v`, ...,
+matched case-insensitively); when a bar has both a canonical key and an alias for it, the canonical
+key wins.
 
 ```json
 [
@@ -155,27 +168,11 @@ are optional. Unlike the CSV reader, the JSON reader does not accept aliases suc
 ]
 ```
 
-**Read as it is:** everything. `--symbol` and `--source` name the series:
+**Read as it is:** everything. `--symbol`, `--source` and `--currency` name the series, because a
+bare array carries none of them (for a dataset object, the values in the file win):
 
 ```bash
-mdsc check --file examples/recipes/bars-array.json --symbol DEMO --source my-export
-```
-
-```text
-DEMO (my-export) — sanity_score: 95/100
-findings: 0 critical · 0 warning · 1 info
-  INFO     CURRENCY_SUSPECT → review
-           Dataset for DEMO has no currency. Without it, prices cannot be interpreted (the LSE quotes in pence (GBX), not pounds — a GBP/GBX mix-up is a silent ×100 error). Record the trading currency explicitly, and use GBX for pence-quoted series.
-```
-
-**To record the currency**, wrap the array in a dataset object:
-
-```bash
-jq '{symbol: "DEMO", currency: "USD", source: "my-export", bars: .}' examples/recipes/bars-array.json > dataset.json
-```
-
-```bash
-mdsc check --file dataset.json
+mdsc check --file examples/recipes/bars-array.json --symbol DEMO --source my-export --currency USD
 ```
 
 ```text
