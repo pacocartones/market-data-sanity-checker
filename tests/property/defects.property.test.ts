@@ -199,14 +199,26 @@ const DEFECTS: Defect[] = [
     },
   },
   {
-    // PRICE_SPIKE_INTRADAY: an isolated close >= 10 % off a quiet neighbourhood that reverts the next session.
+    // PRICE_SPIKE_INTRADAY: an isolated close >= 50 % off a quiet neighbourhood that reverts the next session
+    // (grossDeviationPct; the quiet next close is well within reversalTolerancePct) -> critical, the default.
     rule: 'PRICE_SPIKE_INTRADAY',
-    label: 'single-bar close spike that reverts',
+    label: 'gross single-bar close spike that reverts',
     inject(clean, { a, b }) {
       const quiet = quietSeries(clean)
       const i = pickInt(a, 1, quiet.bars.length - 2)
-      const close = quiet.bars[i]!.close * lerp(b, 1.3, 1.9)
-      return { data: replaceBar(quiet, i, { close, high: close }), date: ts(quiet, i) }
+      const close = quiet.bars[i]!.close * lerp(b, 1.55, 1.9)
+      return { data: replaceBar(quiet, i, { close, high: close }), date: ts(quiet, i), severity: 'critical' }
+    },
+  },
+  {
+    // PRICE_SPIKE_INTRADAY: the same shape 15..45 % off the median is below grossDeviationPct -> warning.
+    rule: 'PRICE_SPIKE_INTRADAY',
+    label: 'moderate single-bar close spike that reverts',
+    inject(clean, { a, b }) {
+      const quiet = quietSeries(clean)
+      const i = pickInt(a, 1, quiet.bars.length - 2)
+      const close = quiet.bars[i]!.close * lerp(b, 1.15, 1.45)
+      return { data: replaceBar(quiet, i, { close, high: close }), date: ts(quiet, i), severity: 'warning' }
     },
   },
   {
