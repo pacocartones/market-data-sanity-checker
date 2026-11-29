@@ -22,7 +22,7 @@ import {
   historyEntryFromReport,
   DEFAULT_HISTORY_DIR,
 } from './history/store'
-import type { Finding, SanityReport, Severity } from './report/types'
+import type { Finding, ReportedFinding, SanityReport, Severity } from './report/types'
 import { SEVERITY_ORDER } from './report/types'
 import { REPORT_SCHEMA_NAMES, reportJsonSchema, type ReportSchemaName } from './report/schema'
 import { writeFileSecurely } from './filesystem/secure-output'
@@ -30,6 +30,16 @@ import { writeFileSecurely } from './filesystem/secure-output'
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
 
 const MAX_SCHEMA_FINDINGS = 20
+
+/**
+ * Where the input contract SCHEMA_INVALID enforces is documented: the README section that
+ * describes the input (valid dates and datetimes, what makes `check` report SCHEMA_INVALID) and
+ * the Zod schema that defines it. Both on `main`, so the links stay valid across releases.
+ */
+const SCHEMA_INVALID_REFERENCES: readonly string[] = [
+  'https://github.com/pacocartones/market-data-sanity-checker/blob/main/README.md#cli',
+  'https://github.com/pacocartones/market-data-sanity-checker/blob/main/src/schema/market-data.ts',
+]
 
 /**
  * One-line stderr notes announcing the 2.0 changes (docs/proposals/v2.0.md, C1-C3), worded as the
@@ -78,10 +88,12 @@ function printCompareSchemaError(side: 'a' | 'b', name: string, issues: readonly
  *
  * Like every engine rule (see `collapse` in rules/engine.ts), SCHEMA_INVALID reports ONE
  * finding per dataset, so the score penalizes it once and `summary` counts it once.
- * `occurrences` is the total number of issues; the first MAX_SCHEMA_FINDINGS issues keep
- * their path and message in the explanation and in `evidence.issues`, so none is hidden.
+ * `occurrences` is the total number of issues (1 for a single issue); the first
+ * MAX_SCHEMA_FINDINGS issues keep their path and message in the explanation and in
+ * `evidence.issues`, so none is hidden. Like engine findings, it always carries `references`
+ * and `occurrences`, so it satisfies `ReportedFinding`.
  */
-function zodIssuesToFindings(issues: readonly ZodIssue[]): Finding[] {
+function zodIssuesToFindings(issues: readonly ZodIssue[]): ReportedFinding[] {
   if (issues.length === 0) return []
   const { listed, details: lines, more: hidden } = describeSchemaIssues(issues)
   const details = lines.join('; ')
@@ -90,7 +102,7 @@ function zodIssuesToFindings(issues: readonly ZodIssue[]): Finding[] {
     issues.length === 1
       ? `Invalid structure at ${details}`
       : `Invalid structure in ${issues.length} places: ${details}${more}`
-  const finding: Finding = {
+  const finding: ReportedFinding = {
     rule: 'SCHEMA_INVALID',
     severity: 'critical',
     action: 'block',
@@ -98,8 +110,9 @@ function zodIssuesToFindings(issues: readonly ZodIssue[]): Finding[] {
     where: { path: listed[0]!.path },
     explanation,
     evidence: { issues: listed },
+    references: [...SCHEMA_INVALID_REFERENCES],
+    occurrences: issues.length,
   }
-  if (issues.length > 1) finding.occurrences = issues.length
   return [finding]
 }
 

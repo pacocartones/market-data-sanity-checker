@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,16 +34,21 @@ interface ActionResult {
 
 let dir = ''
 
+/** Files run.sh writes in RUNNER_TEMP on each call (with MDSC_CLI set, it installs nothing). */
+const PER_CALL_FILES = ['mdsc-report.json', 'mdsc-diagnostics.log']
+
 /**
  * Runs action/run.sh with MDSC_* inputs; non-zero exits resolve with their code.
- * Each call starts with empty output and summary files, so the outputs and the
- * summary it returns are that call's own, never left over from an earlier call.
+ * Each call starts with empty output and summary files and without the report
+ * and diagnostics files run.sh writes, so the outputs, the summary and any
+ * report it leaves are that call's own, never left over from an earlier call.
  */
 async function runAction(env: Record<string, string>): Promise<ActionResult> {
   const outputPath = join(dir, 'output.txt')
   const summaryPath = join(dir, 'summary.md')
   await writeFile(outputPath, '', 'utf8')
   await writeFile(summaryPath, '', 'utf8')
+  await Promise.all(PER_CALL_FILES.map((name) => rm(join(dir, name), { force: true })))
   const fullEnv = {
     PATH: process.env.PATH ?? '',
     RUNNER_TEMP: dir,
@@ -240,6 +246,22 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       expect(second.stdout).toContain('mdsc produced no report')
       expect(second.outputs).toEqual({})
       expect(second.summary).toBe('')
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    'leaves no report from an earlier call when a later call is rejected before mdsc runs',
+    async () => {
+      const report = join(dir, 'mdsc-report.json')
+      const first = await runAction({ MDSC_FILE: fixture('ohlcv-valid.csv') })
+      expect(first.code).toBe(0)
+      expect(existsSync(report)).toBe(true)
+
+      const second = await runAction({ MDSC_FILE: fixture('ohlcv-valid.csv'), MDSC_FAIL_ON: 'error' })
+      expect(second.code).toBe(2)
+      expect(second.stdout).toContain("'fail-on' must be")
+      expect(existsSync(report), `${report} left over from the first call`).toBe(false)
     },
     TIMEOUT_MS,
   )
