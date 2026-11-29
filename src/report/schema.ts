@@ -16,9 +16,30 @@ export const SCHEMA_BASE_URL = 'https://pacocartones.github.io/market-data-sanit
 
 const severitySchema = z.enum(['critical', 'warning', 'info'])
 
+/**
+ * Shape of every rule id a report carries: SCREAMING_SNAKE_CASE (the rule
+ * contract), which every id in `registry` and `compareRegistry` and the CLI's
+ * `SCHEMA_INVALID` have. tests/report-schema.test.ts checks each of them.
+ */
+export const RULE_ID_PATTERN = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/
+
+/** A count: a non-negative integer (array lengths and tallies in the producing code). */
+const countSchema = () => z.int().min(0)
+
+/** A score: an integer from 0 to 100 (`computeSanityScore` in src/scoring/score.ts). */
+const scoreSchema = () => z.int().min(0).max(100)
+
+/**
+ * A date-time with a zone (RFC 3339, JSON Schema `format: date-time`). The
+ * producers write `new Date().toISOString()`, always UTC with `Z`; offsets are
+ * accepted too so the schema is no stricter than `date-time` itself.
+ */
+const generatedAtSchema = () =>
+  z.iso.datetime({ offset: true }).describe('ISO 8601 timestamp of when the report was generated.')
+
 /** Schema of one finding, shared by the check and compare reports (the `Finding` interface). */
 export const findingSchema = z.object({
-  rule: z.string().describe('Stable rule identifier, e.g. SPLIT_NOT_ADJUSTED.'),
+  rule: z.string().regex(RULE_ID_PATTERN).describe('Stable rule identifier, e.g. SPLIT_NOT_ADJUSTED.'),
   severity: severitySchema,
   action: z
     .enum(['block', 'flag', 'review'])
@@ -38,33 +59,37 @@ export const findingSchema = z.object({
     .array(z.string())
     .optional()
     .describe("URLs to the real-world incident or literature justifying the rule's threshold."),
-  occurrences: z.number().optional().describe('How many times this rule fired; a rule reports once per dataset.'),
+  occurrences: z
+    .int()
+    .min(1)
+    .optional()
+    .describe('How many times this rule fired; a rule reports once per dataset.'),
 })
 
 const summarySchema = z
-  .object({ critical: z.number(), warning: z.number(), info: z.number() })
+  .object({ critical: countSchema(), warning: countSchema(), info: countSchema() })
   .describe('Per-severity count of distinct rules that fired (not occurrences).')
 
 /** Schema of the `mdsc check --format json` output (the `SanityReport` interface). */
 export const checkReportSchema = z.object({
   symbol: z.string(),
   source: z.string(),
-  sanity_score: z.number().describe('0–100: 100 minus the sum of severity penalties.'),
+  sanity_score: scoreSchema().describe('0–100: 100 minus the sum of severity penalties.'),
   findings: z.array(findingSchema),
   summary: summarySchema,
-  generated_at: z.string().describe('ISO 8601 timestamp of when the report was generated.'),
+  generated_at: generatedAtSchema(),
 })
 
 /** Schema of the `mdsc compare --format json` output (the `ComparisonReport` interface). */
 export const compareReportSchema = z.object({
   symbol: z.string(),
   sources: z.tuple([z.string(), z.string()]).describe('Labels of the two compared sources.'),
-  consistency_score: z.number().describe('0–100, built like the sanity_score: 100 minus the sum of severity penalties.'),
-  compared_dates: z.number().describe('Number of dates present in both sources.'),
-  only_in: z.record(z.string(), z.number()).describe('Per source label, the number of dates only that source has.'),
+  consistency_score: scoreSchema().describe('0–100, built like the sanity_score: 100 minus the sum of severity penalties.'),
+  compared_dates: countSchema().describe('Number of dates present in both sources.'),
+  only_in: z.record(z.string(), countSchema()).describe('Per source label, the number of dates only that source has.'),
   findings: z.array(findingSchema),
   summary: summarySchema,
-  generated_at: z.string().describe('ISO 8601 timestamp of when the report was generated.'),
+  generated_at: generatedAtSchema(),
 })
 
 /** Names of the published report schemas, as used by `mdsc schema <name>`. */
