@@ -1046,6 +1046,116 @@ describe('compare — error paths and exit codes', () => {
   })
 })
 
+describe('compare — structurally invalid input (1.x: readable message, exit 2)', () => {
+  function datasetWithBadTimestamps(count: number, badIndexes: readonly number[]) {
+    return {
+      symbol: 'BAD',
+      source: 'test',
+      bars: Array.from({ length: count }, (_, index) => ({
+        timestamp: badIndexes.includes(index)
+          ? `not-a-date-${index}`
+          : new Date(Date.UTC(2024, 0, index + 1)).toISOString().slice(0, 10),
+        open: 1, high: 1, low: 1, close: 1,
+      })),
+    }
+  }
+
+  const validFile = fixture('ohlcv-valid.csv')
+
+  it(
+    'names side a and its path, lists each issue on its own line, exits 2 with empty stdout',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'bad-a.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(5, [1, 3])), 'utf8')
+
+        const result = await runCli(['compare', '--files', `${path},${validFile}`, '--format', 'json'])
+        expect(result.code).toBe(2)
+        expect(result.stdout).toBe('')
+        const lines = result.stderr.trimEnd().split('\n')
+        expect(lines[0]).toBe(`mdsc: compare input a (${path}) has invalid structure in 2 places:`)
+        expect(lines[1]).toMatch(/^ {2}"bars\.1\.timestamp": \S/)
+        expect(lines[2]).toMatch(/^ {2}"bars\.3\.timestamp": \S/)
+        expect(lines).toHaveLength(3)
+        expect(result.stderr).not.toContain('"code"')
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'names side b and its path when only the second file is invalid',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'bad-b.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(3, [2])), 'utf8')
+
+        const result = await runCli(['compare', '--files', `${validFile},${path}`])
+        expect(result.code).toBe(2)
+        expect(result.stdout).toBe('')
+        expect(result.stderr.trimEnd().split('\n')).toEqual([
+          `mdsc: compare input b (${path}) has invalid structure in 1 place:`,
+          expect.stringMatching(/^ {2}"bars\.2\.timestamp": \S/),
+        ])
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'caps the list like check does and ends with "and N more"',
+    async () => {
+      await withTempDir(async (dir) => {
+        const bad = Array.from({ length: 25 }, (_, index) => index)
+        const path = join(dir, 'many-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(25, bad)), 'utf8')
+
+        const result = await runCli(['compare', '--files', `${path},${validFile}`])
+        expect(result.code).toBe(2)
+        expect(result.stdout).toBe('')
+        const lines = result.stderr.trimEnd().split('\n')
+        expect(lines[0]).toContain('has invalid structure in 25 places:')
+        expect(lines.filter((line) => /^ {2}"bars\.\d+\.timestamp": /.test(line))).toHaveLength(20)
+        expect(lines.at(-1)).toBe('  and 5 more')
+        expect(lines).toHaveLength(22)
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  // Windows does not allow control characters such as ESC in file names, so the hostile
+  // name cannot be created there; the escaping itself is platform-independent.
+  it.skipIf(process.platform === 'win32')(
+    'keeps hostile file names and issue text terminal-safe',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'bad\u001b[2J‮.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(2, [0])), 'utf8')
+
+        const result = await runCli(['compare', '--files', `${path},${validFile}`])
+        expect(result.code).toBe(2)
+        expect(result.stdout).toBe('')
+        expectTerminalSafeText(result.stderr)
+        expect(result.stderr).toContain('\\u202E')
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'leaves a valid pair unaffected (exit 0, report on stdout, nothing on stderr)',
+    async () => {
+      const result = await runCli(['compare', '--files', `${validFile},${validFile}`, '--format', 'json'])
+      expect(result.code).toBe(0)
+      expect(result.stderr).toBe('')
+      const report = JSON.parse(result.stdout) as { consistency_score?: number; findings?: { rule: string }[] }
+      expect(report.consistency_score).toBe(100)
+      expect(report.findings?.some((finding) => finding.rule === 'SCHEMA_INVALID')).toBe(false)
+    },
+    CLI_TIMEOUT_MS,
+  )
+})
+
 describe('providers — --format', () => {
   // A dummy key makes alpha-vantage "ready" without any network call; yahoo needs nothing and has no cap.
   const envWith = (extra: Record<string, string>): NodeJS.ProcessEnv => {

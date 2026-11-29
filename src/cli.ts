@@ -32,6 +32,37 @@ const { version } = createRequire(import.meta.url)('../package.json') as { versi
 const MAX_SCHEMA_FINDINGS = 20
 
 /**
+ * The shared wording of structural (Zod) issues, used by check's SCHEMA_INVALID explanation and
+ * by compare's error message: the first MAX_SCHEMA_FINDINGS issues as `"path": message`, and how
+ * many more were left out.
+ */
+function describeSchemaIssues(issues: readonly ZodIssue[]): {
+  listed: { path: string; message: string }[]
+  details: string[]
+  more: number
+} {
+  const listed = issues.slice(0, MAX_SCHEMA_FINDINGS).map((issue) => ({
+    path: issue.path.join('.') || '(root)',
+    message: issue.message,
+  }))
+  const details = listed.map(({ path, message }) => `"${path}": ${message}`)
+  return { listed, details, more: issues.length - listed.length }
+}
+
+/**
+ * Prints compare's error for an input that fails schema validation: which side and file, then
+ * one issue per line. In 1.x this stays an operational error (exit 2, nothing on stdout); 2.0
+ * reports it as SCHEMA_INVALID instead (docs/proposals/v2.0.md, C3 and Q3).
+ */
+function printCompareSchemaError(side: 'a' | 'b', name: string, issues: readonly ZodIssue[]): void {
+  const { details, more } = describeSchemaIssues(issues)
+  const places = issues.length === 1 ? '1 place' : `${issues.length} places`
+  console.error(`mdsc: compare input ${side} (${escapeTerminalText(name)}) has invalid structure in ${places}:`)
+  for (const line of details) console.error(`  ${escapeTerminalText(line)}`)
+  if (more > 0) console.error(`  and ${more} more`)
+}
+
+/**
  * Maps structural (Zod) issues to findings. Plausibility is the rules engine's job.
  *
  * Like every engine rule (see `collapse` in rules/engine.ts), SCHEMA_INVALID reports ONE
@@ -41,12 +72,9 @@ const MAX_SCHEMA_FINDINGS = 20
  */
 function zodIssuesToFindings(issues: readonly ZodIssue[]): Finding[] {
   if (issues.length === 0) return []
-  const listed = issues.slice(0, MAX_SCHEMA_FINDINGS).map((issue) => ({
-    path: issue.path.join('.') || '(root)',
-    message: issue.message,
-  }))
-  const details = listed.map(({ path, message }) => `"${path}": ${message}`).join('; ')
-  const more = issues.length > listed.length ? `; and ${issues.length - listed.length} more` : ''
+  const { listed, details: lines, more: hidden } = describeSchemaIssues(issues)
+  const details = lines.join('; ')
+  const more = hidden > 0 ? `; and ${hidden} more` : ''
   const explanation =
     issues.length === 1
       ? `Invalid structure at ${details}`
@@ -444,8 +472,20 @@ program
         const [fileA, fileB] = input.values
         const read = (path: string) =>
           ingestFile(path, { source: basename(path), currency: options.currency, onIgnoredColumns: reportIgnoredColumns(path) })
-        a = marketDataSetSchema.parse(await read(fileA))
-        b = marketDataSetSchema.parse(await read(fileB))
+        const parsedA = marketDataSetSchema.safeParse(await read(fileA))
+        if (!parsedA.success) {
+          printCompareSchemaError('a', fileA, parsedA.error.issues)
+          process.exitCode = 2
+          return
+        }
+        const parsedB = marketDataSetSchema.safeParse(await read(fileB))
+        if (!parsedB.success) {
+          printCompareSchemaError('b', fileB, parsedB.error.issues)
+          process.exitCode = 2
+          return
+        }
+        a = parsedA.data
+        b = parsedB.data
       } else {
         const [nameA, nameB] = input.values
         a = await getConnector(nameA).fetchDaily(input.symbol, { range: options.range })
