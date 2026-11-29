@@ -21,9 +21,9 @@ This governance explains how the project is run.
 Maintainers have write access to the project repository. The current maintainers
 can be found in [MAINTAINERS.md](./MAINTAINERS.md).
 
-The project has one maintainer, who decides on scope, reviews and merges, and releases.
-AI agents may draft changes and pull requests; a maintainer reviews every one, and only a
-maintainer merges.
+The project has one maintainer, who sets the rules and the quality bar, decides on scope, policy
+and releases, and answers for everything that is merged. [AI_POLICY.md](AI_POLICY.md) says how we
+work, AI agents included.
 
 ### Becoming a Maintainer
 

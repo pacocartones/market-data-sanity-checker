@@ -140,7 +140,8 @@ describe('CURRENCY_MISMATCH (synthetic data)', () => {
         observed_ratio: 100,
         shared_dates: 15,
       })
-      expect(finding.explanation).toContain('the feeds agree once feed-b is divided by 100')
+      expect(finding.explanation).toContain('Divide feed-b by 100 before comparing')
+      expect(finding.explanation).not.toContain('agree')
     })
 
     it.each(PAIRS)('%s vs %s, major side first: same verdict, ratio 0.01', (subUnit, major) => {

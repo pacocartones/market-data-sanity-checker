@@ -126,14 +126,14 @@ export const currencyMismatch: CompareRule = {
     const majorOverSubLog = currencyA === pair.major ? ratio.logMedian : -ratio.logMedian
     const rescaled = Math.exp(-majorOverSubLog) / pair.factor
     if (Math.abs(rescaled - 1) <= scaleTolerance) {
-      // Deliberate downgrade to info: the labels and the numbers agree, the feeds are the same prices in
-      // two units. The finding says how to rescale; there is nothing wrong with either feed.
+      // Deliberate downgrade to info: the labels and the numbers agree within scaleTolerance. The finding
+      // says how to rescale, not that the prices match: a gap inside the tolerance is not measured here.
       return [
         finding('info', {
           explanation:
             `${labelText}; the closes differ by ${magnitude(ratio.logMedian)}× (median over ${ratio.sharedDates} ` +
-            `shared dates), the ${pair.subUnit}/${pair.major} factor: the feeds agree once ${subUnitSource.source} ` +
-            `is divided by ${pair.factor}. Rescale before comparing.`,
+            `shared dates), consistent with the ${pair.subUnit}/${pair.major} factor within scaleTolerance ${scaleTolerance}. Divide ` +
+            `${subUnitSource.source} by ${pair.factor} before comparing: this pair's closes are not compared further.`,
           evidence: { reason: 'sub_unit_pair', ...subUnitEvidence },
         }),
       ]

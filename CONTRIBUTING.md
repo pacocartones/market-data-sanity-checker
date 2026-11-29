@@ -92,7 +92,7 @@ AI help is welcome under the [AI policy](AI_POLICY.md). Replies in this reposito
 
 We aim to reply to every new issue, pull request and `/take` comment within 3 business days (best effort; often sooner). A reply is a real answer (a review, a question or an assignment), not an acknowledgement. Security reports follow [SECURITY.md](SECURITY.md).
 
-A human maintainer reviews and is responsible for every merge. Every review conversation is resolved before merging, by a change or a note saying why not.
+The [AI policy](AI_POLICY.md) says how changes are checked and reviewed. Every review conversation is resolved before merging, by a change or a note saying why not.
 
 Contributions are voluntary; requests for payment get no reply and don't change how we review.
 

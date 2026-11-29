@@ -15,7 +15,7 @@ A corrupted datum must never become executable markup. If you found a way to bre
 
 ## What to expect
 
-- **Acknowledgement within 48 hours (best effort).** This is a spare-time open source project; the report is read by a human, just not on an SLA.
+- **First answer within 3 working days (best effort).** This is a spare-time open source project; there is no SLA.
 - If the report is accepted, a fix is prepared in private and a security advisory is published with credit to you (unless you prefer to stay anonymous), on a disclosure date agreed with you.
 - If it is declined (out of scope, not reproducible, intended behavior), we explain why in the advisory thread.
 
