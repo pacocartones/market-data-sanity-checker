@@ -22,7 +22,7 @@ import {
   historyEntryFromReport,
   DEFAULT_HISTORY_DIR,
 } from './history/store'
-import type { Finding, SanityReport, Severity } from './report/types'
+import type { Finding, ReportedFinding, SanityReport, Severity } from './report/types'
 import { SEVERITY_ORDER } from './report/types'
 import { REPORT_SCHEMA_NAMES, reportJsonSchema, type ReportSchemaName } from './report/schema'
 import { writeFileSecurely } from './filesystem/secure-output'
@@ -30,6 +30,16 @@ import { writeFileSecurely } from './filesystem/secure-output'
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
 
 const MAX_SCHEMA_FINDINGS = 20
+
+/**
+ * Where the input contract SCHEMA_INVALID enforces is documented: the README section that
+ * describes the input (valid dates and datetimes, what makes `check` report SCHEMA_INVALID) and
+ * the Zod schema that defines it. Both on `main`, so the links stay valid across releases.
+ */
+const SCHEMA_INVALID_REFERENCES: readonly string[] = [
+  'https://github.com/pacocartones/market-data-sanity-checker/blob/main/README.md#cli',
+  'https://github.com/pacocartones/market-data-sanity-checker/blob/main/src/schema/market-data.ts',
+]
 
 /**
  * One-line stderr notes announcing the 2.0 changes (docs/proposals/v2.0.md, C1-C3), worded as the
@@ -78,10 +88,12 @@ function printCompareSchemaError(side: 'a' | 'b', name: string, issues: readonly
  *
  * Like every engine rule (see `collapse` in rules/engine.ts), SCHEMA_INVALID reports ONE
  * finding per dataset, so the score penalizes it once and `summary` counts it once.
- * `occurrences` is the total number of issues; the first MAX_SCHEMA_FINDINGS issues keep
- * their path and message in the explanation and in `evidence.issues`, so none is hidden.
+ * `occurrences` is the total number of issues (1 for a single issue); the first
+ * MAX_SCHEMA_FINDINGS issues keep their path and message in the explanation and in
+ * `evidence.issues`, so none is hidden. Like engine findings, it always carries `references`
+ * and `occurrences`, so it satisfies `ReportedFinding`.
  */
-function zodIssuesToFindings(issues: readonly ZodIssue[]): Finding[] {
+function zodIssuesToFindings(issues: readonly ZodIssue[]): ReportedFinding[] {
   if (issues.length === 0) return []
   const { listed, details: lines, more: hidden } = describeSchemaIssues(issues)
   const details = lines.join('; ')
@@ -90,7 +102,7 @@ function zodIssuesToFindings(issues: readonly ZodIssue[]): Finding[] {
     issues.length === 1
       ? `Invalid structure at ${details}`
       : `Invalid structure in ${issues.length} places: ${details}${more}`
-  const finding: Finding = {
+  const finding: ReportedFinding = {
     rule: 'SCHEMA_INVALID',
     severity: 'critical',
     action: 'block',
@@ -98,8 +110,9 @@ function zodIssuesToFindings(issues: readonly ZodIssue[]): Finding[] {
     where: { path: listed[0]!.path },
     explanation,
     evidence: { issues: listed },
+    references: [...SCHEMA_INVALID_REFERENCES],
+    occurrences: issues.length,
   }
-  if (issues.length > 1) finding.occurrences = issues.length
   return [finding]
 }
 
@@ -276,6 +289,43 @@ function validateCurrencyFlag(currency: string | undefined): number | null {
 }
 
 /**
+ * Parses and validates compare's --currency, which mirrors --files: one code labels both files,
+ * two codes separated by a comma label the first and the second file. Each code goes through
+ * `currencySchema`, as `validateCurrencyFlag` does. On error prints which code is wrong to stderr
+ * and returns exit code 2, so nothing is read; otherwise returns the per-file codes (undefined
+ * when the option is absent).
+ */
+function parseCompareCurrencyFlag(
+  currency: string | undefined,
+): { ok: true; currencies: [string | undefined, string | undefined] } | { ok: false; exitCode: number } {
+  if (currency === undefined) return { ok: true, currencies: [undefined, undefined] }
+  if (!currency.includes(',')) {
+    const invalid = validateCurrencyFlag(currency)
+    return invalid === null ? { ok: true, currencies: [currency, currency] } : { ok: false, exitCode: invalid }
+  }
+  const shown = escapeTerminalText(JSON.stringify(currency))
+  const codes = currency.split(',').map((code) => code.trim())
+  if (codes.length !== 2) {
+    console.error(
+      `mdsc: --currency ${shown}: give one code for both files, or two separated by a comma ` +
+        `(the first for the first file in --files, the second for the second), not ${codes.length}`,
+    )
+    return { ok: false, exitCode: 2 }
+  }
+  const ordinals = ['first', 'second'] as const
+  for (const [index, code] of codes.entries()) {
+    const parsed = currencySchema.safeParse(code)
+    if (parsed.success) continue
+    console.error(
+      `mdsc: --currency ${shown}: ${ordinals[index]} code ${escapeTerminalText(JSON.stringify(code))}: ` +
+        `${parsed.error.issues[0]?.message ?? 'invalid currency'}`,
+    )
+    return { ok: false, exitCode: 2 }
+  }
+  return { ok: true, currencies: [codes[0], codes[1]] }
+}
+
+/**
  * Non-fatal input note: CSV columns or JSON bar keys the reader does not use are named once per
  * file on stderr, so they are not dropped silently. stdout (and so the JSON and Markdown reports)
  * is unchanged.
@@ -427,8 +477,9 @@ program
   .option('--providers <a,b>', 'two providers, e.g. yahoo,alpha-vantage')
   .option('--files <a,b>', 'two local files (.csv/.json) to compare')
   .option(
-    '--currency <code>',
-    'trading currency of both files, ISO 4217 three uppercase letters (e.g. USD, GBX for pence); a currency already in a JSON file wins',
+    '--currency <code[,code]>',
+    'trading currency of the files, ISO 4217 three uppercase letters (e.g. USD, GBX for pence): one code for both files, ' +
+      'or two separated by a comma for the first and second file of --files (e.g. GBX,GBP); a currency already in a JSON file wins',
   )
   .option('--range <range>', 'history range for providers, e.g. 1mo, 1y, 5y', '1y')
   .option('--format <format>', 'output format: table | json | markdown', 'table')
@@ -448,9 +499,14 @@ program
     minScore?: string
     html?: string
   }) => {
-    const invalidFlags = validateCommonFlags(options) ?? validateCurrencyFlag(options.currency)
+    const invalidFlags = validateCommonFlags(options)
     if (invalidFlags !== null) {
       process.exitCode = invalidFlags
+      return
+    }
+    const currencyFlag = parseCompareCurrencyFlag(options.currency)
+    if (!currencyFlag.ok) {
+      process.exitCode = currencyFlag.exitCode
       return
     }
     const format = options.format.toLowerCase()
@@ -492,15 +548,16 @@ program
 
       if (input.mode === 'files') {
         const [fileA, fileB] = input.values
-        const read = (path: string) =>
-          ingestFile(path, { source: basename(path), currency: options.currency, onIgnoredColumns: reportIgnoredColumns(path) })
-        const parsedA = marketDataSetSchema.safeParse(await read(fileA))
+        const [currencyA, currencyB] = currencyFlag.currencies
+        const read = (path: string, currency: string | undefined) =>
+          ingestFile(path, { source: basename(path), currency, onIgnoredColumns: reportIgnoredColumns(path) })
+        const parsedA = marketDataSetSchema.safeParse(await read(fileA, currencyA))
         if (!parsedA.success) {
           printCompareSchemaError('a', fileA, parsedA.error.issues)
           process.exitCode = 2
           return
         }
-        const parsedB = marketDataSetSchema.safeParse(await read(fileB))
+        const parsedB = marketDataSetSchema.safeParse(await read(fileB, currencyB))
         if (!parsedB.success) {
           printCompareSchemaError('b', fileB, parsedB.error.issues)
           process.exitCode = 2

@@ -28,6 +28,10 @@ How `mdsc` reads a file, in short (the full contract is in [`src/ingest/csv.ts`]
   <file>: ...`); stdout and the JSON report are unchanged.
 - **`--symbol`, `--source` and `--currency`** are fallbacks for files: they fill in what the file does
   not say. A JSON dataset object with its own `symbol`, `source` or `currency` keeps it.
+  `mdsc compare --files a,b` takes one `--currency` for both files, or two separated by a comma,
+  one per file in the same order as `--files` (`--currency GBX,GBP` labels `a` in pence and `b` in
+  pounds), so a pair in different units can be compared as such. A JSON file's own `currency`
+  still wins on its side only.
 - **Timestamps:** an ISO date or datetime (`2025-03-03`, `2025-03-03 00:00:00-05:00`). Compact
   `YYYYMMDD` dates and 10-digit epoch seconds are turned into ISO dates.
 

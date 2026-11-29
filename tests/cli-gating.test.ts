@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ensureFreshBuild } from './helpers/built-cli'
+import type { Finding, ReportedFinding } from '../src/report/types'
 
 /**
  * Platform tests for the compiled CLI: exit codes (CI gating), early flag
@@ -416,7 +417,7 @@ describe('check — SCHEMA_INVALID penalizes once per dataset', () => {
   )
 
   it(
-    'keeps the single-issue explanation unchanged',
+    'keeps the single-issue explanation unchanged and reports occurrences 1',
     async () => {
       await withTempDir(async (dir) => {
         const path = join(dir, 'one-bad.json')
@@ -426,13 +427,119 @@ describe('check — SCHEMA_INVALID penalizes once per dataset', () => {
         expect(result.code).toBe(1)
         const report = JSON.parse(result.stdout) as {
           sanity_score: number
-          findings: { occurrences?: number; where?: { path?: string }; explanation: string }[]
+          summary: Record<string, number>
+          findings: { occurrences?: number; references?: string[]; where?: { path?: string }; explanation: string }[]
         }
         expect(report.sanity_score).toBe(60)
+        expect(report.summary).toEqual({ critical: 1, warning: 0, info: 0 })
         expect(report.findings).toHaveLength(1)
-        expect(report.findings[0]!.occurrences).toBeUndefined()
+        expect(report.findings[0]!.occurrences).toBe(1)
+        expect(report.findings[0]!.references).toEqual(SCHEMA_INVALID_REFERENCES)
         expect(report.findings[0]!.where).toEqual({ path: 'bars.2.timestamp' })
         expect(report.findings[0]!.explanation).toMatch(/^Invalid structure at "bars\.2\.timestamp": /)
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'carries the same references for 3 issues as for 1',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'three-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(5, [1, 3, 4])), 'utf8')
+        const result = await runCli(['check', '--file', path, '--format', 'json'])
+        const report = JSON.parse(result.stdout) as { findings: { occurrences?: number; references?: string[] }[] }
+        expect(report.findings[0]).toMatchObject({ occurrences: 3, references: SCHEMA_INVALID_REFERENCES })
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+
+  it(
+    'shows no ×1 for a single issue in the terminal, Markdown and HTML outputs',
+    async () => {
+      await withTempDir(async (dir) => {
+        const path = join(dir, 'one-bad.json')
+        await writeFile(path, JSON.stringify(datasetWithBadTimestamps(3, [2])), 'utf8')
+
+        const table = await runCli(['check', '--file', path])
+        expect(table.code).toBe(1)
+        expect(table.stdout).toMatch(/SCHEMA_INVALID \[bars\.2\.timestamp\] → block/)
+        expect(table.stdout).not.toContain('×')
+
+        const markdown = await runCli(['check', '--file', path, '--format', 'markdown'])
+        expect(markdown.code).toBe(1)
+        expect(markdown.stdout).not.toContain('×1')
+
+        const htmlPath = join(dir, 'report.html')
+        expect((await runCli(['check', '--file', path, '--html', htmlPath])).code).toBe(1)
+        const html = await readFile(htmlPath, 'utf8')
+        expect(html).not.toContain('class="chip occ"')
+        expect(html).not.toContain('×1')
+      })
+    },
+    CLI_TIMEOUT_MS,
+  )
+})
+
+/** Public URLs SCHEMA_INVALID cites for the input contract (src/cli.ts). */
+const SCHEMA_INVALID_REFERENCES = [
+  'https://github.com/pacocartones/market-data-sanity-checker/blob/main/README.md#cli',
+  'https://github.com/pacocartones/market-data-sanity-checker/blob/main/src/schema/market-data.ts',
+]
+
+/**
+ * Narrows a reported finding to `ReportedFinding`, failing the test if `references` or
+ * `occurrences` is missing (docs/proposals/v2.0.md, C4).
+ */
+function expectReported(finding: Finding): ReportedFinding {
+  expect(Array.isArray(finding.references), `${finding.rule}: references`).toBe(true)
+  expect(Number.isInteger(finding.occurrences) && finding.occurrences! >= 1, `${finding.rule}: occurrences`).toBe(true)
+  return finding as ReportedFinding
+}
+
+/** Only accepts `ReportedFinding`: the compiler rejects a plain `Finding` here. */
+function reportedSummary(finding: ReportedFinding): { rule: string; occurrences: number; references: number } {
+  return { rule: finding.rule, occurrences: finding.occurrences, references: finding.references.length }
+}
+
+describe('every finding the CLI reports is a ReportedFinding', () => {
+  it(
+    'holds for SCHEMA_INVALID reports (1 and 3 issues), a normal check report and a compare report',
+    async () => {
+      await withTempDir(async (dir) => {
+        const findingsOf = async (args: string[]): Promise<Finding[]> =>
+          (JSON.parse((await runCli([...args, '--format', 'json'])).stdout) as { findings: Finding[] }).findings
+
+        const one = join(dir, 'one-bad.json')
+        const three = join(dir, 'three-bad.json')
+        const bars = (bad: readonly number[], count: number) => ({
+          symbol: 'BAD', source: 'test',
+          bars: Array.from({ length: count }, (_, index) => ({
+            timestamp: bad.includes(index) ? `not-a-date-${index}` : `2024-01-0${index + 1}`,
+            open: 1, high: 1, low: 1, close: 1,
+          })),
+        })
+        await writeFile(one, JSON.stringify(bars([2], 3)), 'utf8')
+        await writeFile(three, JSON.stringify(bars([1, 3, 4], 5)), 'utf8')
+
+        expect((await findingsOf(['check', '--file', one])).map(expectReported).map(reportedSummary)).toEqual([
+          { rule: 'SCHEMA_INVALID', occurrences: 1, references: 2 },
+        ])
+        expect((await findingsOf(['check', '--file', three])).map(expectReported).map(reportedSummary)).toEqual([
+          { rule: 'SCHEMA_INVALID', occurrences: 3, references: 2 },
+        ])
+
+        const normal = await findingsOf(['check', '--file', fixture('mob-st-unadjusted-split.json')])
+        expect(normal.length).toBeGreaterThan(0)
+        for (const finding of normal) reportedSummary(expectReported(finding))
+
+        const compare = await findingsOf([
+          'compare', '--files', `${fixture('ohlcv-valid.csv')},${fixture('ohlcv-zero-volume-moved.csv')}`,
+        ])
+        expect(compare.length).toBeGreaterThan(0)
+        for (const finding of compare) reportedSummary(expectReported(finding))
       })
     },
     CLI_TIMEOUT_MS,

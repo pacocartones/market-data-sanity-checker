@@ -123,6 +123,7 @@ mdsc check --provider yahoo --symbol AAPL --range 1y
 # compare two sources for the same symbol
 mdsc compare --symbol AAPL --providers yahoo,alpha-vantage
 mdsc compare --files yahoo-aapl.json,stooq-aapl.csv --currency USD
+mdsc compare --files lse-pence.csv,lse-pounds.csv --currency GBX,GBP   # one currency per file, in --files order
 # (PowerShell: quote values with commas — "yahoo,alpha-vantage" — or the shell swallows the comma)
 
 # machine-readable report
@@ -277,8 +278,8 @@ const comparison = compareDatasets(a, b)
 console.log(comparison.consistency_score, comparison.compared_dates)
 ```
 
-Report findings always carry `references` and `occurrences` when the rule engines produce
-them. The `ReportedFinding` type (a `Finding` with both fields required) is exported now so
+Report findings always carry `references` and `occurrences`: the rule engines set them on every
+finding, and so does the `SCHEMA_INVALID` finding of `mdsc check`. The `ReportedFinding` type (a `Finding` with both fields required) is exported now so
 code can adopt it early; in 2.0, `SanityReport.findings` and `ComparisonReport.findings` become
 `ReportedFinding[]`, while `rule.check()` keeps returning `Finding`
 ([2.0 plan](docs/proposals/v2.0.md), C4).
