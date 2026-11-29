@@ -1,13 +1,15 @@
 import { execFile } from 'node:child_process'
-import { access } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { ensureFreshBuild } from './helpers/built-cli'
 
 /**
  * `--currency`, the ignored-column note and the `--symbol` help text, through the compiled CLI
- * (`node dist/cli.js`, built in beforeAll when missing, as in cli-gating.test.ts).
+ * (`node dist/cli.js`, built in beforeAll when missing or stale, see tests/helpers/built-cli.ts).
  */
 
 const execFileAsync = promisify(execFile)
@@ -39,11 +41,7 @@ async function runCli(args: string[]): Promise<CliResult> {
 }
 
 beforeAll(async () => {
-  try {
-    await access(CLI)
-  } catch {
-    await execFileAsync('pnpm build', { cwd: REPO_ROOT, timeout: 120_000, shell: true })
-  }
+  await ensureFreshBuild()
 }, 180_000)
 
 describe('check --currency', () => {
@@ -105,6 +103,43 @@ describe('ignored CSV columns', () => {
     const result = await runCli(['check', '--file', AV_CSV, '--symbol', 'DEMO', '--currency', 'USD'])
     expect(result.stderr).toBe('')
   }, CLI_TIMEOUT_MS)
+})
+
+describe('ignored JSON bar keys', () => {
+  const bars = (extra: Record<string, unknown>) =>
+    Array.from({ length: 30 }, (_, index) => ({
+      date: new Date(Date.UTC(2024, 0, 1 + index)).toISOString().slice(0, 10),
+      open: 100,
+      high: 101,
+      low: 99,
+      close: 100 + (index % 3) * 0.1,
+      volume: 1000 + index,
+      ...extra,
+    }))
+
+  it('are named once per file on stderr, for a bare array and a dataset object; stdout is unchanged', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'mdsc-json-keys-'))
+    try {
+      const file = join(dir, 'bars.json')
+      for (const wrap of [(b: unknown[]) => b, (b: unknown[]) => ({ symbol: 'DEMO', source: 'test', currency: 'USD', bars: b })]) {
+        await writeFile(file, JSON.stringify(wrap(bars({}))), 'utf8')
+        const plain = await runCli(['check', '--file', file, '--symbol', 'DEMO', '--currency', 'USD', '--format', 'json'])
+        expect(plain.stderr).toBe('')
+
+        await writeFile(file, JSON.stringify(wrap(bars({ vwap: 100.2, 'Adj Close': 99.8 }))), 'utf8')
+        const extra = await runCli(['check', '--file', file, '--symbol', 'DEMO', '--currency', 'USD', '--format', 'json'])
+        expect(extra.code).toBe(plain.code)
+        expect(extra.stderr.split('\n').filter(Boolean)).toEqual([
+          `mdsc: note — ignored JSON bar key(s) in ${file}: "vwap", "Adj Close"`,
+        ])
+        // Same report, apart from the time it was generated.
+        const withoutTime = (stdout: string) => ({ ...(JSON.parse(stdout) as object), generated_at: undefined })
+        expect(withoutTime(extra.stdout)).toEqual(withoutTime(plain.stdout))
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }, CLI_TIMEOUT_MS * 2)
 })
 
 describe('--symbol help', () => {

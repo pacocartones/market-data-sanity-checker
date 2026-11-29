@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { beforeAll, describe, expect, expectTypeOf, it } from 'vitest'
+import { ensureFreshBuild } from './helpers/built-cli'
 import type { z } from 'zod'
 import {
   REPORT_SCHEMA_NAMES,
@@ -274,11 +275,7 @@ async function runCli(args: string[]): Promise<CliResult> {
 
 describe('report schemas: CLI', () => {
   beforeAll(async () => {
-    try {
-      await access(CLI)
-    } catch {
-      await execFileAsync('pnpm build', { cwd: REPO_ROOT, timeout: 120_000, shell: true })
-    }
+    await ensureFreshBuild()
   }, 180_000)
 
   it('mdsc check --format json output validates', async () => {

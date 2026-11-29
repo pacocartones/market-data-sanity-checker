@@ -5,11 +5,12 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { ensureFreshBuild } from './helpers/built-cli'
 
 /**
  * Platform tests for the compiled CLI: exit codes (CI gating), early flag
  * validation and config overrides. These run `node dist/cli.js` as a real
- * subprocess; the beforeAll builds dist/ when missing (clean checkout, CI).
+ * subprocess; the beforeAll builds dist/ when it is missing or older than src/ (tests/helpers/built-cli.ts).
  * Each invocation takes ~1s; timeouts are generous.
  */
 
@@ -65,11 +66,7 @@ async function runCli(args: string[], options: { cwd?: string; env?: NodeJS.Proc
 beforeAll(async () => {
   // Self-sufficient: build when dist is missing (clean checkout / CI before the
   // build step runs). shell: true so pnpm resolves on both POSIX and Windows.
-  try {
-    await access(CLI)
-  } catch {
-    await execFileAsync('pnpm build', { cwd: REPO_ROOT, timeout: 120_000, shell: true })
-  }
+  await ensureFreshBuild()
 }, 180_000)
 
 describe('check — gating exit codes', () => {

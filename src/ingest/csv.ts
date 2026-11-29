@@ -19,8 +19,9 @@ export interface IngestOptions {
    */
   currency?: string
   /**
-   * Called once per CSV with the headers (as written in the file) that the reader does not
-   * use, e.g. `Adj Close` or `Capital Gains`. Not called when every column is used.
+   * Called once per file with the names (as written in the file) that the reader does not use:
+   * CSV headers such as `Adj Close` or `Capital Gains`, or JSON bar keys that are neither bar
+   * fields nor their aliases, such as `vwap`. Not called when every column or key is used.
    */
   onIgnoredColumns?: (columns: string[]) => void
 }

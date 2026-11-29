@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,6 +9,7 @@ import type { ValidateFunction } from 'ajv/dist/2020.js'
 import addFormatsPlugin from 'ajv-formats'
 import type { FormatsPlugin } from 'ajv-formats'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { ensureFreshBuild } from './helpers/built-cli'
 import { marketDataSetSchema } from '../src/schema/market-data'
 import { parseMarketDataJson } from '../src/ingest/index'
 import { checkMarketData } from '../src/checker'
@@ -235,11 +236,7 @@ describe('published JSON schemas: CLI output', () => {
   let invalidThree: string
 
   beforeAll(async () => {
-    try {
-      await access(CLI)
-    } catch {
-      await execFileAsync('pnpm build', { cwd: REPO_ROOT, timeout: 120_000, shell: true })
-    }
+    await ensureFreshBuild()
     dir = await mkdtemp(join(tmpdir(), 'mdsc-published-schema-'))
     invalidOne = join(dir, 'invalid.json')
     await writeFile(invalidOne, JSON.stringify({ symbol: 'BAD', source: 'test', bars: [{ timestamp: 'x', open: 'a' }] }), 'utf8')

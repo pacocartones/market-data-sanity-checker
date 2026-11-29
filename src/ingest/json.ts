@@ -1,4 +1,4 @@
-import { canonicalBarField } from './columns'
+import { canonicalBarField, isKnownBarKey } from './columns'
 import { IngestError, type IngestOptions } from './csv'
 import { normalizeTimestamp } from './timestamps'
 
@@ -49,11 +49,29 @@ function normalizeBarTimestamps(bars: unknown): unknown {
 }
 
 /**
+ * Reports, once per file, the bar keys the reader does not use (neither a canonical bar field nor
+ * an alias, e.g. `vwap` or `Adj Close`), as written and in first-seen order across all bars.
+ * Mirrors the CSV reader's ignored-column report; nothing is reported when every key is read.
+ */
+function reportIgnoredBarKeys(bars: unknown, options: IngestOptions): void {
+  if (options.onIgnoredColumns === undefined || !Array.isArray(bars)) return
+  const ignored = new Set<string>()
+  for (const entry of bars) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
+    for (const key of Object.keys(entry)) {
+      if (!isKnownBarKey(key)) ignored.add(key)
+    }
+  }
+  if (ignored.size > 0) options.onIgnoredColumns([...ignored])
+}
+
+/**
  * Parses JSON market data into the canonical dataset shape (unvalidated).
  * Accepts either a full dataset object with a `bars` field, or a bare array
  * of OHLCV bars (wrapped with symbol/source/currency from options). Bar keys may use the
  * same aliases as CSV headers (`date`, `o`, `c`, ...). Bar timestamps in
- * compact-date or epoch-seconds form are normalized to ISO calendar dates.
+ * compact-date or epoch-seconds form are normalized to ISO calendar dates. Bar keys the reader
+ * does not use are passed to `options.onIgnoredColumns` once per file.
  */
 export function parseMarketDataJson(jsonText: string, options: IngestOptions = {}): unknown {
   let raw: unknown
@@ -64,6 +82,7 @@ export function parseMarketDataJson(jsonText: string, options: IngestOptions = {
   }
 
   if (Array.isArray(raw)) {
+    reportIgnoredBarKeys(raw, options)
     return {
       symbol: options.symbol ?? 'UNKNOWN',
       ...(options.currency !== undefined ? { currency: options.currency } : {}),
@@ -74,6 +93,7 @@ export function parseMarketDataJson(jsonText: string, options: IngestOptions = {
 
   if (typeof raw === 'object' && raw !== null && 'bars' in raw) {
     const dataset = raw as Record<string, unknown>
+    reportIgnoredBarKeys(dataset.bars, options)
     return {
       ...dataset,
       // The file's own symbol, source and currency win: the options are fallbacks.

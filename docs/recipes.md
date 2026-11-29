@@ -23,7 +23,9 @@ How `mdsc` reads a file, in short (the full contract is in [`src/ingest/csv.ts`]
   pass `--currency <code>`.
 - **JSON:** either a bare array of bars, or an object with `symbol`, `source`, `bars` and the optional
   `currency`, `dividends`, `splits`, `identifiers` and `fundamentals`. Bars accept the same aliases as
-  CSV headers (`date`, `o`, `c`, ...); a canonical key wins when both are present.
+  CSV headers (`date`, `o`, `c`, ...); a canonical key wins when both are present. Any other bar key
+  (such as `vwap`) is ignored and named once on stderr (`mdsc: note — ignored JSON bar key(s) in
+  <file>: ...`); stdout and the JSON report are unchanged.
 - **`--symbol`, `--source` and `--currency`** are fallbacks for files: they fill in what the file does
   not say. A JSON dataset object with its own `symbol`, `source` or `currency` keeps it.
 - **Timestamps:** an ISO date or datetime (`2025-03-03`, `2025-03-03 00:00:00-05:00`). Compact
