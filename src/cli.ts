@@ -277,15 +277,26 @@ function parseLimit(raw: string): number | null {
 /**
  * Validates --currency with the schema's own `currencySchema`, so the CLI accepts exactly the
  * codes a dataset's `currency` accepts. Prints the reason to stderr and returns exit code 2 when
- * it is invalid; null when it is absent or valid.
+ * it is invalid; null when it is absent or valid. `commaHint`, when given, is appended to the
+ * message only if the value contains a comma (check passes one; compare does not).
  */
-function validateCurrencyFlag(currency: string | undefined): number | null {
+function validateCurrencyFlag(currency: string | undefined, commaHint?: string): number | null {
   if (currency === undefined) return null
   const parsed = currencySchema.safeParse(currency)
   if (parsed.success) return null
-  console.error(`mdsc: --currency ${escapeTerminalText(JSON.stringify(currency))}: ${parsed.error.issues[0]?.message ?? 'invalid currency'}`)
+  const hint = commaHint !== undefined && currency.includes(',') ? `; ${commaHint}` : ''
+  console.error(
+    `mdsc: --currency ${escapeTerminalText(JSON.stringify(currency))}: ${parsed.error.issues[0]?.message ?? 'invalid currency'}${hint}`,
+  )
   return 2
 }
+
+/**
+ * Added by `check` to the message when its --currency holds a comma: since 1.10 compare takes one
+ * code per file, and someone may try the same with check, which reads a single file.
+ */
+const CHECK_TWO_CURRENCIES_HINT =
+  'check reads one file and takes one code; one code per file is for `mdsc compare --files`'
 
 /**
  * Parses and validates compare's --currency, which mirrors --files: one code labels both files,
@@ -397,7 +408,7 @@ program
     historyDir: string
     html?: string
   }) => {
-    const invalidFlags = validateCommonFlags(options) ?? validateCurrencyFlag(options.currency)
+    const invalidFlags = validateCommonFlags(options) ?? validateCurrencyFlag(options.currency, CHECK_TWO_CURRENCIES_HINT)
     if (invalidFlags !== null) {
       process.exitCode = invalidFlags
       return

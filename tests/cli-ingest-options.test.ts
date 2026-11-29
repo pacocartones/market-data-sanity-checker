@@ -59,6 +59,21 @@ describe('check --currency', () => {
     expect(result.stdout).toBe('')
   }, CLI_TIMEOUT_MS)
 
+  it('says that two codes are for compare when the value has a comma, before reading the file', async () => {
+    const result = await runCli(['check', '--file', 'does-not-exist.csv', '--currency', 'GBX,GBP'])
+    expect(result.code).toBe(2)
+    expect(result.stdout).toBe('')
+    expect(result.stderr.trim()).toBe(
+      'mdsc: --currency "GBX,GBP": currency must be a 3-letter uppercase code (e.g. USD, EUR, GBX); ' +
+        'check reads one file and takes one code; one code per file is for `mdsc compare --files`',
+    )
+  }, CLI_TIMEOUT_MS)
+
+  it('keeps the plain message for an invalid value without a comma', async () => {
+    const result = await runCli(['check', '--file', 'does-not-exist.csv', '--currency', 'usd'])
+    expect(result.stderr.trim()).toBe('mdsc: --currency "usd": currency must be a 3-letter uppercase code (e.g. USD, EUR, GBX)')
+  }, CLI_TIMEOUT_MS)
+
   it('says in the help that it is for files and that a JSON currency wins', async () => {
     const { stdout } = await runCli(['check', '--help'])
     expect(stdout.replace(/\s+/g, ' ')).toContain('a currency already in a JSON file wins')
