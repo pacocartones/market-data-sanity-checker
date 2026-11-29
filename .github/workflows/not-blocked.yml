@@ -12,4 +12,4 @@ permissions: {}
 jobs:
   not-blocked:
     permissions: {}
-    uses: pacocartones/.github/.github/workflows/not-blocked.yml@7e75f24fe71f90523ede06715dfcbb40a4c3b67f # main 2026-11-29
+    uses: pacocartones/.github/.github/workflows/not-blocked.yml@f8d4c64dd3c19ea660870b2e7ae65c309e19bd04 # main 2026-11-29
