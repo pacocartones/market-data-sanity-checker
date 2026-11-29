@@ -71,6 +71,27 @@ function formatDate(where: Finding['where']): string {
   return String(where.date)
 }
 
+/**
+ * The rule cell: the rule id, then ` ×N` when the rule fired N > 1 times, the
+ * way the terminal output shows it (nothing for a single occurrence).
+ */
+function formatRule(finding: Finding): string {
+  const rule = escapeCell(finding.rule)
+  const { occurrences } = finding
+  return typeof occurrences === 'number' && occurrences > 1 ? `${rule} ×${escapeCell(String(occurrences))}` : rule
+}
+
+function renderFindingsTable(findings: readonly Finding[]): string[] {
+  const lines = ['| Rule | Severity | Date | Explanation |', '|---|---|---|---|']
+  for (const finding of findings) {
+    const severity = escapeCell(finding.severity)
+    const date = escapeCell(formatDate(finding.where))
+    const explanation = escapeCell(finding.explanation)
+    lines.push(`| ${formatRule(finding)} | ${severity} | ${date} | ${explanation} |`)
+  }
+  return lines
+}
+
 /** Renders a single-source SanityReport as Markdown suitable for PR comments or GITHUB_STEP_SUMMARY. */
 export function renderReportMarkdown(report: SanityReport): string {
   const lines: string[] = []
@@ -80,15 +101,7 @@ export function renderReportMarkdown(report: SanityReport): string {
   if (report.findings.length === 0) {
     lines.push('No findings.')
   } else {
-    lines.push('| Rule | Severity | Date | Explanation |')
-    lines.push('|---|---|---|---|')
-    for (const finding of report.findings) {
-      const rule = escapeCell(finding.rule)
-      const severity = escapeCell(finding.severity)
-      const date = escapeCell(formatDate(finding.where))
-      const explanation = escapeCell(finding.explanation)
-      lines.push(`| ${rule} | ${severity} | ${date} | ${explanation} |`)
-    }
+    lines.push(...renderFindingsTable(report.findings))
   }
   return lines.join('\n')
 }
@@ -103,15 +116,7 @@ export function renderCompareMarkdown(report: ComparisonReport): string {
   if (report.findings.length === 0) {
     lines.push('No findings.')
   } else {
-    lines.push('| Rule | Severity | Date | Explanation |')
-    lines.push('|---|---|---|---|')
-    for (const finding of report.findings) {
-      const rule = escapeCell(finding.rule)
-      const severity = escapeCell(finding.severity)
-      const date = escapeCell(formatDate(finding.where))
-      const explanation = escapeCell(finding.explanation)
-      lines.push(`| ${rule} | ${severity} | ${date} | ${explanation} |`)
-    }
+    lines.push(...renderFindingsTable(report.findings))
   }
   return lines.join('\n')
 }

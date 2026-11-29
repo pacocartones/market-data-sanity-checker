@@ -1,6 +1,19 @@
 /**
- * Shared helpers for corporate-action-aware price rules.
+ * Shared helpers for rules: split-ratio matching and severity downgrades.
  */
+
+import { SEVERITY_ORDER, type Severity } from '../report/types'
+
+/**
+ * The less severe of a rule's configured severity and a deliberate downgrade
+ * target. Rules that downgrade some occurrences use it so a downgrade never
+ * raises the severity: with `severity: 'info'` configured, a `'warning'`
+ * downgrade stays `'info'`. Through the engine a configured severity is forced
+ * anyway; this keeps direct `rule.check()` calls consistent with it.
+ */
+export function downgradeSeverity(configured: Severity, target: Severity): Severity {
+  return SEVERITY_ORDER[target] > SEVERITY_ORDER[configured] ? target : configured
+}
 
 /**
  * Common split ratios and the one-session price return they imply when the

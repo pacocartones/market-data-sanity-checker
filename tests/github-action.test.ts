@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,14 +34,25 @@ interface ActionResult {
 
 let dir = ''
 
-/** Files run.sh writes in RUNNER_TEMP on each call (with MDSC_CLI set, it installs nothing). */
-const PER_CALL_FILES = ['mdsc-report.json', 'mdsc-diagnostics.log']
+/**
+ * Fixed-name files run.sh writes in RUNNER_TEMP on each call (with MDSC_CLI set,
+ * it installs nothing). Its report goes to a new unique file on every call.
+ */
+const PER_CALL_FILES = ['mdsc-diagnostics.log']
+
+/** The report file name run.sh creates in RUNNER_TEMP: mdsc-report-<8 random characters>.json. */
+const REPORT_NAME = /^mdsc-report-[A-Za-z0-9]{8}\.json$/
+
+/** The report files currently in the test's RUNNER_TEMP. */
+async function reportFiles(): Promise<string[]> {
+  return (await readdir(dir)).filter((name) => REPORT_NAME.test(name)).sort()
+}
 
 /**
  * Runs action/run.sh with MDSC_* inputs; non-zero exits resolve with their code.
- * Each call starts with empty output and summary files and without the report
- * and diagnostics files run.sh writes, so the outputs, the summary and any
- * report it leaves are that call's own, never left over from an earlier call.
+ * Each call starts with empty output and summary files and without the
+ * diagnostics file run.sh writes, so the outputs and the summary are that
+ * call's own; its report is the unique file its `report` output names.
  */
 async function runAction(env: Record<string, string>): Promise<ActionResult> {
   const outputPath = join(dir, 'output.txt')
@@ -99,7 +110,9 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       expect(result.code).toBe(0)
       expect(result.outputs.score).toBe('80')
       expect(result.outputs.critical).toBe('0')
-      expect(result.outputs.report).toBe(join(dir, 'mdsc-report.json'))
+      expect(result.outputs.report!.startsWith(join(dir, 'mdsc-report-'))).toBe(true)
+      expect(REPORT_NAME.test(result.outputs.report!.slice(dir.length + 1))).toBe(true)
+      expect(result.summary).toContain(`Full report: \`${result.outputs.report}\` (JSON).`)
       expect(result.summary).toContain('market-data-sanity-checker: passed')
       expect(result.summary).toContain('| 80 | 0 |')
     },
@@ -114,7 +127,7 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       expect(result.outputs.critical).toBe('1')
       expect(result.summary).toContain('market-data-sanity-checker: failed')
       expect(result.summary).toContain('BRK\\.A')
-      const report = JSON.parse(await readFile(join(dir, 'mdsc-report.json'), 'utf8'))
+      const report = JSON.parse(await readFile(result.outputs.report!, 'utf8'))
       expect(report.symbol).toBe('BRK.A')
     },
     TIMEOUT_MS,
@@ -246,22 +259,49 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       expect(second.stdout).toContain('mdsc produced no report')
       expect(second.outputs).toEqual({})
       expect(second.summary).toBe('')
+      // The failed call removes its own unusable report file; the first call's report stays.
+      expect(await reportFiles()).toEqual([first.outputs.report!.slice(dir.length + 1)])
     },
     TIMEOUT_MS,
   )
 
   it(
-    'leaves no report from an earlier call when a later call is rejected before mdsc runs',
+    'keeps each run\'s report when the Action runs twice in the same job',
     async () => {
-      const report = join(dir, 'mdsc-report.json')
+      const first = await runAction({ MDSC_FILE: fixture('ohlcv-valid.csv') })
+      const second = await runAction({ MDSC_FILE: fixture('berkshire-bad-tick.json') })
+      expect(first.code).toBe(0)
+      expect(second.code).toBe(1)
+
+      const firstPath = first.outputs.report!
+      const secondPath = second.outputs.report!
+      expect(firstPath).not.toBe(secondPath)
+      expect(await reportFiles()).toEqual([firstPath, secondPath].map((path) => path.slice(dir.length + 1)).sort())
+      expect(first.summary).toContain(`Full report: \`${firstPath}\` (JSON).`)
+      expect(second.summary).toContain(`Full report: \`${secondPath}\` (JSON).`)
+
+      const firstReport = JSON.parse(await readFile(firstPath, 'utf8')) as { sanity_score: number; symbol: string }
+      const secondReport = JSON.parse(await readFile(secondPath, 'utf8')) as { sanity_score: number; symbol: string }
+      expect(String(firstReport.sanity_score)).toBe(first.outputs.score)
+      expect(String(secondReport.sanity_score)).toBe(second.outputs.score)
+      expect(secondReport.symbol).toBe('BRK.A')
+      expect(firstReport.symbol).not.toBe('BRK.A')
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    'writes no report and no report output when a later call is rejected before mdsc runs',
+    async () => {
       const first = await runAction({ MDSC_FILE: fixture('ohlcv-valid.csv') })
       expect(first.code).toBe(0)
-      expect(existsSync(report)).toBe(true)
+      expect(existsSync(first.outputs.report!)).toBe(true)
 
       const second = await runAction({ MDSC_FILE: fixture('ohlcv-valid.csv'), MDSC_FAIL_ON: 'error' })
       expect(second.code).toBe(2)
       expect(second.stdout).toContain("'fail-on' must be")
-      expect(existsSync(report), `${report} left over from the first call`).toBe(false)
+      expect(second.outputs).toEqual({})
+      expect(await reportFiles()).toEqual([first.outputs.report!.slice(dir.length + 1)])
     },
     TIMEOUT_MS,
   )
@@ -281,15 +321,17 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
     'passes the currency input to mdsc as --currency only when it is set',
     async () => {
       const clean = fixture('ohlcv-valid.csv')
-      const readReport = async () =>
-        JSON.parse(await readFile(join(dir, 'mdsc-report.json'), 'utf8')) as { findings: Array<{ rule: string }> }
+      const readReport = async (result: ActionResult) =>
+        JSON.parse(await readFile(result.outputs.report!, 'utf8')) as { findings: Array<{ rule: string }> }
 
-      expect((await runAction({ MDSC_FILE: clean })).code).toBe(0)
-      const without = await readReport()
+      const plain = await runAction({ MDSC_FILE: clean })
+      expect(plain.code).toBe(0)
+      const without = await readReport(plain)
       expect(without.findings.map((finding) => finding.rule)).toContain('CURRENCY_SUSPECT')
 
-      expect((await runAction({ MDSC_FILE: clean, MDSC_CURRENCY: 'USD' })).code).toBe(0)
-      const withCurrency = await readReport()
+      const labelled = await runAction({ MDSC_FILE: clean, MDSC_CURRENCY: 'USD' })
+      expect(labelled.code).toBe(0)
+      const withCurrency = await readReport(labelled)
       expect(withCurrency.findings.map((finding) => finding.rule)).not.toContain('CURRENCY_SUSPECT')
 
       // One quoted argument: a value with spaces reaches mdsc whole, which rejects it.
