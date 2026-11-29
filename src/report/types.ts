@@ -62,7 +62,7 @@ export interface Finding {
  * `occurrences` always present. Both rule engines set them on every finding, and so does the
  * CLI's `SCHEMA_INVALID` finding (`occurrences` is the number of structural issues, 1 for one).
  *
- * Added in 1.x so code can adopt it early; nothing uses it yet. In 2.0, `SanityReport.findings`
+ * Added in 1.x so code can adopt it early; no public type uses it yet. In 2.0, `SanityReport.findings`
  * and `ComparisonReport.findings` become `ReportedFinding[]` (code that builds reports by hand
  * then adds the two fields), while `rule.check()` keeps returning `Finding`, so custom rules
  * need no change (docs/proposals/v2.0.md, C4).
