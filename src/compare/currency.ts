@@ -1,4 +1,4 @@
-import type { MarketDataSet } from '../schema/market-data'
+import { currencySchema, type MarketDataSet } from '../schema/market-data'
 import { schemaCurrencyLabel } from '../schema/vendor-currency'
 
 /**
@@ -24,10 +24,16 @@ export const SUB_UNIT_PAIRS: ReadonlyArray<{ readonly subUnit: string; readonly 
   { subUnit: 'ILA', major: 'ILS', factor: 100 },
 ]
 
-/** The label used for comparison, or undefined when the dataset carries none. */
+/**
+ * The label used for comparison, or undefined when the dataset carries none or
+ * carries a label that `currencySchema` does not accept once the vendor
+ * spellings are mapped (`usd`, `USDX`, free text): such a label is validated
+ * here and counts as no usable currency.
+ */
 export function normaliseCurrency(currency: unknown): string | undefined {
   if (typeof currency !== 'string' || currency === '') return undefined
-  return schemaCurrencyLabel(currency)
+  const label = schemaCurrencyLabel(currency)
+  return currencySchema.safeParse(label).success ? label : undefined
 }
 
 /**
@@ -35,7 +41,8 @@ export function normaliseCurrency(currency: unknown): string | undefined {
  * normalisation). CURRENCY_MISMATCH owns such a pair: the price rules
  * (CLOSE_DIVERGENCE, PRICE_DATE_MISMATCH and the amount branch of
  * DIVIDEND_MISMATCH) stand down on it, so one unit difference is reported once.
- * With one label or none, nothing proves the units differ and they run as before.
+ * With one label or none, nothing proves the units differ and they run as before;
+ * a label the schema does not accept counts as none.
  */
 export function currenciesDiffer(a: MarketDataSet, b: MarketDataSet): boolean {
   const currencyA = normaliseCurrency(a.currency)
