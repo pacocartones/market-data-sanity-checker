@@ -457,7 +457,7 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 |---|---|---|
 | `SYMBOL_MISMATCH` | critical | The two datasets are for different symbols — comparison is meaningless |
 | `INSUFFICIENT_OVERLAP` | warning / critical | Too few shared dates between sources — agreement cannot be evaluated (critical when they share none) |
-| `CURRENCY_MISMATCH` | warning / info | The two sources carry different currencies, or one has none; GBX/GBP, ZAC/ZAR and ILA/ILS recognised with their ×100 factor (info when the close ratio is within `scaleTolerance` of the factor, or one side is unlabelled) |
+| `CURRENCY_MISMATCH` | warning / info | The two sources carry different currencies, or one has none; GBX/GBP, ZAC/ZAR and ILA/ILS recognised with their ×100 factor (info when the close ratio is within `scaleTolerance` of the factor, or one side is unlabelled; a label the schema rejects counts as none, shown as `invalid`) |
 | `SERIES_TAIL_TRUNCATED` | warning | One source ends sessions before the other — its most recent bars are missing |
 | `CLOSE_DIVERGENCE` | warning | Systematic close disagreement between two sources |
 | `DIVIDEND_MISMATCH` | warning | Dividend missing or different in the other source |

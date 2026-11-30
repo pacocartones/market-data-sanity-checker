@@ -162,8 +162,8 @@ pair, not to a date, so the finding has no `where.date`.
 
 | Field | Type | Always | Meaning |
 |---|---|---|---|
-| `reason` | string | yes | one of the reasons above |
-| `currency_a`, `currency_b` | string or `null` | yes | as found in the datasets, before normalisation |
+| `reason` | string | yes | one of the reasons above, or `currency_invalid_a` / `currency_invalid_b` / `currency_invalid_both` (`info`) when a label fails the schema |
+| `currency_a`, `currency_b` | string or `null` | yes | as found in the datasets, before normalisation; `invalid` for a label the schema rejects |
 | `expected_factor` | number | sub-unit cases | 100 |
 | `observed_ratio` | number or `null` | sub-unit and one-absent cases | median over shared dates of `close_a / close_b`, 4 decimals |
 | `shared_dates` | number | when a ratio was computed | dates used for the median |
