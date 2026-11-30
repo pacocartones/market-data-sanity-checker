@@ -25,4 +25,4 @@ Quality comes first, however a change is drafted. Changes go through pull reques
 
 The same things we would close from anyone: changes nobody seems to have read or run, invented sources or data, or pull requests that ignore the issue they claim to fix. If that happens, we'll say why, and you're welcome to try again.
 
-Questions? Open an issue or a discussion. We're happy to help.
+Questions? Open an issue. We're happy to help.
