@@ -160,6 +160,31 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
   )
 
   it(
+    'leaves characters that do not print as visible text out of the job summary table',
+    async () => {
+      const data = JSON.parse(
+        await readFile(fixture('ge-reverse-split.json'), 'utf8'),
+      ) as Record<string, unknown>
+      const crafted = join(dir, 'crafted.json')
+      const rowFor = async (symbol: string) => {
+        await writeFile(crafted, JSON.stringify({ ...data, symbol }), 'utf8')
+        const result = await runAction({ MDSC_FILE: crafted })
+        return { summary: result.summary, row: result.summary.split('\n').find((line) => line.includes('AAPL')) }
+      }
+
+      const plain = await rowFor('AAPLabcde')
+      // A C0 control, a C1 control, a complete escape sequence, a line separator
+      // and a direction override between the letters.
+      const controls = await rowFor('AAPL\u0007a\u0085b\u001b[31mc\u2028d\u202Ee')
+
+      expect(plain.row).toContain('| AAPLabcde |')
+      expect(controls.row).toBe(plain.row)
+      expect(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(controls.summary.replaceAll('\n', ''))).toBe(false)
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
     'encodes CLI diagnostics before replaying them to the runner log',
     async () => {
       const csv = join(dir, 'workflow-command.csv')

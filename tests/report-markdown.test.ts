@@ -336,3 +336,71 @@ describe('heading injection', () => {
     expect(md.split('\n')).toHaveLength(3)
   })
 })
+
+describe('characters that do not print as visible text', () => {
+  // A C0 control (BEL), a C1 control (NEL), a complete escape sequence, a line
+  // separator and a direction override, after the given text.
+  const withControls = (text: string) => `${text}\u0007a\u0085b\u001b[31mc\u2028d\u202Ee`
+  // The same value as the Markdown output shows it: the visible form the terminal
+  // output uses, with its backslash escaped like any other; the escape sequence is gone.
+  const shown = (text: string) => `${text}\\\\x07a\\\\x85bc\\\\u2028d\\\\u202Ee`
+  const NON_PRINTING = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u
+
+  const finding: Finding = {
+    rule: 'BAR_MISSING',
+    severity: 'warning',
+    action: 'flag',
+    dimension: 'completeness',
+    where: { date: withControls('2024-06-03') },
+    explanation: withControls('Missing session'),
+  }
+
+  function expectVisible(md: string, heading: string) {
+    const lines = md.split('\n')
+    expect(lines.every((line) => !NON_PRINTING.test(line))).toBe(true)
+    expect(lines).toHaveLength(5)
+    expect(lines[0]).toBe(heading)
+    expect(lines[4]).toBe(
+      `| BAR_MISSING | warning | ${shown('2024-06-03')} | ${shown('Missing session')} |`,
+    )
+  }
+
+  it('shows them as text in a check report', () => {
+    const report: SanityReport = {
+      ...reportWith(withControls('AAPL'), [finding]),
+      source: withControls('yahoo'),
+    }
+    expectVisible(
+      renderReportMarkdown(report),
+      `## ${shown('AAPL')} (${shown('yahoo')}) — sanity_score: 55/100`,
+    )
+  })
+
+  it('shows them as text in a compare report', () => {
+    const report: ComparisonReport = {
+      symbol: withControls('AAPL'),
+      sources: [withControls('yahoo'), withControls('polygon')],
+      consistency_score: 85,
+      compared_dates: 10,
+      only_in: {},
+      findings: [finding],
+      summary: { critical: 0, warning: 1, info: 0 },
+      generated_at: '2026-10-15T00:00:00.000Z',
+    }
+    expectVisible(
+      renderCompareMarkdown(report),
+      `## ${shown('AAPL')} — ${shown('yahoo')} vs ${shown('polygon')} — consistency_score: 85/100`,
+    )
+  })
+
+  it('leaves emoji, ZWJ, ZWNJ and non-Latin text unchanged', () => {
+    const text = '7203 トヨタ 👨\u200d👩\u200d👧 Ελλάδα می\u200cخواهم'
+    const report: SanityReport = {
+      ...reportWith(text, [{ ...finding, where: { date: text }, explanation: text }]),
+      source: text,
+    }
+    const lines = renderReportMarkdown(report).split('\n')
+    expect(lines[0]).toBe(`## ${text} (${text}) — sanity_score: 55/100`)
+    expect(lines[4]).toBe(`| BAR_MISSING | warning | ${text} | ${text} |`)
+  })
+})
