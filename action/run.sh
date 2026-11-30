@@ -109,9 +109,17 @@ summary=${GITHUB_STEP_SUMMARY:-/dev/null}
   jq -r --arg f "$file" '
     def markdown_cell:
       gsub("[\\r\\n]+"; " ")
+      | gsub("\u001b\\[[0-?]*[ -/]*[@-~]"; "")
       | explode
       | map(
-          if ((. >= 33 and . <= 47) or
+          # Cc, Cs, Zl, Zp and Bidi_Control do not print as visible text: drop them.
+          if ((. <= 31) or (. >= 127 and . <= 159) or
+              (. >= 55296 and . <= 57343) or
+              . == 1564 or . == 8206 or . == 8207 or
+              (. >= 8232 and . <= 8238) or
+              (. >= 8294 and . <= 8297))
+          then []
+          elif ((. >= 33 and . <= 47) or
               (. >= 58 and . <= 64) or
               (. >= 91 and . <= 96) or
               (. >= 123 and . <= 126))
