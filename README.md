@@ -7,7 +7,7 @@
 [![node version](https://img.shields.io/node/v/market-data-sanity-checker)](https://nodejs.org)
 [![coverage (lines)](https://img.shields.io/endpoint?url=https%3A%2F%2Fpacocartones.github.io%2Fmarket-data-sanity-checker%2Fcoverage-badge.json)](RELEASING.md#coverage-badge)
 [![API Docs](https://img.shields.io/badge/docs-API%20reference-success)](https://pacocartones.github.io/market-data-sanity-checker/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/pacocartones/market-data-sanity-checker/blob/main/LICENSE)
 
 > **Trust layer for market data.** Validate, score and explain anomalies in OHLCV, dividends,
 > splits and fundamentals — before they break your screener, dashboard or tracker.
@@ -394,7 +394,7 @@ zero; the finding carries `occurrences` instead.
 The corpus ships **39 rules**: 30 single-source across four blocks, plus 9 multi-source
 compare rules. Full details with defaults and references: `mdsc rules` (or
 `--format json`). Real-case fixtures anchor the headline rules:
-[`tests/fixtures/`](tests/fixtures/), documented in [`docs/fixtures.md`](docs/fixtures.md).
+[`tests/fixtures/`](https://github.com/pacocartones/market-data-sanity-checker/tree/main/tests/fixtures), documented in [`docs/fixtures.md`](docs/fixtures.md).
 
 Rule ids are stable: they are not renamed in 1.x or in 2.0, so configs and scripts that name a rule
 keep working. Besides these rules, `mdsc check` reports `SCHEMA_INVALID` (critical) when the input
@@ -537,12 +537,12 @@ CSV/JSON with one command (or one call from TypeScript), with the same score in 
 
 ## Provider scoreboard
 
-The project audits itself against reality, publicly: [`scoreboard/`](scoreboard/) holds
+The project audits itself against reality, publicly: [`scoreboard/`](https://github.com/pacocartones/market-data-sanity-checker/tree/main/scoreboard) holds
 the latest audit of ~30 liquid symbols per provider (mean sanity score, worst
 symbols, findings), reproducible by anyone with `pnpm scoreboard`. The weekly Monday
 run is parked: the workflow runs only manually until the activation prerequisites in
 [`docs/automation-scoreboard.md`](docs/automation-scoreboard.md) are met.
-[`calibration/`](calibration/) holds the latest 50-symbol calibration run — the corpus's honesty loop against real Yahoo data.
+[`calibration/`](https://github.com/pacocartones/market-data-sanity-checker/tree/main/calibration) holds the latest 50-symbol calibration run — the corpus's honesty loop against real Yahoo data.
 A second mode, `pnpm calibrate --two-source`, checks 24 of those symbols against Alpha Vantage too and
 classifies every Yahoo finding as corroborated, contradicted or not comparable; it runs only in the
 manually dispatched calibration workflow, whose output is a workflow artifact rather than a committed

@@ -2,7 +2,6 @@
 # One label per line: name, color (six hex digits, no #), description, tab-separated.
 # The kind of work (Task, Bug, Feature, Docs, Data) is the issue type, not a label.
 # Entry: good first issue, help wanted. State: needs info, blocked, duplicate. Other: dependencies, tracker.
-# scripts/bootstrap.sh and the labels-sync workflow in pacocartones/.github read this file.
 # name	color	description
 needs info	fbca04	Waiting for more information from the author
 blocked	fbca04	Waiting on something outside this issue or pull request; see its Blocked section

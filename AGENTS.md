@@ -13,4 +13,6 @@ Repository-specific rules come first and are in this repository:
 
 Accepted exception to the shared standard: claims use the `/take` bot (`.github/workflows/issue-assign.yml`) instead of manual assignment, for every issue type, including Data.
 
+A session working on a change never merges, not even its own pull request; the maintainer merges (see [MAINTAINERS.md](MAINTAINERS.md)).
+
 Maintainer commits carry no AI trailer or footer, and neither do pull request bodies or comments.
