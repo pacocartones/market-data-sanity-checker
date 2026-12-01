@@ -6,7 +6,7 @@ The contract every rule must meet is in [CONTRIBUTING.md](../CONTRIBUTING.md#the
 
 ## 0. Before you write code: find the case
 
-Every rule starts from a real defect that someone documented, or from the literature behind a threshold. **No real-world case, no rule.**
+Every rule starts from a real defect that someone documented, or from the literature behind a threshold. **No documented incident or literature, no rule** ([the rule contract](../CONTRIBUTING.md#the-rule-contract)).
 
 - Good sources are a GitHub issue in a data library with sample rows, a vendor's own changelog or status page, a regulator or exchange notice, a reputable news report, or a paper.
 - `VOLUME_NEGATIVE` cites the tick-data cleaning rules in Barndorff-Nielsen et al. (2009): trade volume is a count, so a negative or non-finite value can only be a feed error.
