@@ -73,7 +73,7 @@ the release workflow applies them to the GitHub release after publishing, and th
 
 The README's coverage badge is a [shields.io endpoint badge](https://shields.io/badges/endpoint-badge)
 fed by `coverage-badge.json`, which the `Deploy API Docs` workflow publishes next to the API docs
-on GitHub Pages. On every push to `main` (once docs automation is activated, see [`docs/automation-docs.md`](docs/automation-docs.md)) it runs `pnpm test:coverage` (vitest with the v8 provider)
+on GitHub Pages. On every push to `main` (while docs automation is enabled, see [`docs/automation-docs.md`](docs/automation-docs.md)) it runs `pnpm test:coverage` (vitest with the v8 provider)
 and `pnpm coverage:badge`, which turns `coverage/coverage-summary.json` into the endpoint file.
 No coverage service and no secret are involved.
 
