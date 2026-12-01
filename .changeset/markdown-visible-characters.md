@@ -2,4 +2,4 @@
 "market-data-sanity-checker": patch
 ---
 
-The Markdown report now shows characters that do not print as visible text (control characters, escape sequences, line separators and direction overrides) as text, for example `\x1B`, as the terminal output already does, and the Action's job summary leaves them out. Output for any other text does not change.
+The Markdown report now shows control characters, line separators and direction overrides as text (for example `\x07`) and removes terminal escape sequences, as the terminal output already does; the Action's job summary leaves those characters out. Output for any other text does not change.
