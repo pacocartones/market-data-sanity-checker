@@ -1,7 +1,17 @@
 import { actionForSeverity, type Finding } from '../../report/types'
+import type { Dividend } from '../../schema/market-data'
 import type { CompareRule } from '../types'
-import { createDateWindowIndex } from '../date-window-index'
+import { compareNumbers, compareText, matchCorporateActions } from '../match-corporate-actions'
 import { currenciesDiffer } from '../currency'
+
+/** Order of dividends on one date for the matching: amount first, then the other fields. */
+function compareDividends(x: Dividend, y: Dividend): number {
+  return compareNumbers(x.amount, y.amount) ||
+    compareText(x.exDate, y.exDate) ||
+    compareText(x.type, y.type) ||
+    compareText(x.payDate, y.payDate) ||
+    compareText(x.currency, y.currency)
+}
 
 /**
  * DIVIDEND_MISMATCH — a dividend present in one source is missing or carries
@@ -13,7 +23,9 @@ import { currenciesDiffer } from '../currency'
  * every total-return series built on top, so each mismatch is reported per
  * ex-date with the amounts on both sides. Matching allows a small calendar
  * window — vendors occasionally disagree on the ex-date by a few days even
- * when they agree on the event itself.
+ * when they agree on the event itself. Dividends are matched one-to-one: the
+ * same date first, otherwise the nearest unmatched dividend in the window
+ * (see ../match-corporate-actions.ts).
  */
 export const dividendMismatch: CompareRule = {
   meta: {
@@ -37,16 +49,18 @@ export const dividendMismatch: CompareRule = {
     }
     const dividendsA = a.dividends ?? []
     const dividendsB = b.dividends ?? []
-    const indexA = createDateWindowIndex(dividendsA)
-    const indexB = createDateWindowIndex(dividendsB)
+    const { matchOfA, matchOfB } = matchCorporateActions(dividendsA, dividendsB, matchWindowDays, compareDividends)
 
     // Two different currency labels: amounts are not comparable, CURRENCY_MISMATCH owns the pair.
     // Only the amount branch stands down; a dividend missing from one side is unit-free.
     const compareAmounts = !currenciesDiffer(a, b)
     const findings: Finding[] = []
 
-    for (const dividend of dividendsA) {
-      const match = indexB.find(dividend.exDate, matchWindowDays)
+    // Each matched pair is compared once, here: the matching is one-to-one and
+    // the same whichever side is a, so the loop over b only reports absences.
+    for (const [indexA, dividend] of dividendsA.entries()) {
+      const matchIndex = matchOfA[indexA]!
+      const match = matchIndex >= 0 ? dividendsB[matchIndex] : undefined
       if (!match) {
         findings.push({
           rule: 'DIVIDEND_MISMATCH',
@@ -87,8 +101,8 @@ export const dividendMismatch: CompareRule = {
       }
     }
 
-    for (const dividend of dividendsB) {
-      if (indexA.find(dividend.exDate, matchWindowDays)) continue
+    for (const [indexB, dividend] of dividendsB.entries()) {
+      if (matchOfB[indexB]! >= 0) continue
       findings.push({
         rule: 'DIVIDEND_MISMATCH',
         severity: context.config.severity,
