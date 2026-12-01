@@ -22,7 +22,7 @@ inputs:
     required: false
     default: ""
   source:
-    description: Data source name recorded as provenance (optional)
+    description: Data source name recorded as provenance (optional; a JSON dataset's own source wins)
     required: false
     default: ""
   currency:

@@ -9,11 +9,13 @@ import type { RuleBlock } from '../src/rules/types'
 /**
  * Keeps the README "Rule catalog" in sync with the rule registries: which rules
  * exist, which table each one sits in, the counts in the headings and the intro
- * sentence, and the Severity column. Failure messages name the exact id, block
- * or count to fix in README.md.
+ * sentence, and the Severity column. Also checks the rule counts repeated in the
+ * README architecture image's alt text, llms.txt and docs/assets/trust-layer-flow.svg.
+ * Failure messages name the exact id, block or count to fix, and the file.
  */
 
-const README = readFileSync(fileURLToPath(new URL('../README.md', import.meta.url)), 'utf8')
+const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
+const README = read('../README.md')
 
 /** Catalog table heading (without the count) for each block. */
 const TABLE_FOR_BLOCK: Record<RuleBlock | 'compare', string> = {
@@ -185,6 +187,27 @@ describe('README rule catalog', () => {
       problems.push(`intro says "${multiSource ?? '?'} multi-source", src/compare/registry.ts has ${multi}`)
     }
     expect(problems).toEqual([])
+  })
+
+  // The counts repeated outside the catalog. Each pattern must still match: a place that drops
+  // its count fails here, so a removed number is a decision made in this test, not by accident.
+  it.each([
+    { file: 'README.md', label: 'architecture image alt text', text: README, pattern: /alt="[^"]*?with (\d+) rules/ },
+    { file: 'llms.txt', label: 'total', text: read('../llms.txt'), pattern: /Rule corpus: (\d+) rules/ },
+    { file: 'llms.txt', label: 'single-source', text: read('../llms.txt'), pattern: /Rule corpus: \d+ rules — (\d+) single-source/ },
+    { file: 'llms.txt', label: 'compare', text: read('../llms.txt'), pattern: /plus (\d+) multi-source compare rules/ },
+    { file: 'docs/assets/trust-layer-flow.svg', label: 'aria-label', text: read('../docs/assets/trust-layer-flow.svg'), pattern: /aria-label="[^"]*?with (\d+) rules/ },
+    { file: 'docs/assets/trust-layer-flow.svg', label: 'visible text', text: read('../docs/assets/trust-layer-flow.svg'), pattern: />1 · validate — (\d+) rules</ },
+  ])('$file ($label) states the registry count', ({ file, label, text, pattern }) => {
+    const expected =
+      label === 'single-source'
+        ? registry.length
+        : label === 'compare'
+          ? compareRegistry.length
+          : registry.length + compareRegistry.length
+    const found = pattern.exec(text)?.[1]
+    expect(found, `${file} (${label}) no longer contains a rule count matching ${String(pattern)}`).toBeDefined()
+    expect(Number(found), `${file} (${label}) says ${found} rules, the registries have ${expected}`).toBe(expected)
   })
 
   it('first severity is meta.severity; extra severities are the ones the rule emits', () => {

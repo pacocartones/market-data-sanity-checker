@@ -86,7 +86,12 @@ class CandidateHeap {
  *    of `b` are each sorted by `compare` (the event's value: amount or ratio,
  *    then its other fields). Events that compare equal are paired first (so an
  *    identical copy, a regular and a special dividend on one date included,
- *    matches itself), then the rest are paired in that sorted order.
+ *    matches itself). Then the unmatched events whose value is equal
+ *    (`compareValue`), whatever their other fields: a dividend with a `type`
+ *    and its copy without one, or a 4:2 and a 2:1 split. Among events of one
+ *    value the other fields only order the choice: the k-th unmatched event of
+ *    that value in `a` with the k-th in `b`. Then the rest are paired in that
+ *    sorted order. `compare` must order by `compareValue` first.
  * 3. Then the nearest pair: among the unmatched events, the pair of one `a` and
  *    one `b` event with the smallest distance between their dates is matched,
  *    repeatedly, while it lies within the window. Ties are broken by the
@@ -112,6 +117,7 @@ export function matchCorporateActions<T extends DatedValue>(
   b: readonly T[],
   windowDays: number,
   compare: (x: T, y: T) => number,
+  compareValue: (x: T, y: T) => number,
 ): CorporateActionMatching {
   const matchOfA = new Array<number>(a.length).fill(-1)
   const matchOfB = new Array<number>(b.length).fill(-1)
@@ -146,12 +152,18 @@ export function matchCorporateActions<T extends DatedValue>(
     const sideA = group.filter((node) => node.side === 0)
     const sideB = group.filter((node) => node.side === 1)
     if (sideA.length > 0 && sideB.length > 0) {
-      // Equal values: a two-pointer walk over the two sorted lists.
-      for (let i = 0, j = 0; i < sideA.length && j < sideB.length;) {
-        const order = compare(valueOf(sideA[i]!), valueOf(sideB[j]!))
-        if (order < 0) i += 1
-        else if (order > 0) j += 1
-        else pair(sideA[i++]!, sideB[j++]!)
+      // Equal events, then equal values: a two-pointer walk over the two sorted
+      // lists of unmatched events. `compare` orders by value first, so it also
+      // sorts the events by `compareValue`.
+      for (const same of [compare, compareValue]) {
+        const openA = sideA.filter((node) => !node.matched)
+        const openB = sideB.filter((node) => !node.matched)
+        for (let i = 0, j = 0; i < openA.length && j < openB.length;) {
+          const order = same(valueOf(openA[i]!), valueOf(openB[j]!))
+          if (order < 0) i += 1
+          else if (order > 0) j += 1
+          else pair(openA[i++]!, openB[j++]!)
+        }
       }
       const restA = sideA.filter((node) => !node.matched)
       const restB = sideB.filter((node) => !node.matched)
