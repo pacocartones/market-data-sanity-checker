@@ -86,7 +86,7 @@ A change users would notice adds a [changeset](https://github.com/changesets/cha
 
 ## Using AI
 
-AI help is welcome under the [AI policy](AI_POLICY.md). Replies in this repository's issues and pull requests are prepared by an AI agent working under the supervision of the repository owner.
+AI help is welcome under the [AI policy](AI_POLICY.md). Replies in this repository's issues and pull requests are prepared by an AI agent working under the direction of the maintainer.
 
 ## Review
 

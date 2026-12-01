@@ -5,7 +5,7 @@
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Market%20Data%20Sanity%20Checker-blue?logo=github)](https://github.com/marketplace/actions/market-data-sanity-checker)
 [![npm version](https://img.shields.io/npm/v/market-data-sanity-checker)](https://www.npmjs.com/package/market-data-sanity-checker)
 [![node version](https://img.shields.io/node/v/market-data-sanity-checker)](https://nodejs.org)
-[![coverage (lines)](https://img.shields.io/endpoint?url=https%3A%2F%2Fpacocartones.github.io%2Fmarket-data-sanity-checker%2Fcoverage-badge.json)](RELEASING.md#coverage-badge)
+[![coverage (lines)](https://img.shields.io/endpoint?url=https%3A%2F%2Fpacocartones.github.io%2Fmarket-data-sanity-checker%2Fcoverage-badge.json)](https://github.com/pacocartones/market-data-sanity-checker/blob/main/RELEASING.md#coverage-badge)
 [![API Docs](https://img.shields.io/badge/docs-API%20reference-success)](https://pacocartones.github.io/market-data-sanity-checker/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/pacocartones/market-data-sanity-checker/blob/main/LICENSE)
 
@@ -296,7 +296,7 @@ Also from 2.0, the exported `registry`, `compareRegistry` and `SEVERITY_PENALTY`
 the v1 report schema's rule-id pattern (SCREAMING_SNAKE_CASE, `^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$`).
 To tune or disable rules, pass a config instead, as below.
 
-Every threshold is a parameter — rules can be tuned, re-severitized or disabled:
+Every parameter in a rule's `defaultParams` can be tuned, and rules can be re-severitized or disabled:
 
 ```ts
 const report = checkMarketData(dataset, {
@@ -547,7 +547,7 @@ A second mode, `pnpm calibrate --two-source`, checks 24 of those symbols against
 classifies every Yahoo finding as corroborated, contradicted or not comparable; it runs only in the
 manually dispatched calibration workflow, whose output is a workflow artifact rather than a committed
 file. The Alpha Vantage free tier has no dividends, splits or adjustment factors, so corporate-action
-rules are "not comparable" by design. How to read both files: [`calibration/README.md`](calibration/README.md).
+rules are "not comparable" by design. How to read both files: [`calibration/README.md`](https://github.com/pacocartones/market-data-sanity-checker/blob/main/calibration/README.md).
 
 ## Development
 
