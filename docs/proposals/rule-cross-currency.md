@@ -26,9 +26,9 @@ As in [v2.0.md](v2.0.md), **facts** (what the code does, measured) are kept apar
 |---|---|
 | Id | `CURRENCY_MISMATCH` (new id; the 2026-11-29 "38 ids are final" decision covers existing ids only) |
 | Kind | Compare rule (multi-source), dimension `consistency` |
-| Severity | `warning` by default; `info` when one side has no currency, or when the labels are a known sub-unit pair and the closes are scaled exactly as the labels say |
+| Severity | `warning` by default; `info` when one side has no usable currency, when the two series share no date, or when the labels are a known sub-unit pair, the close ratio is within `scaleTolerance` of the factor and the median gap after rescaling is within `residualTolerance` |
 | Fires on | both currencies present and different; one present and one absent; known sub-unit pairs (GBX/GBP, ZAC/ZAR, ILA/ILS, factor 100) |
-| `defaultParams` | `scaleTolerance: 0.2`, `minSharedDates: 5` |
+| `defaultParams` | `scaleTolerance: 0.2`, `minSharedDates: 5`, `residualTolerance: 0.005` |
 | Overlap | `CLOSE_DIVERGENCE`, `PRICE_DATE_MISMATCH` and the amount branch of `DIVIDEND_MISMATCH` stand down when both currencies are present and differ |
 | References | GnuCash user list: NWG.L 480.5 from Alpha Vantage vs 4.803 from Yahoo, plus the Finance::Quote maintainer's explanation; Twelve Data documentation for the factors |
 | Real-case fixture | NWG.L, Yahoo chart API (labelled `GBp`) vs Alpha Vantage `TIME_SERIES_DAILY` (no currency) |
@@ -127,8 +127,12 @@ disagree, and when they do it is reported as a price problem, not a unit problem
 - **Deliberate downgrades to `info`** (each explained in a code comment, as `CURRENCY_SUSPECT` does):
   - one side has no currency: a completeness gap, the same reasoning as `CURRENCY_SUSPECT`'s
     `currency_missing` case;
-  - a known sub-unit pair whose observed close ratio matches the factor: the data agree once
-    rescaled, and the finding says how to rescale.
+  - a known sub-unit pair whose observed close ratio matches the factor and whose median gap after
+    rescaling is within `residualTolerance`: the finding says how to rescale;
+  - a known sub-unit pair whose two series share no date: `INSUFFICIENT_OVERLAP` already reports it
+    (critical), and nothing suggests a wrong label;
+  - a label the schema rejects (`info`, `currency_invalid_a` / `currency_invalid_b` /
+    `currency_invalid_both`): it counts as no usable currency, so nothing proves the units differ.
 
 ### What fires it
 
@@ -140,10 +144,12 @@ skip the schema) behave like files: `GBp` → `GBX`, `ZAc` → `ZAC`. Then, with
 |---|---|---|---|
 | Neither present | both undefined | no finding (`CURRENCY_SUSPECT` covers this per dataset in `check`) | — |
 | One present, one absent | exactly one undefined | `info` | `currency_missing_a` / `currency_missing_b` |
+| Invalid label | a non-empty label the schema rejects after mapping `GBp`/`ZAc`, on one side or both | `info` | `currency_invalid_a` / `currency_invalid_b` / `currency_invalid_both` |
 | Same | `ca === cb` | no finding | — |
-| Known sub-unit pair, scaled as labelled | pair in the table below, and the median close ratio (sub-unit side ÷ (major-unit side × factor)) is within `scaleTolerance` of 1, so `scaleTolerance: 0.2` means 80× to 120× | `info` | `sub_unit_pair` |
+| Known sub-unit pair, scaled as labelled | pair in the table below, and the median close ratio (sub-unit side ÷ (major-unit side × factor)) is within `scaleTolerance` of 1, so `scaleTolerance: 0.2` means 80× to 120×, and the median gap after rescaling is within `residualTolerance` | `info` | `sub_unit_pair` |
+| Known sub-unit pair, gap left after rescaling | ratio within `scaleTolerance`, but the median over the same shared dates of `abs(s − m) / max(s, m)` (sub-unit close ÷ factor against major-unit close, `CLOSE_DIVERGENCE`'s formula) is above `residualTolerance` | `warning` | `sub_unit_residual` |
 | Known sub-unit pair, **not** scaled as labelled | pair in the table, ratio outside tolerance (for example ≈ 1: one label is wrong; or ≈ 100 the wrong way) | `warning` | `sub_unit_label_conflict` |
-| Known sub-unit pair, ratio not measurable | fewer than `minSharedDates` shared dates with positive closes on both sides | `warning` | `sub_unit_pair` (ratio `null`) |
+| Known sub-unit pair, ratio not measurable | fewer than `minSharedDates` shared dates with positive closes on both sides (`info` when the series share no date) | `warning` | `sub_unit_pair` (ratio `null`) |
 | Different currencies | any other `ca !== cb` | `warning` | `different_currency` |
 
 Known sub-unit pairs (factor 100 in every case, from reference R5):
@@ -165,13 +171,15 @@ pair, not to a date, so the finding has no `where.date`.
 | `reason` | string | yes | one of the reasons above, or `currency_invalid_a` / `currency_invalid_b` / `currency_invalid_both` (`info`) when a label fails the schema |
 | `currency_a`, `currency_b` | string or `null` | yes | as found in the datasets, before normalisation; `invalid` for a label the schema rejects |
 | `expected_factor` | number | sub-unit cases | 100 |
-| `observed_ratio` | number or `null` | sub-unit and one-absent cases | median over shared dates of `close_a / close_b`, 4 decimals |
+| `observed_ratio` | number or `null` | sub-unit, one-absent and invalid-label cases | median over shared dates of `close_a / close_b`, 4 decimals |
 | `shared_dates` | number | when a ratio was computed | dates used for the median |
+| `median_residual_pct` | number | `sub_unit_residual` | median gap after rescaling, in percent, 3 decimals |
 
 Keys are snake_case, like every compare rule's evidence (`median_divergence_pct`, `symbol_a`).
 The explanation names both labels, the measured ratio and the next step (for example: "feed-b
 labels GSK.L in GBX and feed-c in GBP; the closes differ by 100.00×, consistent with the GBX/GBP factor
-within scaleTolerance 0.2. Divide feed-b by 100 before comparing: this pair's closes are not compared further").
+within scaleTolerance 0.2. Divide feed-b by 100 before comparing: after rescaling, the median gap between the
+closes is within residualTolerance 0.005; single dates are not compared").
 
 ### `defaultParams`
 
@@ -181,6 +189,9 @@ within scaleTolerance 0.2. Divide feed-b by 100 before comparing: this pair's cl
   against the factor's prediction (0.8 to 1.2 after rescaling).
 - `minSharedDates: 5` — the minimum `INSUFFICIENT_OVERLAP` and `PRICE_DATE_MISMATCH` already use.
   Below it the labels are still reported; only the ratio is `null`.
+
+- `residualTolerance: 0.005` — `CLOSE_DIVERGENCE`'s `medianTolerancePct` and its Kibot reference,
+  applied to the gap left after rescaling, because that rule stands down on the pair.
 
 No new magic number is introduced.
 

@@ -32,7 +32,7 @@ export const currencyMismatch: CompareRule = {
     id: 'CURRENCY_MISMATCH',
     severity: 'warning',
     dimension: 'consistency',
-    description: 'The two sources carry different currencies, or one of them carries none',
+    description: 'The two sources carry different currencies, or one of them carries none (or none the schema accepts)',
     defaultParams: {
       /**
        * Tolerance around a sub-unit pair's factor: the close ratio, rescaled by the factor, must lie
@@ -41,18 +41,27 @@ export const currencyMismatch: CompareRule = {
       scaleTolerance: 0.2,
       /** Shared dates with positive closes on both sides needed to measure the close ratio (as INSUFFICIENT_OVERLAP). */
       minSharedDates: 5,
+      /**
+       * Median divergence (fraction) left after rescaling a sub-unit pair whose ratio is within scaleTolerance,
+       * above which the pair is reported as sub_unit_residual: CLOSE_DIVERGENCE's medianTolerancePct (0.005)
+       * and its formula, |a − b| / max(a, b), over the same shared dates as the ratio.
+       */
+      residualTolerance: 0.005,
     },
     references: [
       'https://lists.gnucash.org/pipermail/gnucash-user/2025-March/115793.html',
       'https://lists.gnucash.org/pipermail/gnucash-user/2025-March/115797.html',
       'https://support.twelvedata.com/en/articles/12383853-why-are-some-securities-quoted-in-smaller-currency-units',
+      // residualTolerance: the 0.5% median divergence of CLOSE_DIVERGENCE (Kibot's vendor comparison).
+      'https://www.kibot.com/quality/data-comparison.html',
     ],
   },
 
   check(a, b, context) {
-    const { scaleTolerance, minSharedDates } = context.config.params as {
+    const { scaleTolerance, minSharedDates, residualTolerance } = context.config.params as {
       scaleTolerance: number
       minSharedDates: number
+      residualTolerance: number
     }
     const currencyA = normaliseCurrency(a.currency)
     const currencyB = normaliseCurrency(b.currency)
@@ -146,8 +155,12 @@ export const currencyMismatch: CompareRule = {
     const subUnitEvidence = { ...labels, expected_factor: pair.factor, ...ratioEvidence }
 
     if (ratio === undefined) {
+      // Deliberate downgrade to info when the two series share no date at all: INSUFFICIENT_OVERLAP already
+      // reports (as critical) that nothing was compared, and nothing here suggests a wrong label. With one to
+      // minSharedDates − 1 usable dates the pair keeps the configured severity, as before.
+      const severity = context.shared.length === 0 ? 'info' : context.config.severity
       return [
-        finding(context.config.severity, {
+        finding(severity, {
           explanation:
             `${labelText}, but only ${countPositive(context)} shared date(s) have positive closes on both sides ` +
             `(minimum ${minSharedDates}), so whether the closes are scaled as the labels say cannot be checked. ` +
@@ -164,14 +177,36 @@ export const currencyMismatch: CompareRule = {
     const majorOverSubLog = currencyA === pair.major ? ratio.logMedian : -ratio.logMedian
     const rescaled = Math.exp(-majorOverSubLog) / pair.factor
     if (Math.abs(rescaled - 1) <= scaleTolerance) {
-      // Deliberate downgrade to info: the labels and the numbers agree within scaleTolerance. The finding
-      // says how to rescale, not that the prices match: a gap inside the tolerance is not measured here.
+      // The labels and the numbers agree within scaleTolerance, but the price rules stand down on this pair,
+      // so the gap left once the sub-unit closes are divided by the factor is measured here: the median of
+      // CLOSE_DIVERGENCE's per-date divergence over the same shared dates as the ratio. Above
+      // residualTolerance (0.5% by default, configurable) the pair keeps the configured severity. Closes
+      // rounded to two decimals in the major unit can exceed 0.5% on their own below about 0.50 (a 0.005
+      // rounding step on 0.50 is 1%), so a pair of very low-priced closes may need a larger threshold.
+      const residual = medianResidual(ratio.logs, currencyA === pair.major, pair.factor)
+      const rescaledText =
+        `${labelText}; the closes differ by ${magnitude(ratio.logMedian)}× (median over ${ratio.sharedDates} ` +
+        `shared dates), consistent with the ${pair.subUnit}/${pair.major} factor within scaleTolerance ${scaleTolerance}`
+      if (residual > residualTolerance) {
+        const residualPct = (residual * 100).toFixed(2)
+        return [
+          finding(context.config.severity, {
+            explanation:
+              `${rescaledText}. The labels match the ×${pair.factor} factor, but after dividing ` +
+              `${subUnitSource.source} by ${pair.factor} the closes still differ by a median of ${residualPct}% ` +
+              `(residualTolerance ${(residualTolerance * 100).toFixed(2)}%), the gap CLOSE_DIVERGENCE would report on ` +
+              `two feeds in the same unit. Reconcile the rescaled series before mixing the feeds in one pipeline.`,
+            evidence: { reason: 'sub_unit_residual', ...subUnitEvidence, median_residual_pct: Number((residual * 100).toFixed(3)) },
+          }),
+        ]
+      }
+      // Deliberate downgrade to info: the closes agree with the factor, and after rescaling their median gap is
+      // within residualTolerance. The finding says how to rescale; it does not compare single dates.
       return [
         finding('info', {
           explanation:
-            `${labelText}; the closes differ by ${magnitude(ratio.logMedian)}× (median over ${ratio.sharedDates} ` +
-            `shared dates), consistent with the ${pair.subUnit}/${pair.major} factor within scaleTolerance ${scaleTolerance}. Divide ` +
-            `${subUnitSource.source} by ${pair.factor} before comparing: this pair's closes are not compared further.`,
+            `${rescaledText}. Divide ${subUnitSource.source} by ${pair.factor} before comparing: after rescaling, ` +
+            `the median gap between the closes is within residualTolerance ${residualTolerance}; single dates are not compared.`,
           evidence: { reason: 'sub_unit_pair', ...subUnitEvidence },
         }),
       ]
@@ -203,6 +238,8 @@ export const currencyMismatch: CompareRule = {
 interface CloseRatio {
   /** Median over the usable shared dates of ln(close_a) − ln(close_b). */
   logMedian: number
+  /** ln(close_a) − ln(close_b) on each usable shared date. */
+  logs: number[]
   sharedDates: number
 }
 
@@ -218,7 +255,18 @@ function closeRatio(context: CompareContext, minSharedDates: number): CloseRatio
     logs.push(Math.log(barA.close) - Math.log(barB.close))
   }
   if (logs.length === 0 || logs.length < minSharedDates) return undefined
-  return { logMedian: median(logs), sharedDates: logs.length }
+  return { logMedian: median(logs), logs, sharedDates: logs.length }
+}
+
+/**
+ * Median over the usable shared dates of |s − m| / max(s, m), with s the sub-unit close divided by the
+ * factor and m the major-unit close (CLOSE_DIVERGENCE's formula). Computed in log space, as
+ * 1 − exp(−|ln s − ln m|), so it stays finite and in [0, 1] for extreme closes. Swapping a and b negates
+ * every log exactly, so the value is the same whichever side is a.
+ */
+function medianResidual(logs: number[], aIsMajor: boolean, factor: number): number {
+  const logFactor = Math.log(factor)
+  return median(logs.map((log) => -Math.expm1(-Math.abs((aIsMajor ? -log : log) - logFactor))))
 }
 
 /** True for a currency label that is present: a non-empty string (it may still be invalid). */
