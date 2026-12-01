@@ -23,32 +23,6 @@ const ruleById = (id: string): CompareRule => compareRegistry.find((rule) => rul
 /** Both DIVIDEND_MISMATCH and SPLIT_MISMATCH match events within this many calendar days (defaultParams). */
 const MATCH_WINDOW_DAYS = 7
 
-/**
- * Keeps only events more than 2 x the match window apart (in exDate order).
- * Within one source, no window then holds two events; across two spaced
- * sources, every event has at most one candidate on the other side, so the
- * matching is one-to-one. Needed because of the bug pinned in (a) below.
- */
-function spaced<T extends { exDate: string }>(events: readonly T[] | undefined): T[] | undefined {
-  if (events === undefined) return undefined
-  const kept: T[] = []
-  let last = Number.NEGATIVE_INFINITY
-  for (const event of [...events].sort((x, y) => Date.parse(x.exDate) - Date.parse(y.exDate))) {
-    const time = Date.parse(event.exDate)
-    if (Number.isNaN(time) || time - last <= 2 * MATCH_WINDOW_DAYS * DAY_MS) continue
-    kept.push(event)
-    last = time
-  }
-  return kept
-}
-
-const withSpacedActions = (data: MarketDataSet): MarketDataSet => {
-  const result: MarketDataSet = { ...data }
-  if (data.dividends !== undefined) result.dividends = spaced(data.dividends)
-  if (data.splits !== undefined) result.splits = spaced(data.splits)
-  return result
-}
-
 /** Shared dates as the engine sees them (bars keyed by UTC day). */
 const sharedDates = (a: MarketDataSet, b: MarketDataSet): number => buildCompareContext(a, b).shared.length
 
@@ -149,7 +123,7 @@ describe('(a) comparing a valid dataset with an identical copy finds no disagree
   // from 5 shared days on.
   it('no warning or critical finding (INSUFFICIENT_OVERLAP excluded below 5 shared days)', () => {
     check(
-      fc.property(validDataset().map(withSpacedActions), (a) => {
+      fc.property(validDataset(), (a) => {
         const findings = runCompareRules(a, structuredClone(a))
         const tooShort = sharedDates(a, a) < 5
         const blocking = findings.filter(
@@ -162,20 +136,10 @@ describe('(a) comparing a valid dataset with an identical copy finds no disagree
     )
   })
 
-  // BUG (not fixed here): DIVIDEND_MISMATCH and SPLIT_MISMATCH match each event
-  // to the EARLIEST event of the other source (in input order) within
-  // matchWindowDays = 7, not to the closest one. When one source holds two
-  // events of the same kind less than 7 days apart with different amounts or
-  // ratios, the second event is matched to the first one of the copy and
-  // reported as a mismatch, against an identical copy of itself.
-  // The `spaced()` filter above keeps the main property clear of this case.
-  // Without it, fast-check (FC_SEED=1) fails after 2 runs and shrinks to
-  // { symbol: 'AAPL', source: 'csv', bars: [], splits: [{ exDate: '2020-01-06',
-  // numerator: 1, denominator: 1 }, { exDate: '2020-01-06', numerator: 1,
-  // denominator: 2 }] } -> SPLIT_MISMATCH ratio_differs (ratio_a 0.5, ratio_b 1).
-  // The cases below pin it on 5 shared sessions (so INSUFFICIENT_OVERLAP stays
-  // out) and assert only the rule at fault. Each `it.fails` turns red once the
-  // bug is fixed: then make it a plain `it`.
+  // Regression cases found by this property: two events of the same kind less
+  // than matchWindowDays apart, with different amounts or ratios, each match
+  // their own copy (one-to-one matching, same date first). On 5 shared
+  // sessions, so INSUFFICIENT_OVERLAP stays out; only the rule at fault is asserted.
   const bars: Bar[] = ['2024-01-01', '2024-01-02', '2024-01-03', '2024-01-04', '2024-01-05'].map((timestamp) => ({
     timestamp,
     open: 1,
@@ -183,7 +147,7 @@ describe('(a) comparing a valid dataset with an identical copy finds no disagree
     low: 1,
     close: 1,
   }))
-  it.fails('BUG: dividends 2024-01-02 (1) and 2024-01-04 (2) against a copy give DIVIDEND_MISMATCH amount_differs', () => {
+  it('dividends 2024-01-02 (1) and 2024-01-04 (2) against a copy give no DIVIDEND_MISMATCH', () => {
     const a: MarketDataSet = {
       symbol: 'X',
       source: 'test',
@@ -192,7 +156,7 @@ describe('(a) comparing a valid dataset with an identical copy finds no disagree
     }
     expect(runCompareRules(a, structuredClone(a)).map((finding) => finding.rule)).not.toContain('DIVIDEND_MISMATCH')
   })
-  it.fails('BUG: splits 2024-01-02 (2:1) and 2024-01-03 (3:1) against a copy give SPLIT_MISMATCH ratio_differs', () => {
+  it('splits 2024-01-02 (2:1) and 2024-01-03 (3:1) against a copy give no SPLIT_MISMATCH', () => {
     const a: MarketDataSet = {
       symbol: 'X',
       source: 'test',
@@ -274,7 +238,7 @@ const swapKeys = (evidence: Evidence, x: string, y: string): Evidence => {
  * - PRICE_DATE_MISMATCH: same per-date measure; evidence close_a <-> close_b.
  * - VOLUME_DIVERGENCE: max / min is symmetric; same median and worst date.
  * - DIVIDEND_MISMATCH, SPLIT_MISMATCH: reason missing_in_a <-> missing_in_b with amount_a <-> amount_b
- *   (ratio_a <-> ratio_b). See ASYMMETRIC below for their amount/ratio sub-case.
+ *   (ratio_a <-> ratio_b). See ONE_SIDED_REASONS below for their amount/ratio sub-case.
  * - CURRENCY_MISMATCH: compares the two labels and, for a sub-unit pair, the major/sub-unit ratio
  *   (orientation-free), so severity and reason are symmetric; reason currency_missing_a <->
  *   currency_missing_b, evidence currency_a <-> currency_b. Its observed_ratio is close_a / close_b, so
@@ -325,14 +289,12 @@ function assertInvertedRatios(id: string, forward: Finding[], backward: Finding[
 }
 
 /**
- * ASYMMETRIC sub-case: the `amount_differs` / `ratio_differs` occurrences of
- * DIVIDEND_MISMATCH and SPLIT_MISMATCH. They are only produced while walking
- * source a (the loop over b checks presence only), the evidence's exDate is
- * the a-side event's, and each event is matched to the EARLIEST candidate of
- * the other side within the window. With several candidates in a window, the
- * matching is many-to-one and depends on the direction, so swapping can
- * change the count. They are compared as unordered value pairs only when the
- * matching is one-to-one (events spaced more than 2 x the window apart).
+ * The `amount_differs` / `ratio_differs` occurrences of DIVIDEND_MISMATCH and
+ * SPLIT_MISMATCH are found once per matched pair, and the evidence's exDate is
+ * the a-side event's, so swapping a and b can move `where.date`. The matching
+ * is one-to-one and does not depend on the argument order
+ * (src/compare/match-corporate-actions.ts), so they are compared as unordered
+ * value pairs, on every pair.
  */
 const ONE_SIDED_REASONS = new Set(['amount_differs', 'ratio_differs'])
 
@@ -348,7 +310,7 @@ function unorderedKey(finding: Finding): string {
   return JSON.stringify([e.reason, (values as number[]).sort((x, y) => x - y)])
 }
 
-function assertSymmetric(a: MarketDataSet, b: MarketDataSet, oneToOne: boolean): void {
+function assertSymmetric(a: MarketDataSet, b: MarketDataSet): void {
   for (const rule of compareRegistry) {
     const id = rule.meta.id
     const forward = occurrencesOf(rule, a, b)
@@ -359,10 +321,8 @@ function assertSymmetric(a: MarketDataSet, b: MarketDataSet, oneToOne: boolean):
       id,
     ).toEqual(forward.filter(twoSided).map((finding) => key(finding, withoutRatio(id, finding.evidence ?? {}))).sort())
     assertInvertedRatios(id, forward, backward)
-    if (oneToOne) {
-      const oneSided = (finding: Finding) => !twoSided(finding)
-      expect(backward.filter(oneSided).map(unorderedKey).sort(), id).toEqual(forward.filter(oneSided).map(unorderedKey).sort())
-    }
+    const oneSided = (finding: Finding) => !twoSided(finding)
+    expect(backward.filter(oneSided).map(unorderedKey).sort(), id).toEqual(forward.filter(oneSided).map(unorderedKey).sort())
   }
 }
 
@@ -370,16 +330,12 @@ describe('(c) symmetry: compare(b, a) is compare(a, b) with the sides swapped', 
   // WHY: "do these feeds agree?" has no preferred side. A rule whose verdict
   // depends on the argument order would make the report depend on how the
   // caller happened to list the sources.
-  it('every symmetric rule gives the mapped occurrences, on any pair', () => {
-    check(fc.property(anyPair, ([a, b]) => assertSymmetric(a, b, false)))
+  it('every rule gives the mapped occurrences, amount and ratio mismatches included, on any pair', () => {
+    check(fc.property(anyPair, ([a, b]) => assertSymmetric(a, b)))
   })
 
-  it('with one-to-one corporate-action matching, the amount and ratio mismatches are symmetric too', () => {
-    check(
-      fc.property(perturbedPair, ([rawA, rawB]) => {
-        assertSymmetric(withSpacedActions(rawA), withSpacedActions(rawB), true)
-      }),
-    )
+  it('the amount and ratio mismatches are symmetric on perturbed pairs, with close events left in', () => {
+    check(fc.property(perturbedPair, ([a, b]) => assertSymmetric(a, b)))
   })
 
   it('every compare rule is covered by the symmetry map', () => {
