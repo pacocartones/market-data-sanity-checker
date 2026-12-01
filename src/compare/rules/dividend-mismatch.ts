@@ -4,9 +4,14 @@ import type { CompareRule } from '../types'
 import { compareNumbers, compareText, matchCorporateActions } from '../match-corporate-actions'
 import { currenciesDiffer } from '../currency'
 
+/** The value of a dividend for the matching: its amount. */
+function compareDividendAmounts(x: Dividend, y: Dividend): number {
+  return compareNumbers(x.amount, y.amount)
+}
+
 /** Order of dividends on one date for the matching: amount first, then the other fields. */
 function compareDividends(x: Dividend, y: Dividend): number {
-  return compareNumbers(x.amount, y.amount) ||
+  return compareDividendAmounts(x, y) ||
     compareText(x.exDate, y.exDate) ||
     compareText(x.type, y.type) ||
     compareText(x.payDate, y.payDate) ||
@@ -49,7 +54,7 @@ export const dividendMismatch: CompareRule = {
     }
     const dividendsA = a.dividends ?? []
     const dividendsB = b.dividends ?? []
-    const { matchOfA, matchOfB } = matchCorporateActions(dividendsA, dividendsB, matchWindowDays, compareDividends)
+    const { matchOfA, matchOfB } = matchCorporateActions(dividendsA, dividendsB, matchWindowDays, compareDividends, compareDividendAmounts)
 
     // Two different currency labels: amounts are not comparable, CURRENCY_MISMATCH owns the pair.
     // Only the amount branch stands down; a dividend missing from one side is unit-free.
