@@ -65,3 +65,67 @@ describe('PRICE_DATE_MISMATCH', () => {
     expect(priceDateMismatch.check(a, b, ctxFor(a, b))).toEqual([])
   })
 })
+
+describe('PRICE_DATE_MISMATCH skips dates whose closes are not finite and positive', () => {
+  // SDK callers can pass datasets that never went through the schema; an infinite close made the
+  // divergence NaN (Infinity / Infinity), and the date was reported as "NaN%" apart.
+  const check = (a: MarketDataSet, b: MarketDataSet) => priceDateMismatch.check(a, b, ctxFor(a, b))
+  const withClose = (closes: number[], index: number, value: number) => closes.map((close, i) => (i === index ? value : close))
+  /** b with a real +5% bad print on 2024-01-09 (index 8). */
+  const BROKEN = withClose(BASE, 8, BASE[8]! * 1.05)
+
+  /** Only the real bad print is reported, with the sides of the given order. */
+  function expectOnlyRealPrint(findings: ReturnType<typeof check>, aIsBase: boolean) {
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.where).toEqual({ date: '2024-01-09' })
+    expect(findings[0]!.explanation).not.toContain('NaN')
+    expect(findings[0]!.evidence).toMatchObject(
+      aIsBase ? { close_a: BASE[8]!, close_b: BROKEN[8]! } : { close_a: BROKEN[8]!, close_b: BASE[8]! },
+    )
+  }
+
+  it.each([Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN])(
+    'a close of %s on one side: that date is skipped, in both argument orders',
+    (bad) => {
+      const a = dataset('yahoo', BASE)
+      const b = dataset('other', withClose(BROKEN, 3, bad))
+      expectOnlyRealPrint(check(a, b), true)
+      expectOnlyRealPrint(check(b, a), false)
+    },
+  )
+
+  it('Infinity on both sides of one date: that date is skipped, in both argument orders', () => {
+    const a = dataset('yahoo', withClose(BASE, 3, Number.POSITIVE_INFINITY))
+    const b = dataset('other', withClose(BROKEN, 3, Number.POSITIVE_INFINITY))
+    expect(check(a, b).map((finding) => finding.where)).toEqual([{ date: '2024-01-09' }])
+    expect(check(b, a).map((finding) => finding.where)).toEqual([{ date: '2024-01-09' }])
+  })
+
+  it('identical closes with infinite closes: no finding', () => {
+    const a = dataset('yahoo', BASE)
+    const b = dataset('other', withClose(withClose(BASE, 0, Number.POSITIVE_INFINITY), 11, Number.POSITIVE_INFINITY))
+    expect(check(a, b)).toEqual([])
+    expect(check(b, a)).toEqual([])
+  })
+
+  // minSharedDates counts shared dates, as for a close of zero: a skipped date still counts there.
+  it.each([Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN])(
+    'a close of %s among 5 shared dates: the other bad print is still reported, in both orders',
+    (bad) => {
+      const a = dataset('yahoo', BASE.slice(0, 5))
+      const b = dataset('other', withClose(withClose(BASE.slice(0, 5), 3, BASE[3]! * 1.05), 1, bad))
+      expect(check(a, b).map((finding) => finding.where)).toEqual([{ date: '2024-01-04' }])
+      expect(check(b, a).map((finding) => finding.where)).toEqual([{ date: '2024-01-04' }])
+    },
+  )
+
+  it.each([Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN])(
+    'a close of %s among 4 shared dates: below minSharedDates, no finding',
+    (bad) => {
+      const a = dataset('yahoo', BASE.slice(0, 4))
+      const b = dataset('other', withClose(BASE.slice(0, 4).map((close) => close * 1.1), 1, bad))
+      expect(check(a, b)).toEqual([])
+      expect(check(b, a)).toEqual([])
+    },
+  )
+})

@@ -449,6 +449,39 @@ describe('CURRENCY_MISMATCH (synthetic data)', () => {
       expect(finding).toMatchObject({ severity: 'warning', evidence: { reason: 'sub_unit_pair', observed_ratio: null } })
     })
 
+    it('no shared date at all: the text says the two series share no date, severity and evidence unchanged', () => {
+      const sub = dataset('feed-a', PENCE, 'GBX')
+      const maj: MarketDataSet = { ...dataset('feed-b', scaled(PENCE, 0.01), 'GBP'), bars: bars(scaled(PENCE, 0.01), '2025-01-01') }
+      for (const [a, b] of [[sub, maj], [maj, sub]] as const) {
+        const finding = only(a, b)
+        expect(finding.severity).toBe('info')
+        expect(finding.evidence).toEqual({
+          reason: 'sub_unit_pair',
+          currency_a: a.currency,
+          currency_b: b.currency,
+          expected_factor: 100,
+          observed_ratio: null,
+        })
+        expect(finding.explanation).toBe(
+          `${a.source} labels NWG.L in ${a.currency} and ${b.source} in ${b.currency}, a known sub-unit pair ` +
+            '(1 GBP = 100 GBX), but the two series share no date, so whether the closes are scaled as the labels ' +
+            'say cannot be checked. Divide feed-a by 100 and verify the overlap before comparing.',
+        )
+        expect(finding.explanation).not.toContain('only 0 shared date(s)')
+      }
+    })
+
+    it('shared dates, none with positive closes on both sides: the text is unchanged ("only 0 shared date(s)")', () => {
+      const closes = [0, Number.NaN, -1, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]
+      const finding = only(dataset('feed-a', closes, 'GBX'), dataset('feed-b', scaled(closes, 0.01), 'GBP'))
+      expect(finding).toMatchObject({ severity: 'warning', evidence: { reason: 'sub_unit_pair', observed_ratio: null } })
+      expect(finding.explanation).toBe(
+        'feed-a labels NWG.L in GBX and feed-b in GBP, a known sub-unit pair (1 GBP = 100 GBX), but only 0 shared ' +
+          'date(s) have positive closes on both sides (minimum 5), so whether the closes are scaled as the labels say ' +
+          'cannot be checked. Divide feed-a by 100 and verify the overlap before comparing.',
+      )
+    })
+
     it('dates without a positive close on both sides do not count', () => {
       const closes = [...PENCE.slice(0, 4), 0, Number.NaN, -1]
       const finding = only(dataset('feed-a', closes, 'GBX'), dataset('feed-b', scaled(closes, 0.01), 'GBP'))
