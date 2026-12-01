@@ -86,7 +86,7 @@ A change users would notice adds a [changeset](https://github.com/changesets/cha
 
 ## Using AI
 
-AI help is welcome under the [AI policy](AI_POLICY.md). Replies in this repository's issues, pull requests and discussions are prepared by an AI agent working under the supervision of the repository owner.
+AI help is welcome under the [AI policy](AI_POLICY.md). Replies in this repository's issues and pull requests are prepared by an AI agent working under the supervision of the repository owner.
 
 ## Review
 
@@ -100,12 +100,12 @@ By contributing you agree to follow the [Code of Conduct](https://github.com/pac
 
 ## Branch names and commit identity
 
-**From a fork, none of this applies to you:** name your branch as you like, commit under any address. If an AI tool helped, say so with an `Assisted-by: <tool>/<model>` line (see [AI_POLICY.md](AI_POLICY.md)); tool `Co-authored-by` lines are dropped when we squash, because only people co-author. If you do not want your email in the public history, use your [GitHub noreply address](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address).
+**From a fork, none of this applies to you:** name your branch as you like, commit under any address. If an AI tool helped, say so with an `Assisted-by: <tool>/<model>` line (see [AI_POLICY.md](AI_POLICY.md)); please leave tool `Co-authored-by` lines out, because only people co-author; we may ask you to remove one before we merge. If you do not want your email in the public history, use your [GitHub noreply address](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address).
 
 For maintainers' branches and commits in this repository, the *Commit policy* workflow checks the branch name, the commit identity, AI attribution and the title of the maintainer's pull requests. All four rules come from the shared standard in pacocartones/.github: the reusable workflow [`commit-policy.yml`](https://github.com/pacocartones/.github/blob/f8d4c64dd3c19ea660870b2e7ae65c309e19bd04/.github/workflows/commit-policy.yml), pinned by commit and called with its defaults, which are the source of truth for the exact patterns. This link uses the same commit as the pin in `.github/workflows/commit-policy.yml`; when that pin moves, update the link in the same pull request. In short:
 
 - **Branch names:** `<type>/<short-slug>`, with types `feat`, `fix`, `docs`, `data`, `test`, `ci`, `chore`, `refactor` (example: `fix/sitemap-canonical`). The slug uses lowercase letters, digits and hyphens; dots are allowed only in a `vX.Y.Z` segment (`docs/pin-action-v1.8.0`, `chore/release-v1.9.0`), so `chore/release-1.9.0` is rejected. Release branches may also be `release/vX.Y.Z`. The name describes the change, not who made it. Shared exemptions, for branches a tool creates: `bot/*` (for example `bot/scoreboard`), `codex-security/arp_<32 lowercase hex>`, `changeset-release/main` and `gh-pages`; `dependabot/*` is exempt only when Dependabot opened the pull request. These are naming exceptions only; they do not exempt commits from the identity rule. Branches in forks are not checked.
 - **Pull request title:** a pull request opened by the maintainer has a Conventional Commits title with one of those types, for example `fix: stop retrying on 404`. Other authors' titles are not checked.
 - **Branch type and version:** `docs/`, `test/`, `ci/` and `chore/` carry no changeset; `fix/` is a patch; `feat/` is a minor (see [RELEASING.md](RELEASING.md), rules 1 and 9).
-- **Commit identity:** maintainer commits (including the part done by AI agents under human oversight) use `Paco Cartones <253313177+pacocartones@users.noreply.github.com>` and carry no AI attribution trailers or footers. When we squash-merge, we drop AI `Co-authored-by` lines from the final message so `main` stays clean; your authorship stays.
+- **Commit identity:** maintainer commits (including the part done by AI agents under the direction of the maintainer) use `Paco Cartones <253313177+pacocartones@users.noreply.github.com>` and carry no AI attribution trailers or footers.
 - Merged and closed pull requests keep their commits; the branch in this repository is deleted afterwards.
