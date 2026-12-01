@@ -58,11 +58,12 @@ export const currencyMismatch: CompareRule = {
   },
 
   check(a, b, context) {
-    const { scaleTolerance, minSharedDates, residualTolerance } = context.config.params as {
+    const { scaleTolerance, minSharedDates } = context.config.params as {
       scaleTolerance: number
       minSharedDates: number
-      residualTolerance: number
     }
+    // Added in 1.11: direct callers may still pass a params object without it.
+    const residualTolerance = context.config.params.residualTolerance ?? currencyMismatch.meta.defaultParams.residualTolerance!
     const currencyA = normaliseCurrency(a.currency)
     const currencyB = normaliseCurrency(b.currency)
     // A non-empty string that the schema does not accept is an invalid label, not a missing one.
@@ -181,8 +182,9 @@ export const currencyMismatch: CompareRule = {
       // so the gap left once the sub-unit closes are divided by the factor is measured here: the median of
       // CLOSE_DIVERGENCE's per-date divergence over the same shared dates as the ratio. Above
       // residualTolerance (0.5% by default, configurable) the pair keeps the configured severity. Closes
-      // rounded to two decimals in the major unit can exceed 0.5% on their own below about 0.50 (a 0.005
-      // rounding step on 0.50 is 1%), so a pair of very low-priced closes may need a larger threshold.
+      // rounded to two decimals in the major unit can exceed 0.5% on their own below about 0.50 (a rounding
+      // error of up to 0.005 is 1% of 0.50; its median is about half that), so a pair of very low-priced
+      // closes may need a larger threshold.
       const residual = medianResidual(ratio.logs, currencyA === pair.major, pair.factor)
       const rescaledText =
         `${labelText}; the closes differ by ${magnitude(ratio.logMedian)}× (median over ${ratio.sharedDates} ` +

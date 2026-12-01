@@ -363,6 +363,35 @@ describe('CURRENCY_MISMATCH (synthetic data)', () => {
       expect(rulesOf(findings)).toEqual(['CURRENCY_MISMATCH'])
       expect(findings[0]).toMatchObject({ severity: 'warning', evidence: { reason: 'sub_unit_residual' } })
     })
+
+    describe('a direct caller whose params predate residualTolerance (only scaleTolerance and minSharedDates)', () => {
+      const legacyParams = { scaleTolerance: 0.2, minSharedDates: 5 }
+      const runWith = (subCloses: number[], params: Record<string, number> | undefined): Finding[] => {
+        const sub = dataset('feed-sub', subCloses, 'GBX')
+        const maj = dataset('feed-major', MAJOR, 'GBP')
+        const context = ctxFor(sub, maj)
+        if (params !== undefined) context.config.params = params
+        return currencyMismatch.check(sub, maj, context)
+      }
+
+      it('(a) a residual above 0.5%: the same sub_unit_residual finding as with the default params', () => {
+        const closes = subUnitCloses(constant(1.02))
+        const legacy = runWith(closes, legacyParams)
+        expect(legacy).toEqual(runWith(closes, undefined))
+        expect(legacy).toHaveLength(1)
+        expect(legacy[0]!.evidence?.reason).toBe('sub_unit_residual')
+        expect(legacy[0]!.explanation).not.toContain('undefined')
+      })
+
+      it('(b) a residual within 0.5%: the same finding as with the default params', () => {
+        const closes = subUnitCloses(constant(1.002))
+        const legacy = runWith(closes, legacyParams)
+        expect(legacy).toEqual(runWith(closes, undefined))
+        expect(legacy).toHaveLength(1)
+        expect(legacy[0]!.evidence?.reason).toBe('sub_unit_pair')
+        expect(legacy[0]!.explanation).not.toContain('undefined')
+      })
+    })
   })
 
   describe('too few shared dates (minSharedDates 5)', () => {

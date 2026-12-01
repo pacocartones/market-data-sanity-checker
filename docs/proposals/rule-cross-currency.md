@@ -26,7 +26,7 @@ As in [v2.0.md](v2.0.md), **facts** (what the code does, measured) are kept apar
 |---|---|
 | Id | `CURRENCY_MISMATCH` (new id; the 2026-11-29 "38 ids are final" decision covers existing ids only) |
 | Kind | Compare rule (multi-source), dimension `consistency` |
-| Severity | `warning` by default; `info` when one side has no usable currency, when the two series share no date, or when the labels are a known sub-unit pair, the close ratio is within `scaleTolerance` of the factor and the median gap after rescaling is within `residualTolerance` |
+| Severity | `warning` by default; `info` when one side has no usable currency, when a known sub-unit pair shares no date, or when the labels are a known sub-unit pair, the close ratio is within `scaleTolerance` of the factor and the median gap after rescaling is within `residualTolerance` |
 | Fires on | both currencies present and different; one present and one absent; known sub-unit pairs (GBX/GBP, ZAC/ZAR, ILA/ILS, factor 100) |
 | `defaultParams` | `scaleTolerance: 0.2`, `minSharedDates: 5`, `residualTolerance: 0.005` |
 | Overlap | `CLOSE_DIVERGENCE`, `PRICE_DATE_MISMATCH` and the amount branch of `DIVIDEND_MISMATCH` stand down when both currencies are present and differ |
