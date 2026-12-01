@@ -4,7 +4,7 @@ import type { CompareContext, CompareRule } from '../../src/compare/types'
 import { buildCompareContext } from '../../src/compare/engine'
 import { dividendMismatch } from '../../src/compare/rules/dividend-mismatch'
 import { splitMismatch } from '../../src/compare/rules/split-mismatch'
-import { compareNumbers, matchCorporateActions } from '../../src/compare/match-corporate-actions'
+import { compareNumbers, compareText, matchCorporateActions } from '../../src/compare/match-corporate-actions'
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
@@ -25,12 +25,15 @@ function run(rule: CompareRule, a: MarketDataSet, b: MarketDataSet, params: Reco
 interface Event {
   exDate: string
   value: number
+  /** A secondary field, like a dividend's `type`: it orders events of one value but never blocks a value match. */
+  tag?: string
 }
 const byValue = (x: Event, y: Event) => compareNumbers(x.value, y.value)
+const byEvent = (x: Event, y: Event) => byValue(x, y) || compareText(x.tag, y.tag)
 
 /** Pairs as [a index, b index], sorted. */
 function pairsOf(a: readonly Event[], b: readonly Event[], windowDays: number): Array<[number, number]> {
-  const { matchOfA, matchOfB } = matchCorporateActions(a, b, windowDays, byValue)
+  const { matchOfA, matchOfB } = matchCorporateActions(a, b, windowDays, byEvent, byValue)
   matchOfA.forEach((j, i) => { if (j >= 0) expect(matchOfB[j]).toBe(i) })
   matchOfB.forEach((i, j) => { if (i >= 0) expect(matchOfA[i]).toBe(j) })
   return matchOfA.flatMap((j, i): Array<[number, number]> => (j >= 0 ? [[i, j]] : []))
@@ -48,10 +51,11 @@ function lexicographicallyBefore(x: readonly number[], y: readonly number[]): bo
 
 /**
  * Quadratic reference for the rule stated in src/compare/match-corporate-actions.ts:
- * same date first (equal values, then the rest in value order), then repeatedly
- * the unmatched a/b pair at the smallest distance within the window, ties by the
- * pair's earlier date, then the last event of that date and the first event of
- * the later date in (date, value) order.
+ * same date first (events equal in every field, then events of an equal value,
+ * then the rest, each in (value, tag) order), then repeatedly the unmatched a/b
+ * pair at the smallest distance within the window, ties by the pair's earlier
+ * date, then the last event of that date and the first event of the later date
+ * in (date, value, tag) order.
  */
 function referencePairs(a: readonly Event[], b: readonly Event[], windowDays: number): string[] {
   if (!(windowDays >= 0)) return []
@@ -60,7 +64,7 @@ function referencePairs(a: readonly Event[], b: readonly Event[], windowDays: nu
     ...a.map((event, index) => ({ side: 0, index, time: Date.parse(event.exDate), event, matched: false })),
     ...b.map((event, index) => ({ side: 1, index, time: Date.parse(event.exDate), event, matched: false })),
   ].filter((node) => !Number.isNaN(node.time))
-  nodes.sort((x, y) => x.time - y.time || byValue(x.event, y.event) || x.side - y.side || x.index - y.index)
+  nodes.sort((x, y) => x.time - y.time || byEvent(x.event, y.event) || x.side - y.side || x.index - y.index)
   const pairs: string[] = []
   const pair = (x: Node, y: Node) => {
     x.matched = true
@@ -71,9 +75,11 @@ function referencePairs(a: readonly Event[], b: readonly Event[], windowDays: nu
   for (const time of new Set(nodes.map((node) => node.time))) {
     const sideA = nodes.filter((node) => node.time === time && node.side === 0)
     const sideB = nodes.filter((node) => node.time === time && node.side === 1)
-    for (const x of sideA) {
-      const y = sideB.find((node) => !node.matched && byValue(x.event, node.event) === 0)
-      if (y) pair(x, y)
+    for (const same of [byEvent, byValue]) {
+      for (const x of sideA.filter((node) => !node.matched)) {
+        const y = sideB.find((node) => !node.matched && same(x.event, node.event) === 0)
+        if (y) pair(x, y)
+      }
     }
     const restA = sideA.filter((node) => !node.matched)
     const restB = sideB.filter((node) => !node.matched)
@@ -163,6 +169,58 @@ describe('corporate action matching', () => {
     expect(run(splitMismatch, withSplits('a', splits), withSplits('b', [...splits].reverse()))).toEqual([])
   })
 
+  it('pairs dividends of the same amount on one date first, whatever their type', () => {
+    const regular: Dividend = { exDate: '2024-06-07', amount: 0.25, type: 'regular' }
+    const special: Dividend = { exDate: '2024-06-07', amount: 1.5, type: 'special' }
+    const untyped: Dividend = { exDate: '2024-06-07', amount: 1.5 }
+    const missing = { reason: 'missing_in_b', exDate: '2024-06-07', amount_a: 0.25 }
+    const missingSwapped = { reason: 'missing_in_a', exDate: '2024-06-07', amount_b: 0.25 }
+    for (const dividendsA of [[regular, special], [special, regular]]) {
+      const a = withDividends('a', dividendsA)
+      const b = withDividends('b', [untyped])
+      expect(run(dividendMismatch, a, b)).toEqual([missing])
+      expect(run(dividendMismatch, b, a)).toEqual([missingSwapped])
+    }
+  })
+
+  it('pairs splits of the same ratio on one date first, however the ratio is written', () => {
+    const oneAndAHalf = { exDate: '2024-06-07', numerator: 3, denominator: 2 }
+    const doubled = { exDate: '2024-06-07', numerator: 4, denominator: 2 }
+    const twoForOne = { exDate: '2024-06-07', numerator: 2, denominator: 1 }
+    for (const splitsA of [[oneAndAHalf, doubled], [doubled, oneAndAHalf]]) {
+      const a = withSplits('a', splitsA)
+      const b = withSplits('b', [twoForOne])
+      expect(run(splitMismatch, a, b)).toEqual([{ reason: 'missing_in_b', exDate: '2024-06-07', ratio_a: 1.5 }])
+      expect(run(splitMismatch, b, a)).toEqual([{ reason: 'missing_in_a', exDate: '2024-06-07', ratio_b: 1.5 }])
+    }
+  })
+
+  it('pairs two dividends of one amount with different types on both sides by that amount', () => {
+    const dividendsA: Dividend[] = [
+      { exDate: '2024-06-07', amount: 1, type: 'regular' },
+      { exDate: '2024-06-07', amount: 1, type: 'special' },
+    ]
+    const dividendsB: Dividend[] = [
+      { exDate: '2024-06-07', amount: 0.5, type: 'special' },
+      { exDate: '2024-06-07', amount: 1, type: 'regular' },
+      { exDate: '2024-06-07', amount: 1 },
+    ]
+    for (const b of [dividendsB, [...dividendsB].reverse()]) {
+      for (const a of [dividendsA, [...dividendsA].reverse()]) {
+        expect(run(dividendMismatch, withDividends('a', a), withDividends('b', b)))
+          .toEqual([{ reason: 'missing_in_a', exDate: '2024-06-07', amount_b: 0.5 }])
+        expect(run(dividendMismatch, withDividends('b', b), withDividends('a', a)))
+          .toEqual([{ reason: 'missing_in_b', exDate: '2024-06-07', amount_a: 0.5 }])
+      }
+    }
+    // Among events of one value, the other fields order the choice: the k-th with the k-th.
+    const a = [{ exDate: '2024-06-07', value: 1, tag: 'regular' }, { exDate: '2024-06-07', value: 1, tag: 'special' }]
+    const b = [{ exDate: '2024-06-07', value: 1, tag: 'cash' }, { exDate: '2024-06-07', value: 1 }]
+    const expected = [JSON.stringify([a[0], b[1]]), JSON.stringify([a[1], b[0]])].sort()
+    expect(valuePairs(a, b, 7)).toEqual(expected)
+    expect(valuePairs([...a].reverse(), [...b].reverse(), 7)).toEqual(expected)
+  })
+
   it('reports an amount or ratio difference once per pair, whichever source is a', () => {
     const a = withDividends('a', [{ exDate: '2024-06-07', amount: 1 }, { exDate: '2024-06-09', amount: 2 }])
     const b = withDividends('b', [{ exDate: '2024-06-08', amount: 1.5 }])
@@ -201,9 +259,14 @@ describe('corporate action matching', () => {
     const dates = ['2024-01-01', '2024-01-02', '2024-01-02T12:00:00Z', '2024-01-04',
       '2024-01-05', '2024-01-08', '2024-01-12', 'invalid']
     const windows = [-1, 0, 0.5, 1, 3, 7, Number.NaN, Number.POSITIVE_INFINITY]
-    const events = () => Array.from({ length: Math.floor(random() * 10) }, () => ({
-      exDate: dates[Math.floor(random() * dates.length)]!, value: Math.floor(random() * 3),
-    }))
+    const tags = [undefined, 'regular', 'special']
+    // Few values and a tag that is often absent on one side only: many events share
+    // a date and a value but differ in the tag, the case the value step is for.
+    const events = () => Array.from({ length: Math.floor(random() * 10) }, (): Event => {
+      const event: Event = { exDate: dates[Math.floor(random() * dates.length)]!, value: Math.floor(random() * 3) }
+      const tag = tags[Math.floor(random() * tags.length)]
+      return tag === undefined ? event : { ...event, tag }
+    })
     const shuffle = <T,>(values: T[]): T[] => values
       .map((value) => ({ value, key: random() })).sort((x, y) => x.key - y.key).map(({ value }) => value)
     for (let sample = 0; sample < 300; sample += 1) {
@@ -226,7 +289,7 @@ describe('corporate action matching', () => {
     const a = Array.from({ length: 20_000 }, (_, index) => ({ exDate: day(2 * index), value: 1 }))
     const b = Array.from({ length: 20_000 }, (_, index) => ({ exDate: day(2 * index + 1), value: 1 }))
     const started = performance.now()
-    const { matchOfA } = matchCorporateActions(a, b, Number.POSITIVE_INFINITY, byValue)
+    const { matchOfA } = matchCorporateActions(a, b, Number.POSITIVE_INFINITY, byEvent, byValue)
     expect(matchOfA.every((j, i) => j === i)).toBe(true)
     // A quadratic scan would visit 4e8 pairs here.
     expect(performance.now() - started).toBeLessThan(5_000)

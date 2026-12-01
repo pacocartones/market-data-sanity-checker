@@ -8,9 +8,14 @@ function ratioOf(split: Split): number {
   return split.numerator / split.denominator
 }
 
+/** The value of a split for the matching: its ratio, so 4:2 and 2:1 are equal. */
+function compareSplitRatios(x: Split, y: Split): number {
+  return compareNumbers(ratioOf(x), ratioOf(y))
+}
+
 /** Order of splits on one date for the matching: ratio first, then the other fields. */
 function compareSplits(x: Split, y: Split): number {
-  return compareNumbers(ratioOf(x), ratioOf(y)) ||
+  return compareSplitRatios(x, y) ||
     compareText(x.exDate, y.exDate) ||
     compareNumbers(x.numerator, y.numerator) ||
     compareNumbers(x.denominator, y.denominator)
@@ -51,7 +56,7 @@ export const splitMismatch: CompareRule = {
     }
     const splitsA = a.splits ?? []
     const splitsB = b.splits ?? []
-    const { matchOfA, matchOfB } = matchCorporateActions(splitsA, splitsB, matchWindowDays, compareSplits)
+    const { matchOfA, matchOfB } = matchCorporateActions(splitsA, splitsB, matchWindowDays, compareSplits, compareSplitRatios)
 
     const findings: Finding[] = []
 
