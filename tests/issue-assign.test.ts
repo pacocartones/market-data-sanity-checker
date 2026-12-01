@@ -1,6 +1,6 @@
 // scripts/lib/issue-assign.mjs: /take and /release decisions, with every GitHub call simulated.
 import { describe, expect, it } from 'vitest'
-import { handleComment, keptIssues, messages, parseCommand, type IssueAssignGitHub } from '../scripts/lib/issue-assign.mjs'
+import { EVENT_RETRIES, EVENT_RETRY_MS, handleComment, keptIssues, messages, parseCommand, type IssueAssignGitHub } from '../scripts/lib/issue-assign.mjs'
 
 interface FakeIssue { number: number; state: string; pull_request?: unknown; type?: { name: string } | null; labels?: string[]; assignees: string[] }
 interface FakeEvent { id: number; event: string; created_at: string; assignee: { login: string } }
@@ -87,11 +87,6 @@ describe('keptIssues', () => {
       { number: 2, assignedAt: '2026-11-29T12:00:01Z', eventId: 9 },
       { number: 3, assignedAt: '2026-11-29T12:00:01Z', eventId: 8 },
     ])).toEqual([3, 2])
-    expect(keptIssues([
-      { number: 9, assignedAt: '2026-11-29T12:00:00Z', eventId: null },
-      { number: 4, assignedAt: '2026-11-29T12:00:00Z', eventId: null },
-      { number: 7, assignedAt: '2026-11-29T12:00:00Z', eventId: null },
-    ])).toEqual([4, 7])
   })
 })
 
@@ -208,6 +203,74 @@ describe('/take and /release', () => {
     }
     await expect(handleComment({ issue: 1, author: 'alice', body: '/take' }, api))
       .rejects.toThrow(/#1 was assigned to @alice but the check after assigning failed, so no reply was posted.*502/)
+    expect(gh.comments).toEqual([])
+  })
+})
+
+/**
+ * Alice has #1; a maintainer assigns her #2 while her /take of #4 runs, so the recount finds three
+ * and #4, the latest, is taken back. `missing` is how many reads of #4's event return nothing first.
+ */
+describe('the recount when an assigned event is not returned yet', () => {
+  function setup(missing: number, failReply = false) {
+    const gh = new FakeGitHub().add(1, { assignees: ['alice'] }).add(2).add(4)
+    const api = gh.api()
+    const add = api.addAssignee
+    api.addAssignee = async (n, login) => { gh.assign(2, 'alice'); await add(n, login) }
+    const read = api.assignedEvent
+    let left = missing
+    api.assignedEvent = async (n, login) => {
+      const event = await read(n, login)
+      if (n === 4 && left > 0) { left--; return null }
+      return event
+    }
+    if (failReply) api.comment = async () => { throw new Error('GitHub POST /repos/o/r/issues/4/comments failed (502)') }
+    const pauses: number[] = []
+    const run = () => handleComment({ issue: 4, author: 'alice', body: '/take' }, api, { pause: async (ms) => { pauses.push(ms) } })
+    const reads = (n: number) => gh.calls.filter((c) => c === `events ${n}`).length
+    return { gh, run, pauses, reads }
+  }
+
+  it('no pause and one read per issue when every event is there', async () => {
+    const { gh, run, pauses, reads } = setup(0)
+    expect(await run()).toBe('take: undone, over the limit after the recount')
+    expect(pauses).toEqual([])
+    expect([reads(1), reads(2), reads(4)]).toEqual([1, 1, 1])
+    expect(gh.assignedTo('alice')).toEqual([1, 2])
+  })
+
+  it('missing once, then present: reads it again after a pause and ends as if it had been there', async () => {
+    const reference = setup(0)
+    await reference.run()
+    const { gh, run, pauses, reads } = setup(1)
+    expect(await run()).toBe('take: undone, over the limit after the recount')
+    expect(pauses).toEqual([EVENT_RETRY_MS])
+    expect(reads(4)).toBe(2)
+    expect(gh.assignedTo('alice')).toEqual(reference.gh.assignedTo('alice'))
+    expect(gh.removed).toEqual(reference.gh.removed)
+    expect(gh.comments).toEqual(reference.gh.comments)
+    expect(gh.comments).toEqual([{ issue: 4, body: messages.limit('alice', 2) }])
+  })
+
+  it('missing in every read: fails clearly, posts nothing and undoes nothing', async () => {
+    const { gh, run, pauses, reads } = setup(Infinity)
+    await expect(run()).rejects.toThrow(/#4 was assigned to @alice but the check after assigning failed, so no reply was posted.*no assigned event of @alice on #4/)
+    expect(pauses).toHaveLength(EVENT_RETRIES)
+    expect(EVENT_RETRIES).toBe(3)
+    expect(reads(4)).toBe(1 + EVENT_RETRIES)
+    expect(gh.comments).toEqual([])
+    expect(gh.removed).toEqual([])
+    expect(gh.assignedTo('alice')).toEqual([1, 2, 4])
+  })
+
+  it('a failed limit reply after the undo says the issue was unassigned, not assigned', async () => {
+    const { gh, run } = setup(0, true)
+    const error = await run().then(() => null, (e: unknown) => e as Error)
+    expect(error?.message).toMatch(/#4 was unassigned from @alice again .* but the limit reply could not be posted.*502/)
+    expect(error?.message).not.toMatch(/was assigned to/)
+    expect(gh.removed).toEqual([{ issue: 4, login: 'alice' }])
+    expect(gh.assignedTo('alice')).toEqual([1, 2])
+    expect(gh.calls.at(-1)).toBe('remove 4')
     expect(gh.comments).toEqual([])
   })
 })

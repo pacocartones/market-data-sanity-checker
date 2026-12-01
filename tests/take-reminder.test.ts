@@ -38,10 +38,23 @@ describe('evaluate: each condition on its own', () => {
     expect(check([assigned(42, 'alice', 9), crossRef('alice', 3)])).toMatchObject({ remind: false })
     expect(check([assigned(42, 'alice', 9), crossRef('alice', 3, { state: 'closed', pull_request: { merged_at: daysAgo(1) } })])).toMatchObject({ remind: false })
   })
-  it('still reminds for a closed unmerged pull request, one opened before the assignment, or a plain issue reference', () => {
+  it('still reminds for a closed unmerged pull request or a plain issue reference', () => {
     expect(check([assigned(42, 'alice', 9), crossRef('alice', 3, { state: 'closed' })]).remind).toBe(true)
-    expect(check([crossRef('alice', 12), assigned(42, 'alice', 9)]).remind).toBe(true)
     expect(check([assigned(42, 'alice', 9), crossRef('alice', 3, { pull_request: undefined })]).remind).toBe(true)
+  })
+  it('an open pull request opened before the assignment counts', () => {
+    expect(check([crossRef('alice', 12), assigned(42, 'alice', 9)])).toMatchObject({ remind: false, reason: 'pull request by the assignee' })
+  })
+  it('a pull request merged before the assignment does not count', () => {
+    expect(check([crossRef('alice', 12, { state: 'closed', pull_request: { merged_at: daysAgo(10) } }), assigned(42, 'alice', 9)]).remind).toBe(true)
+  })
+  it('a pull request opened before the assignment and merged after it counts', () => {
+    expect(check([crossRef('alice', 12, { state: 'closed', pull_request: { merged_at: daysAgo(3) } }), assigned(42, 'alice', 9)]))
+      .toMatchObject({ remind: false, reason: 'pull request by the assignee' })
+  })
+  it('a pull request closed without merging never counts, whenever it was opened', () => {
+    expect(check([crossRef('alice', 12, { state: 'closed' }), assigned(42, 'alice', 9)]).remind).toBe(true)
+    expect(check([assigned(42, 'alice', 9), crossRef('alice', 3, { state: 'closed' })]).remind).toBe(true)
   })
   it('a pull request by somebody else does not count', () => {
     expect(check([assigned(42, 'alice', 9), crossRef('bob', 3)]).remind).toBe(true)

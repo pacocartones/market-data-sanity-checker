@@ -1,4 +1,6 @@
 export const MAX_OPEN: number
+export const EVENT_RETRIES: number
+export const EVENT_RETRY_MS: number
 export const messages: {
   alreadyAssigned(author: string, assignee: string): string
   limit(author: string, open: number): string
@@ -6,7 +8,7 @@ export const messages: {
   released(author: string): string
 }
 export function parseCommand(body: unknown): '/take' | '/release' | null
-export interface DatedIssue { number: number; assignedAt: string | null; eventId: number | null }
+export interface DatedIssue { number: number; assignedAt: string; eventId: number }
 export function keptIssues(issues: DatedIssue[], max?: number): number[]
 export interface AssignedEvent { id: number; event: string; created_at: string; assignee?: { login: string } }
 export function latestAssignedEvent(events: unknown[] | null | undefined, login: string): AssignedEvent | null
@@ -19,4 +21,4 @@ export interface IssueAssignGitHub {
   removeAssignee(number: number, login: string): Promise<unknown>
   comment(number: number, body: string): Promise<unknown>
 }
-export function handleComment(input: { issue: number; author: string; body: string }, gh: IssueAssignGitHub): Promise<string>
+export function handleComment(input: { issue: number; author: string; body: string }, gh: IssueAssignGitHub, options?: { pause?: (ms: number) => Promise<unknown> }): Promise<string>
