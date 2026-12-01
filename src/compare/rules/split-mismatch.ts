@@ -1,11 +1,19 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import type { Split } from '../../schema/market-data'
 import type { CompareRule } from '../types'
-import { createDateWindowIndex } from '../date-window-index'
+import { compareNumbers, compareText, matchCorporateActions } from '../match-corporate-actions'
 
 /** Split ratio as a single number: 2 for a 2:1 split, 0.5 for a 1:2 reverse split. */
 function ratioOf(split: Split): number {
   return split.numerator / split.denominator
+}
+
+/** Order of splits on one date for the matching: ratio first, then the other fields. */
+function compareSplits(x: Split, y: Split): number {
+  return compareNumbers(ratioOf(x), ratioOf(y)) ||
+    compareText(x.exDate, y.exDate) ||
+    compareNumbers(x.numerator, y.numerator) ||
+    compareNumbers(x.denominator, y.denominator)
 }
 
 /**
@@ -17,7 +25,9 @@ function ratioOf(split: Split): number {
  * crash — the phantom move SPLIT_NOT_ADJUSTED hunts in single-source data
  * (see yfinance discussion #2183 for real cases of feeds missing splits).
  * A mismatched ratio is subtler but just as corrupting for back-adjusted
- * series. Each mismatch is reported per ex-date with both ratios.
+ * series. Each mismatch is reported per ex-date with both ratios. Splits are
+ * matched one-to-one: the same date first, otherwise the nearest unmatched
+ * split in the window (see ../match-corporate-actions.ts).
  */
 export const splitMismatch: CompareRule = {
   meta: {
@@ -41,14 +51,16 @@ export const splitMismatch: CompareRule = {
     }
     const splitsA = a.splits ?? []
     const splitsB = b.splits ?? []
-    const indexA = createDateWindowIndex(splitsA)
-    const indexB = createDateWindowIndex(splitsB)
+    const { matchOfA, matchOfB } = matchCorporateActions(splitsA, splitsB, matchWindowDays, compareSplits)
 
     const findings: Finding[] = []
 
-    for (const split of splitsA) {
+    // Each matched pair is compared once, here: the matching is one-to-one and
+    // the same whichever side is a, so the loop over b only reports absences.
+    for (const [indexA, split] of splitsA.entries()) {
       const ratioA = ratioOf(split)
-      const match = indexB.find(split.exDate, matchWindowDays)
+      const matchIndex = matchOfA[indexA]!
+      const match = matchIndex >= 0 ? splitsB[matchIndex] : undefined
       if (!match) {
         findings.push({
           rule: 'SPLIT_MISMATCH',
@@ -95,8 +107,8 @@ export const splitMismatch: CompareRule = {
       }
     }
 
-    for (const split of splitsB) {
-      if (indexA.find(split.exDate, matchWindowDays)) continue
+    for (const [indexB, split] of splitsB.entries()) {
+      if (matchOfB[indexB]! >= 0) continue
       findings.push({
         rule: 'SPLIT_MISMATCH',
         severity: context.config.severity,
