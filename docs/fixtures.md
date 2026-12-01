@@ -1,17 +1,18 @@
 # Fixture catalog — real-world cases
 
-Every fixture in [`tests/fixtures/`](../tests/fixtures/) reproduces a **documented
+Every real-case fixture in [`tests/fixtures/`](../tests/fixtures/) reproduces a **documented
 real-world data failure**, reduced to the smallest dataset that exhibits it. They are
 the project's memory: each one anchors one or more rules to a case that actually
-happened and cost someone money, time or trust. Each real-case JSON
-fixtures has a hand-reviewed golden report in [`tests/golden/`](../tests/golden/)
+happened and cost someone money, time or trust. The rest are listed under
+[Synthetic / structural](#synthetic--structural). Each real-case JSON
+fixture has a hand-reviewed golden report in [`tests/golden/`](../tests/golden/)
 fixing the exact expected findings (see [`tests/golden.test.ts`](../tests/golden.test.ts)).
 A fixture that is minimal by design carries fewer than ten bars, so its golden
 also fixes the `INSUFFICIENT_DATA` warning from [`src/rules/price/insufficient-data.ts`](../src/rules/price/insufficient-data.ts)
 (`minBars: 10`) — that finding is expected, not a regression, and it is why
 `000020-ks-close-below-low.json`, a single bar, has two findings rather than one.
 
-Adding a rule? Add its fixture first — the contract is: no real-world case, no rule.
+Adding a rule? Add its fixture first — the [contract](../CONTRIBUTING.md#the-rule-contract) is: no documented incident or literature, no rule.
 
 ## Price / OHLCV
 

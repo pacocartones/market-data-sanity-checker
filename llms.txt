@@ -18,8 +18,9 @@
   rule penalizes once per dataset (repeated defects count as `occurrences`). Bands:
   90–100 reliable, 70–89 usable with caution, 40–69 suspicious, <40 not fit for production.
 - Exit codes: `0` gate passed · `1` gate failed (critical findings, or
-  `--fail-on`/`--min-score`) · `2` operational error (file unreadable, invalid flags,
-  provider unavailable, invalid config).
+  `--fail-on`/`--min-score`) · `2` operational error (file unreadable, a bad value of a known
+  flag, provider unavailable, invalid config); in 1.x, usage errors the argument parser
+  detects exit 1 (see README).
 - Flag, don't delete: the tool detects, explains and scores — it never rewrites data.
 - Headline rules: `SPLIT_NOT_ADJUSTED` (Yahoo unadjusted splits = phantom −50% crashes),
   `PRICE_SPIKE_INTRADAY` (Berkshire-2024-style bad ticks), `CURRENCY_SCALE_SUSPECT` and

@@ -91,8 +91,8 @@ in between: checks that know about splits, dividends, currencies and exchange ca
    ("possible unadjusted 2:1 split"), the evidence behind it, and a recommended action.
 2. **Flag, don't delete.** This tool never rewrites your data. It detects, explains and
    scores — the decision stays with you.
-3. **Conservative thresholds.** Every threshold comes with a citation (academic literature or
-   a documented real-world incident) and is configurable. False negatives are acceptable;
+3. **Conservative thresholds.** Every rule cites academic literature or a documented
+   real-world incident, and the thresholds it exposes as parameters are configurable. False negatives are acceptable;
    false positives destroy trust.
 4. **Provider-agnostic.** The core works on CSV/JSON with a canonical internal schema.
    Provider connectors are plugins, never core.
@@ -155,7 +155,7 @@ structurally invalid input (invalid dates included) as an operational error on s
 `2`, with nothing on stdout; from 2.0 it reports `SCHEMA_INVALID` and exits `1`, like `check`.
 
 Exit codes: `0` gate passed · `1` gate failed (critical findings, or `--fail-on`/`--min-score`)
-· `2` operational error (file unreadable, invalid flags, provider unavailable, invalid config).
+· `2` operational error (file unreadable, a bad value of a known flag, provider unavailable, invalid config).
 One 1.x exception, kept for compatibility: `mdsc rules <unknown-id>` exits `1`, and so do
 command-line usage errors the argument parser detects (unknown option or command, missing option
 value or required option, extra arguments). 2.0 changes these to `2` and `compare` on invalid
@@ -244,7 +244,7 @@ Inputs:
 | `fail-on` | `critical` | Fail the step on findings at or above this severity: `critical`, `warning` or `info`. |
 | `min-score` | empty | Fail the step when the `sanity_score` is below this value (0-100). |
 | `symbol` | empty | Symbol for a file that has none, such as a CSV; a JSON dataset's own symbol wins. |
-| `source` | empty | Data source name recorded as provenance. |
+| `source` | empty | Data source name recorded as provenance; a JSON dataset's own source wins. |
 | `currency` | empty | Trading currency (ISO 4217, e.g. `USD`, `GBX` for pence) for a file that has none, like `--currency`. |
 | `html` | empty | Also write the self-contained HTML dashboard to this path. |
 | `version` | empty | npm package version to run (major, major.minor or exact); empty runs the exact version released with the action ref you use, a major such as `1` follows updates. |
@@ -513,19 +513,19 @@ via the `Connector` contract.
 
 **Can I gate CI on data quality?**
 Yes: `mdsc check --provider yahoo --symbol AAPL --fail-on warning --min-score 80` exits 1
-when the gate fails (0 pass, 2 operational error) — drop it into any pipeline.
+when the gate fails (exit codes: [Usage](#usage)) — drop it into any pipeline.
 
 **How is this different from Great Expectations or Pandera?**
 Those are generic, structure-first validators (nulls, ranges, schemas) you configure
-yourself. `mdsc` is domain-first: it ships 39 rules that understand market-data semantics —
+yourself. `mdsc` is domain-first: it ships rules that understand market-data semantics —
 splits, dividends, pence/pounds, ticker reuse — each with a causal explanation, evidence,
 a literature or incident reference, and a tunable severity, plus multi-source comparison.
 
 **Why not just write a few pandas checks?**
 You can, and for one dataset you already know well that may be enough. The hard part is
 knowing *which* checks: a 2:1 split looks like a −50% return, a pence/pounds switch like a
-×100 jump, a frozen feed like a calm market. Each of the 39 rules encodes one of those
-documented failures with its threshold and its reference, and `mdsc` runs them all on any
+×100 jump, a frozen feed like a calm market. Each rule encodes one of those
+failures and cites literature or a documented incident for it, and `mdsc` runs them all on any
 CSV/JSON with one command (or one call from TypeScript), with the same score in CI.
 
 ## Roadmap
