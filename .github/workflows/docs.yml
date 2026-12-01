@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Local guard only. External Pages/main controls are required before activation.
+  # Local guard only. External Pages/main controls are required while it is active.
   context:
     if: github.repository == 'pacocartones/market-data-sanity-checker' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
