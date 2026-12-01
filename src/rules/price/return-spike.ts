@@ -69,7 +69,7 @@ export const returnSpike: Rule = {
       splitTolerance: number
       minReturnPct: number
     }
-    // Added in 1.10: direct callers may still pass a params object without them.
+    // Added in 1.9: direct callers may still pass a params object without them.
     const defaults = returnSpike.meta.defaultParams
     const fullSeverityZscore = context.config.params.fullSeverityZscore ?? defaults.fullSeverityZscore!
     const fullSeverityReturnPct = context.config.params.fullSeverityReturnPct ?? defaults.fullSeverityReturnPct!

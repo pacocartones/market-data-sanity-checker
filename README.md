@@ -465,6 +465,8 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 | `PRICE_DATE_MISMATCH` | info | Specific dates where the sources disagree beyond tolerance |
 | `VOLUME_DIVERGENCE` | info | Systematic volume disagreement (volumes are not cross-comparable) |
 
+When both sources carry a currency and the two differ, `CLOSE_DIVERGENCE`, `PRICE_DATE_MISMATCH` and the different-amount case of `DIVIDEND_MISMATCH` do not report on that pair, and `CURRENCY_MISMATCH` reports it once.
+
 Findings carry `rule`, `severity` (critical/warning/info), `action` (block/flag/review,
 always the severity's consequence: critical → block, warning → flag, info → review),
 `dimension` (DAMA data quality dimension), a human-readable `explanation`, `evidence`, and
