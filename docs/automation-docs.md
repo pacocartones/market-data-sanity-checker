@@ -1,4 +1,4 @@
-# API Docs automation activation
+# API Docs automation
 
 The workflow keeps push/main and manual/main and checks out the event SHA. It rejects other refs/repositories/events and rechecks the current main SHA before publication.
 

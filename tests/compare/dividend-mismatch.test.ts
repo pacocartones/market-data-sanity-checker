@@ -23,7 +23,7 @@ function ctxFor(
 }
 
 describe('DIVIDEND_MISMATCH', () => {
-  it('indexes disjoint date windows without parsing every candidate pair', () => {
+  it('parses each ex-date a bounded number of times, not once per candidate pair', () => {
     const dates = (year: number) => Array.from({ length: 64 }, (_, index) =>
       new Date(Date.UTC(year, 0, index + 1)).toISOString().slice(0, 10)!)
     const a = dataset('a', dates(2024).map((exDate) => ({ exDate, amount: 0.25 })))
