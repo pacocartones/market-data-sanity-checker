@@ -27,4 +27,4 @@ jobs:
     name: branch rule
     permissions:
       contents: read
-    uses: pacocartones/.github/.github/workflows/commit-policy.yml@f8d4c64dd3c19ea660870b2e7ae65c309e19bd04 # main 2026-11-29
+    uses: pacocartones/.github/.github/workflows/commit-policy.yml@c04fd742c1ea1b1d5c0e8f457ebf6481e0e7fd71 # main 2026-12-01
