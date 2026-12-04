@@ -227,6 +227,49 @@ describe('STALE_PRICE', () => {
     )
     expect(findings).toEqual([])
   })
+  it('honours a configured consecutiveSessions threshold of 4 or 5', () => {
+    const data = makeDataSet([
+      { timestamp: '2024-01-02', close: 42, volume: 1000 },
+      { timestamp: '2024-01-03', close: 42, volume: 1000 },
+      { timestamp: '2024-01-04', close: 42, volume: 1000 },
+      { timestamp: '2024-01-05', close: 42, volume: 1000 },
+    ])
+
+    const customFive = {
+      ...ctx,
+      config: { ...ctx.config, params: { ...ctx.config.params, consecutiveSessions: 5 } },
+    }
+
+    const customFour = {
+      ...ctx,
+      config: { ...ctx.config, params: { ...ctx.config.params, consecutiveSessions: 4 } },
+    }
+
+    expect(stalePrice.check(data, customFive)).toEqual([])
+
+    const findings = stalePrice.check(data, customFour)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.evidence).toMatchObject({
+      sessions: 4,
+      from: '2024-01-02',
+      to: '2024-01-05',
+    })
+  })
+
+  it('honours a configured consecutiveSessions threshold of 2', () => {
+    const data = makeDataSet([
+      { timestamp: '2024-01-02', close: 42, volume: 1000 },
+      { timestamp: '2024-01-03', close: 42, volume: 1000 },
+    ])
+
+    const customTwo = {
+      ...ctx,
+      config: { ...ctx.config, params: { ...ctx.config.params, consecutiveSessions: 2 } },
+    }
+
+    expect(stalePrice.check(data, ctx)).toEqual([])
+    expect(stalePrice.check(data, customTwo)).toHaveLength(1)
+  })
 
   it('reports one finding per run, not per bar', () => {
     const findings = stalePrice.check(
