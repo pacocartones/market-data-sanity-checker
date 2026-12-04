@@ -85,7 +85,7 @@ export const divSpecialMisclassified: Rule = {
       isolationDays: number
       minPeers: number
     }
-    // Added in 1.10: direct callers may still pass a params object without it.
+    // Added in 1.9: direct callers may still pass a params object without it.
     const peerWindowDays =
       context.config.params.peerWindowDays ?? divSpecialMisclassified.meta.defaultParams.peerWindowDays!
     const findings: Finding[] = []

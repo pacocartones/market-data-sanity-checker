@@ -38,7 +38,10 @@ export const volumeDivergence: CompareRule = {
     const ratios = context.shared
       .map(({ date, a: barA, b: barB }) => {
         if (barA.volume === undefined || barB.volume === undefined) return undefined
-        if (!(barA.volume > 0) || !(barB.volume > 0)) return undefined
+        // Finite and positive on both sides: an infinite volume would make the ratio Infinity or NaN.
+        if (!(Number.isFinite(barA.volume) && barA.volume > 0) || !(Number.isFinite(barB.volume) && barB.volume > 0)) {
+          return undefined
+        }
         return { date, ratio: Math.max(barA.volume, barB.volume) / Math.min(barA.volume, barB.volume) }
       })
       .filter((entry): entry is { date: string; ratio: number } => entry !== undefined)
