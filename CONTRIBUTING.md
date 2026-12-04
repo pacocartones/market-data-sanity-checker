@@ -44,7 +44,7 @@ An issue carries `good first issue` only if all of these hold:
 5. it is unclaimed: no assignee and no open pull request;
 6. a maintainer reviewed it in the last 30 days.
 
-Labels and their meanings are in [`.github/labels.tsv`](.github/labels.tsv). The kind of work (Task, Bug, Feature, Docs or Data) is the issue type, not a label.
+Labels and their meanings are in the shared label set, [`.github/labels.tsv` in pacocartones/.github](https://github.com/pacocartones/.github/blob/main/.github/labels.tsv), which is the source; this repository adds no labels of its own, and its [`.github/labels.tsv`](.github/labels.tsv) is a literal copy kept for the tests. The kind of work (Task, Bug, Feature, Docs or Data) is the issue type, not a label.
 
 ## The rule contract
 

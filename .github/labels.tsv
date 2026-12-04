@@ -1,8 +1,5 @@
-# The shared label standard, labels v2 (pacocartones shared repository standard v2).
-# One label per line: name, color (six hex digits, no #), description, tab-separated.
-# The kind of work (Task, Bug, Feature, Docs, Data) is the issue type, not a label.
-# Entry: good first issue, help wanted. State: needs info, blocked, duplicate. Other: dependencies, tracker.
-# name	color	description
+# Copy of pacocartones/.github .github/labels.tsv, kept for tests/issue-forms.test.ts; the shared file is the source: https://github.com/pacocartones/.github/blob/main/.github/labels.tsv
+# name	color	description (v2: issue types carry the kind of work; one colour per family; no rename sources)
 needs info	fbca04	Waiting for more information from the author
 blocked	fbca04	Waiting on something outside this issue or pull request; see its Blocked section
 duplicate	fbca04	Same as another issue or pull request
