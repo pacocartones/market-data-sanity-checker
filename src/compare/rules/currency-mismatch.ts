@@ -159,12 +159,15 @@ export const currencyMismatch: CompareRule = {
       // Deliberate downgrade to info when the two series share no date at all: INSUFFICIENT_OVERLAP already
       // reports (as critical) that nothing was compared, and nothing here suggests a wrong label. With one to
       // minSharedDates − 1 usable dates the pair keeps the configured severity, as before.
-      const severity = context.shared.length === 0 ? 'info' : context.config.severity
+      const noSharedDate = context.shared.length === 0
+      const severity = noSharedDate ? 'info' : context.config.severity
+      const overlapText = noSharedDate
+        ? 'the two series share no date'
+        : `only ${countPositive(context)} shared date(s) have positive closes on both sides (minimum ${minSharedDates})`
       return [
         finding(severity, {
           explanation:
-            `${labelText}, but only ${countPositive(context)} shared date(s) have positive closes on both sides ` +
-            `(minimum ${minSharedDates}), so whether the closes are scaled as the labels say cannot be checked. ` +
+            `${labelText}, but ${overlapText}, so whether the closes are scaled as the labels say cannot be checked. ` +
             `Divide ${subUnitSource.source} by ${pair.factor} and verify the overlap before comparing.`,
           evidence: { reason: 'sub_unit_pair', ...subUnitEvidence },
         }),

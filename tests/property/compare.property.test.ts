@@ -12,8 +12,9 @@ import { check } from './support/config'
  * Properties of compare mode (src/compare/): `runCompareRules(a, b)` over the
  * compare corpus in src/compare/registry.ts.
  *
- * (a) identity, (b) robustness, (c) symmetry under swapping a and b, and
- * (d) defect injection per compare rule. See docs/property-tests.md.
+ * (a) identity, (b) robustness, (c) symmetry under swapping a and b,
+ * (d) defect injection per compare rule, and (e) the residual of a known
+ * sub-unit pair after rescaling. See docs/property-tests.md.
  */
 
 const COMPARE_RULE_IDS = new Set(compareRegistry.map((rule) => rule.meta.id))
@@ -599,5 +600,71 @@ describe('(d) injecting one defect into a clean pair makes the matching compare 
 
   it('covers every compare rule', () => {
     expect(new Set(COMPARE_DEFECTS.map((defect) => defect.rule))).toEqual(COMPARE_RULE_IDS)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// (e) Known sub-unit pairs: the gap left after rescaling
+// ---------------------------------------------------------------------------
+
+describe('(e) CURRENCY_MISMATCH on a known sub-unit pair measures the gap left after rescaling', () => {
+  // WHY: the sub-unit side is the major-unit series x factor (100) x (1 + e), one e for the whole series,
+  // so every shared date has the same gap after dividing by 100: |e| / (1 + e) for e > 0, |e| for e < 0
+  // (CLOSE_DIVERGENCE's formula, which the rule uses). The ratio is 100 x (1 + e), within scaleTolerance
+  // (0.2) for |e| <= 0.15, so the verdict depends only on that gap against residualTolerance (0.005):
+  // |e| <= 0.004 gives at most 0.4 %, e in [0.006, 0.15] at least 0.596 %. e stays at least 0.001 away
+  // from the threshold, far above the floating-point error of the logs of cleanDataset's closes (positive,
+  // finite, starting between 20 and 1 000), so the generated closes need no range restriction here.
+  const currencyMismatch = ruleById('CURRENCY_MISMATCH')
+  const PAIRS = [
+    ['GBX', 'GBP'],
+    ['ZAC', 'ZAR'],
+    ['ILA', 'ILS'],
+  ] as const
+  const pair = fc.constantFrom(...PAIRS)
+  // cleanDataset: consecutive weekdays, so at least 5 distinct UTC days (minSharedDates).
+  const series = cleanDataset({ minBars: 5, maxBars: 40 })
+
+  /** [major, sub-unit] datasets: the sub-unit side is every price x 100 x (1 + e); high and low stay consistent. */
+  function subUnitPair(clean: MarketDataSet, [subUnit, major]: readonly [string, string], e: number): [MarketDataSet, MarketDataSet] {
+    const k = 100 * (1 + e)
+    return [
+      { ...clean, source: 'major-feed', currency: major },
+      { ...clean, source: 'sub-unit-feed', currency: subUnit, bars: clean.bars.map((bar) => scaleBar(bar, k)) },
+    ]
+  }
+
+  /** The rule's own finding in both argument orders (other compare rules may also report). */
+  function bothOrders(major: MarketDataSet, subUnit: MarketDataSet): [Finding, Finding] {
+    const forward = occurrencesOf(currencyMismatch, major, subUnit)
+    const backward = occurrencesOf(currencyMismatch, subUnit, major)
+    expect(forward).toHaveLength(1)
+    expect(backward).toHaveLength(1)
+    return [forward[0]!, backward[0]!]
+  }
+
+  it('|e| up to 0.004: one info sub_unit_pair, in both argument orders', () => {
+    check(
+      fc.property(series, pair, fc.double({ min: -0.004, max: 0.004, noNaN: true }), (clean, labels, e) => {
+        for (const finding of bothOrders(...subUnitPair(clean, labels, e))) {
+          expect(finding.severity).toBe('info')
+          expect(finding.evidence?.reason).toBe('sub_unit_pair')
+        }
+      }),
+    )
+  })
+
+  it('|e| from 0.006 to 0.15, either sign: one sub_unit_residual with the configured severity and the same residual in both orders', () => {
+    const e = fc.tuple(fc.constantFrom(-1, 1), fc.double({ min: 0.006, max: 0.15, noNaN: true })).map(([sign, size]) => sign * size)
+    check(
+      fc.property(series, pair, e, (clean, labels, residual) => {
+        const [forward, backward] = bothOrders(...subUnitPair(clean, labels, residual))
+        for (const finding of [forward, backward]) {
+          expect(finding.severity).toBe(currencyMismatch.meta.severity)
+          expect(finding.evidence?.reason).toBe('sub_unit_residual')
+        }
+        expect(forward.evidence?.median_residual_pct).toBe(backward.evidence?.median_residual_pct)
+      }),
+    )
   })
 })

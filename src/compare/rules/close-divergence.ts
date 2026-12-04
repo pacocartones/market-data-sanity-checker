@@ -40,7 +40,8 @@ export const closeDivergence: CompareRule = {
 
     const divergences = context.shared
       .map(({ date, a: barA, b: barB }) => {
-        if (!(barA.close > 0) || !(barB.close > 0)) return undefined
+        // Finite and positive on both sides, as in CURRENCY_MISMATCH: an infinite close would make the divergence NaN.
+        if (!(Number.isFinite(barA.close) && barA.close > 0) || !(Number.isFinite(barB.close) && barB.close > 0)) return undefined
         return { date, divergence: Math.abs(barA.close - barB.close) / Math.max(barA.close, barB.close) }
       })
       .filter((entry): entry is { date: string; divergence: number } => entry !== undefined)
