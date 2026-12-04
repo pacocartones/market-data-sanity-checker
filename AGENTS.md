@@ -11,7 +11,7 @@ Repository-specific rules come first and are in this repository:
 - [RELEASING.md](RELEASING.md): versions, changesets, tags (including the moving `v1`) and release notes.
 - [AI_POLICY.md](AI_POLICY.md) and [GOVERNANCE.md](GOVERNANCE.md): how we work, and who decides.
 
-Accepted exception to the shared standard: claims use the `/take` bot (`.github/workflows/issue-assign.yml`) instead of manual assignment, for every issue type, including Data.
+Claims use the `/take` bot (`.github/workflows/issue-assign.yml`) for every issue type, including Data. The shared standard allows either a reviewed bot or manual assignment, at most two assigned issues per person; [CONTRIBUTING.md](CONTRIBUTING.md#claiming-an-issue) says how ours works.
 
 A session working on a change never merges, not even its own pull request; the maintainer merges (see [MAINTAINERS.md](MAINTAINERS.md)).
 

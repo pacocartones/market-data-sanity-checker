@@ -7,6 +7,7 @@ The current maintainers of the project are listed below.
 | Name | GitHub ID | Scope |
 | ---- | --------- | ----- |
 | Paco Cartones | @pacocartones | Everything: scope, reviews, merges, releases, security and conduct reports |
+| LeonMAG | @LeonMAG | Everything: scope, reviews, merges, releases, security and conduct reports |
 
 ## Emeritus Maintainers
 

@@ -1,6 +1,6 @@
 # Project Governance
 
-*Adapted from the CNCF project-template, Apache-2.0. Modified.* Source: [`GOVERNANCE-maintainer.md`](https://github.com/cncf/project-template/blob/main/GOVERNANCE-maintainer.md) at commit `e66ba44`, [licence](https://www.apache.org/licenses/LICENSE-2.0). Trimmed for a project with one maintainer: the Maintainer Council, voting, meetings and CNCF resources are removed, and decisions follow the declared-leader model that [Open Source Guides](https://opensource.guide/leadership-and-governance/) describes.
+*Adapted from the CNCF project-template, Apache-2.0. Modified.* Source: [`GOVERNANCE-maintainer.md`](https://github.com/cncf/project-template/blob/main/GOVERNANCE-maintainer.md) at commit `e66ba44`, [licence](https://www.apache.org/licenses/LICENSE-2.0). Trimmed and partly rewritten for a project with two maintainers: the Maintainer Council, voting, meetings and CNCF resources are removed; the decision, joining, conduct, security, evolution and amendment sections are reworded; and the two maintainers decide together, with a rule for disagreements, instead of by vote.
 
 This governance explains how the project is run.
 
@@ -21,13 +21,14 @@ This governance explains how the project is run.
 Maintainers have write access to the project repository. The current maintainers
 can be found in [MAINTAINERS.md](./MAINTAINERS.md).
 
-The project has one maintainer, who sets the rules and the quality bar, decides on scope, policy
-and releases, and answers for everything that is merged. [AI_POLICY.md](AI_POLICY.md) says how we
-work, AI agents included.
+The project has two maintainers. Together they set the rules and the quality bar, decide on
+scope, policy and releases, and answer for everything that is merged. When they disagree, what
+is in place stays until they agree. [AI_POLICY.md](AI_POLICY.md) says how we work, AI agents
+included.
 
 ### Becoming a Maintainer
 
-A new maintainer is invited by the current maintainer, after a record of reviewed
+A new maintainer is invited by the current maintainers, together, after a record of reviewed
 contributions to the project. The new maintainer is added to MAINTAINERS.md in a pull request.
 
 ### Removing a Maintainer
@@ -45,19 +46,19 @@ under a separate Emeritus section.
 
 ## Code of Conduct
 
-[Code of Conduct](https://github.com/pacocartones/.github/blob/main/CODE_OF_CONDUCT.md) violations are handled by the maintainer, through
+[Code of Conduct](https://github.com/pacocartones/.github/blob/main/CODE_OF_CONDUCT.md) violations are handled by the maintainers, through
 the contact the Code of Conduct gives.
 
 ## Security Response Team
 
-The maintainer handles all reports of security holes and breaches according to the
+The maintainers handle all reports of security holes and breaches according to the
 [security policy](SECURITY.md).
 
 ## When to Evolve This Governance
 
-When a second maintainer joins, this file is replaced by the CNCF maintainer-council
-template, trimmed, with a rule for breaking ties between two maintainers.
+When a third maintainer joins, this file is replaced by the CNCF maintainer-council
+template, trimmed, with its voting rules.
 
 ## Modifying this Charter
 
-Changes to this Governance are made by the maintainer in a pull request.
+Changes to this Governance are made by the maintainers, together, in a pull request.
