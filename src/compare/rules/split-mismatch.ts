@@ -105,6 +105,8 @@ export const splitMismatch: CompareRule = {
           evidence: {
             reason: 'ratio_differs',
             exDate: split.exDate,
+            // The b side's ex-date, only when its text differs (the window allows a few days).
+            ...(match.exDate === split.exDate ? {} : { exDate_b: match.exDate }),
             ratio_a: Number(ratioA.toFixed(4)),
             ratio_b: Number(ratioB.toFixed(4)),
           },
