@@ -16,4 +16,4 @@ jobs:
     permissions:
       issues: write
       pull-requests: write
-    uses: pacocartones/.github/.github/workflows/ai-footer-strip.yml@f8d4c64dd3c19ea660870b2e7ae65c309e19bd04 # main 2026-11-29
+    uses: pacocartones/.github/.github/workflows/ai-footer-strip.yml@7e346de4c3014bc8a721054358c082e97de6c7a5 # v1.2.0
