@@ -34,9 +34,9 @@ standard applies to the maintainer's other public repositories.
    pull request is not releasing. A release is cut only when one of these holds: (a) a fix for a
    bug users are hitting, or a security fix: release soon, the same day if needed; (b) a milestone
    of the roadmap is reached; (c) at least 14 days since the last release, with at least one minor
-   change users would notice. At most one minor release a week, and never two releases on the same
-   day except under (a). The approval request for the `release` environment names which of (a),
-   (b) or (c) applies; with none, no approval is asked.
+   change users would notice. Never two releases on the same day except under (a). The approval
+   request for the `release` environment names which of (a), (b) or (c) applies; with none, no
+   approval is asked.
    **Current state:** the 1.7.x freeze was lifted on 2026-11-27 for the 1.8.0 security release;
    the calibration milestone (calibration against two sources) is now 1.9.0.
 10. **GitHub Marketplace:** the Action is listed from a release; the maintainer ticks
