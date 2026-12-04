@@ -13,6 +13,6 @@ Repository-specific rules come first and are in this repository:
 
 Claims use the `/take` bot (`.github/workflows/issue-assign.yml`) for every issue type, including Data. The shared standard allows either a reviewed bot or manual assignment, at most two assigned issues per person; [CONTRIBUTING.md](CONTRIBUTING.md#claiming-an-issue) says how ours works.
 
-A session working on a change never merges, not even its own pull request; the maintainer merges (see [MAINTAINERS.md](MAINTAINERS.md)).
+A session working on a change never merges, not even its own pull request; one of the maintainers merges (see [MAINTAINERS.md](MAINTAINERS.md)).
 
 Maintainer commits carry no AI trailer or footer, and neither do pull request bodies or comments.

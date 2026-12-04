@@ -1,12 +1,14 @@
 name: Commit policy
 
 # New commits of a pull request only (base..head), never the history before. Every rule
-# lives in the shared reusable from pacocartones/.github, called with its defaults:
+# lives in the shared reusable from pacocartones/.github, called with its defaults plus the
+# second maintainer's identity (extra-identities, maintainer-patterns):
 #  - maintainer-identity commits (by name, login, noreply address, or the tool and agent
-#    identities its default maintainer-patterns catch) use exactly the maintainer name
+#    identities its maintainer-patterns catch) use exactly a maintainer's name
 #    and noreply email, and carry no AI attribution trailer or footer;
 #  - branches of this repository follow the shared branch-pattern (standards v2).
-#  - a pull request opened by the maintainer has a Conventional Commits title.
+#  - a pull request opened by the reusable's maintainer-login (pacocartones) has a
+#    Conventional Commits title.
 # Contributors and fork branches are not checked.
 # The job keeps the id and name `branch-rule` / "branch rule" because the main ruleset
 # requires the check "branch rule / Commit policy" by that name.
