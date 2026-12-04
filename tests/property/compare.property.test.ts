@@ -239,10 +239,11 @@ const swapKeys = (evidence: Evidence, x: string, y: string): Evidence => {
  * - VOLUME_DIVERGENCE: max / min is symmetric; same median and worst date.
  * - DIVIDEND_MISMATCH, SPLIT_MISMATCH: reason missing_in_a <-> missing_in_b with amount_a <-> amount_b
  *   (ratio_a <-> ratio_b). See ONE_SIDED_REASONS below for their amount/ratio sub-case.
- * - CURRENCY_MISMATCH: compares the two labels and, for a sub-unit pair, the major/sub-unit ratio
- *   (orientation-free), so severity and reason are symmetric; reason currency_missing_a <->
- *   currency_missing_b, evidence currency_a <-> currency_b. Its observed_ratio is close_a / close_b, so
- *   swapping inverts it: see INVERTED_RATIO below.
+ * - CURRENCY_MISMATCH: compares the two labels and, for a sub-unit pair, the major/sub-unit ratio and the
+ *   median gap after rescaling (both orientation-free), so severity and reason are symmetric; reason
+ *   currency_missing_a <-> currency_missing_b and currency_invalid_a <-> currency_invalid_b (the other
+ *   reasons, sub_unit_residual included, name no side), evidence currency_a <-> currency_b. Its
+ *   observed_ratio is close_a / close_b, so swapping inverts it: see INVERTED_RATIO below.
  */
 const SWAP: Record<string, (evidence: Evidence) => Evidence> = {
   SYMBOL_MISMATCH: (e) => swapKeys(e, 'symbol_a', 'symbol_b'),
@@ -261,6 +262,8 @@ function swapReason(evidence: Evidence): Evidence {
     missing_in_b: 'missing_in_a',
     currency_missing_a: 'currency_missing_b',
     currency_missing_b: 'currency_missing_a',
+    currency_invalid_a: 'currency_invalid_b',
+    currency_invalid_b: 'currency_invalid_a',
   }[String(evidence.reason)]
   return reason === undefined ? evidence : { ...evidence, reason }
 }
@@ -336,6 +339,27 @@ describe('(c) symmetry: compare(b, a) is compare(a, b) with the sides swapped', 
 
   it('the amount and ratio mismatches are symmetric on perturbed pairs, with close events left in', () => {
     check(fc.property(perturbedPair, ([a, b]) => assertSymmetric(a, b)))
+  })
+
+  // The generators never produce a label the schema rejects, so without this nothing exercises the
+  // currency_invalid_a <-> currency_invalid_b mapping.
+  it('pairs where only a, only b or both carry a label the schema rejects', () => {
+    const invalid = fc.constantFrom('usd', 'USDX', 'US D', 'GBp.', 'Q.Z-X')
+    const valid = fc.option(fc.constantFrom('USD', 'GBP', 'GBX', 'GBp'), { nil: undefined })
+    const labels = fc.oneof(
+      fc.tuple(invalid, valid),
+      fc.tuple(valid, invalid),
+      fc.tuple(invalid, invalid),
+    )
+    check(
+      fc.property(anyPair, labels, ([a, b], [currencyA, currencyB]) => {
+        const withLabel = (data: MarketDataSet, currency: string | undefined): MarketDataSet => {
+          const { currency: _dropped, ...rest } = data
+          return currency === undefined ? rest : { ...rest, currency }
+        }
+        assertSymmetric(withLabel(a, currencyA), withLabel(b, currencyB))
+      }),
+    )
   })
 
   it('every compare rule is covered by the symmetry map', () => {
