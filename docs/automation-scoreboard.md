@@ -1,4 +1,4 @@
-# Scoreboard automation activation
+# Scoreboard automation
 
 The weekly schedule (Monday 05:23 UTC) is parked: the workflow has no `schedule:` trigger and runs only by manual dispatch on main until the activation prerequisites below are met and tested. Restoring the schedule is part of activation, together with updating `tests/scoreboard-workflow.test.ts`. A read-only context job requires the exact repository/main/event, event SHA, SCOREBOARD_APP_CLIENT_ID and SCOREBOARD_AUTOMATION_READY=true. Without activation, producer/environment jobs do not run.
 
