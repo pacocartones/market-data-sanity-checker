@@ -72,3 +72,67 @@ describe('VOLUME_DIVERGENCE', () => {
     expect(volumeDivergence.check(a, b, ctxFor(a, b))).toEqual([])
   })
 })
+
+describe('VOLUME_DIVERGENCE skips dates whose volumes are not finite and positive', () => {
+  // SDK callers can pass datasets that never went through the schema; an infinite volume made the
+  // per-date ratio Infinity (one side) or NaN (Infinity / Infinity on both), so the median, the
+  // worst date and the explanation could be wrong.
+  const check = (a: MarketDataSet, b: MarketDataSet) => volumeDivergence.check(a, b, ctxFor(a, b))
+  const withVolume = (volumes: number[], index: number, value: number) =>
+    volumes.map((volume, i) => (i === index ? value : volume))
+  const SCALED = BASE.map((volume) => volume * 4.5) // 4.5x systematic gap on every date
+  const BAD_VALUES = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN]
+
+  /** Every number in the finding (evidence and explanation) is finite. */
+  function expectOnlyFiniteNumbers(findings: ReturnType<typeof check>) {
+    for (const finding of findings) {
+      expect(finding.explanation).not.toMatch(/NaN|Infinity/)
+      for (const value of Object.values(finding.evidence ?? {})) {
+        if (typeof value === 'number') expect(Number.isFinite(value)).toBe(true)
+      }
+    }
+  }
+
+  /** The finding of a 4.5x gap over the 19 other dates, whichever date carries the bad volume. */
+  function expectGapOver19(findings: ReturnType<typeof check>) {
+    expect(findings).toHaveLength(1)
+    expectOnlyFiniteNumbers(findings)
+    expect(findings[0]!.evidence).toMatchObject({ median_volume_ratio: 4.5, shared_dates: 19, worst_ratio: 4.5 })
+  }
+
+  it.each(BAD_VALUES)('a volume of %s on one side: that date is skipped, in both argument orders', (bad) => {
+    for (const index of [0, 7, 19]) {
+      const a = dataset('yahoo', BASE)
+      const b = dataset('other', withVolume(SCALED, index, bad))
+      expectGapOver19(check(a, b))
+      expectGapOver19(check(b, a))
+    }
+  })
+
+  it('Infinity on both sides of one date: that date is skipped, in both argument orders', () => {
+    for (const index of [0, 7, 19]) {
+      const a = dataset('yahoo', withVolume(BASE, index, Number.POSITIVE_INFINITY))
+      const b = dataset('other', withVolume(SCALED, index, Number.POSITIVE_INFINITY))
+      expectGapOver19(check(a, b))
+      expectGapOver19(check(b, a))
+    }
+  })
+
+  it('identical volumes with one infinite volume: no finding, wherever the date is', () => {
+    for (let index = 0; index < BASE.length; index++) {
+      const a = dataset('yahoo', BASE)
+      const b = dataset('other', withVolume(BASE, index, Number.POSITIVE_INFINITY))
+      expect(check(a, b)).toEqual([])
+      expect(check(b, a)).toEqual([])
+    }
+  })
+
+  it.each(BAD_VALUES)('a volume of %s leaves 9 usable dates of 10: below minSharedDates, no finding', (bad) => {
+    for (const index of [0, 4, 9]) {
+      const a = dataset('yahoo', BASE.slice(0, 10))
+      const b = dataset('other', withVolume(SCALED.slice(0, 10), index, bad))
+      expect(check(a, b)).toEqual([])
+      expect(check(b, a)).toEqual([])
+    }
+  })
+})

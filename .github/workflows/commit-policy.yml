@@ -10,10 +10,10 @@ name: Commit policy
 # Contributors and fork branches are not checked.
 # The job keeps the id and name `branch-rule` / "branch rule" because the main ruleset
 # requires the check "branch rule / Commit policy" by that name.
-# Pinned by full commit SHA; take a newer one in a pull request so CI runs on it:
-#   git ls-remote https://github.com/pacocartones/.github refs/heads/main
-# CONTRIBUTING.md (Branch names and commit identity) links the reusable at the same SHA:
-# bump both in the same pull request.
+# Pinning: the full commit SHA of a release tag of pacocartones/.github, with the tag as a
+# comment. All callers use the same SHA (tests/shared-workflows.test.ts). Dependabot proposes a
+# newer tag for all of them in one pull request; the commit of a tag:
+#   git ls-remote --tags https://github.com/pacocartones/.github
 on:
   pull_request:
     # `edited`: a corrected title is checked again without a new commit.
@@ -27,4 +27,4 @@ jobs:
     name: branch rule
     permissions:
       contents: read
-    uses: pacocartones/.github/.github/workflows/commit-policy.yml@f8d4c64dd3c19ea660870b2e7ae65c309e19bd04 # main 2026-11-29
+    uses: pacocartones/.github/.github/workflows/commit-policy.yml@7e346de4c3014bc8a721054358c082e97de6c7a5 # v1.2.0

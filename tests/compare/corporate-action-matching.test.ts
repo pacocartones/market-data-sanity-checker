@@ -121,7 +121,7 @@ describe('corporate action matching', () => {
       { exDate: '2024-06-08', numerator: 3, denominator: 1 },
     ])
     expect(run(splitMismatch, a, b)).toEqual([
-      { reason: 'ratio_differs', exDate: '2024-06-10', ratio_a: 2, ratio_b: 3 },
+      { reason: 'ratio_differs', exDate: '2024-06-10', exDate_b: '2024-06-08', ratio_a: 2, ratio_b: 3 },
       { reason: 'missing_in_a', exDate: '2024-06-04', ratio_b: 2 },
     ])
   })
@@ -226,13 +226,46 @@ describe('corporate action matching', () => {
     const b = withDividends('b', [{ exDate: '2024-06-08', amount: 1.5 }])
     // Nearest-first ties at one day: the pair with the earlier date (06-07 / 06-08) wins.
     expect(run(dividendMismatch, a, b)).toEqual([
-      { reason: 'amount_differs', exDate: '2024-06-07', amount_a: 1, amount_b: 1.5 },
+      { reason: 'amount_differs', exDate: '2024-06-07', exDate_b: '2024-06-08', amount_a: 1, amount_b: 1.5 },
       { reason: 'missing_in_b', exDate: '2024-06-09', amount_a: 2 },
     ])
     expect(run(dividendMismatch, b, a)).toEqual([
-      { reason: 'amount_differs', exDate: '2024-06-08', amount_a: 1.5, amount_b: 1 },
+      { reason: 'amount_differs', exDate: '2024-06-08', exDate_b: '2024-06-07', amount_a: 1.5, amount_b: 1 },
       { reason: 'missing_in_a', exDate: '2024-06-09', amount_b: 2 },
     ])
+  })
+
+  it('gives the b side\'s ex-date as exDate_b only when the matched ex-dates differ', () => {
+    const near = { exDate: '2024-06-07', amount: 1 }
+    const far = { exDate: '2024-06-10', amount: 2 }
+    const same = { exDate: '2024-06-07', amount: 2 }
+    const a = withDividends('a', [near])
+    // The key order is checked too: exDate_b comes right after exDate.
+    const keys = (evidence: Record<string, unknown> | undefined) => Object.keys(evidence ?? {})
+    const forward = run(dividendMismatch, a, withDividends('b', [far]))
+    expect(forward).toEqual([{ reason: 'amount_differs', exDate: '2024-06-07', exDate_b: '2024-06-10', amount_a: 1, amount_b: 2 }])
+    expect(keys(forward[0])).toEqual(['reason', 'exDate', 'exDate_b', 'amount_a', 'amount_b'])
+    expect(run(dividendMismatch, withDividends('b', [far]), a))
+      .toEqual([{ reason: 'amount_differs', exDate: '2024-06-10', exDate_b: '2024-06-07', amount_a: 2, amount_b: 1 }])
+    const equal = run(dividendMismatch, a, withDividends('b', [same]))
+    expect(equal).toEqual([{ reason: 'amount_differs', exDate: '2024-06-07', amount_a: 1, amount_b: 2 }])
+    expect(keys(equal[0])).toEqual(['reason', 'exDate', 'amount_a', 'amount_b'])
+    expect(run(dividendMismatch, withDividends('b', [same]), a))
+      .toEqual([{ reason: 'amount_differs', exDate: '2024-06-07', amount_a: 2, amount_b: 1 }])
+
+    const twoForOne = withSplits('a', [{ exDate: '2024-06-07', numerator: 2, denominator: 1 }])
+    const threeLater = withSplits('b', [{ exDate: '2024-06-12', numerator: 3, denominator: 1 }])
+    const threeSame = withSplits('b', [{ exDate: '2024-06-07', numerator: 3, denominator: 1 }])
+    const splitForward = run(splitMismatch, twoForOne, threeLater)
+    expect(splitForward).toEqual([{ reason: 'ratio_differs', exDate: '2024-06-07', exDate_b: '2024-06-12', ratio_a: 2, ratio_b: 3 }])
+    expect(keys(splitForward[0])).toEqual(['reason', 'exDate', 'exDate_b', 'ratio_a', 'ratio_b'])
+    expect(run(splitMismatch, threeLater, twoForOne))
+      .toEqual([{ reason: 'ratio_differs', exDate: '2024-06-12', exDate_b: '2024-06-07', ratio_a: 3, ratio_b: 2 }])
+    const splitEqual = run(splitMismatch, twoForOne, threeSame)
+    expect(splitEqual).toEqual([{ reason: 'ratio_differs', exDate: '2024-06-07', ratio_a: 2, ratio_b: 3 }])
+    expect(keys(splitEqual[0])).toEqual(['reason', 'exDate', 'ratio_a', 'ratio_b'])
+    expect(run(splitMismatch, threeSame, twoForOne))
+      .toEqual([{ reason: 'ratio_differs', exDate: '2024-06-07', ratio_a: 3, ratio_b: 2 }])
   })
 
   it('keeps the amount stand-down when the currencies differ', () => {
