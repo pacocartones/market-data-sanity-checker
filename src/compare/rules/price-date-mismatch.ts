@@ -39,7 +39,8 @@ export const priceDateMismatch: CompareRule = {
 
     const findings: Finding[] = []
     for (const { date, a: barA, b: barB } of context.shared) {
-      if (!(barA.close > 0) || !(barB.close > 0)) continue
+      // Finite and positive on both sides, as in CURRENCY_MISMATCH: an infinite close would make the divergence NaN.
+      if (!(Number.isFinite(barA.close) && barA.close > 0) || !(Number.isFinite(barB.close) && barB.close > 0)) continue
       const divergence = Math.abs(barA.close - barB.close) / Math.max(barA.close, barB.close)
       if (divergence <= dateTolerancePct) continue
       findings.push({
