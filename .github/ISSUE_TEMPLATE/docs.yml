@@ -1,0 +1,19 @@
+name: Documentation or question
+description: Unclear or wrong documentation, or a question about using or contributing to the project.
+title: "[docs] "
+type: Docs
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: What is unclear, wrong or your question
+      description: Quote the text if it is in the documentation, and say what you expected or what you are trying to do.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where (file, section or URL)
+      placeholder: CONTRIBUTING.md, "Claiming an issue"
+    validations:
+      required: false

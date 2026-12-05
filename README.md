@@ -12,7 +12,7 @@
 > **Trust layer for market data.** Validate, score and explain anomalies in OHLCV, dividends,
 > splits and fundamentals — before they break your screener, dashboard or tracker.
 
-[Quickstart](#quickstart-30-seconds) · [Rule catalog](#rule-catalog) · [Contribute: good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+[Quickstart](#quickstart-30-seconds) · [Rule catalog](#rule-catalog) · [Contribute: good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22)
 
 <img src="docs/assets/trust-layer-flow.svg" alt="Architecture: market data sources (Yahoo Finance, Alpha Vantage, your CSV/JSON) flow into mdsc — the trust layer that validates with 39 rules, scores 0-100, explains with evidence and recommends block/flag/review — and only then into your backtests, screeners, dashboards and ML pipelines, with CI gating via exit codes" width="860">
 
@@ -563,14 +563,14 @@ severity, a documented real-world case or literature reference, and a fixture.
 New to the project? Start with [your first rule](docs/tutorial-first-rule.md).
 
 Thanks to everyone who has improved it: see [CONTRIBUTORS.md](CONTRIBUTORS.md). Looking for a place to start? The
-[good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+[good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22)
 come with the files to touch and the check to run.
 
 AI-assisted contributions are welcome under [AI_POLICY.md](AI_POLICY.md).
 
 ## Support
 
-Questions and bug reports: [open an issue](https://github.com/pacocartones/market-data-sanity-checker/issues).
+Questions and bug reports: [open an issue](https://github.com/pacocartones/market-data-sanity-checker/issues) (for a question or a documentation problem, use the [documentation or question form](https://github.com/pacocartones/market-data-sanity-checker/issues/new?template=docs.yml)).
 Anything that can't go in a public issue: **admin@tweakeo.com**. Security reports follow [SECURITY.md](SECURITY.md).
 
 ## License

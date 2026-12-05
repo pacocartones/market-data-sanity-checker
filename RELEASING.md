@@ -1,7 +1,7 @@
 # Releasing
 
 How releases of this repository are made and what every release looks like. The same
-standard applies to the maintainer's other public repositories.
+standard applies to the pacocartones account's other public repositories.
 
 ## Rules
 
@@ -39,7 +39,7 @@ standard applies to the maintainer's other public repositories.
    approval is asked.
    **Current state:** the 1.7.x freeze was lifted on 2026-11-27 for the 1.8.0 security release;
    the calibration milestone (calibration against two sources) is now 1.9.0.
-10. **GitHub Marketplace:** the Action is listed from a release; the maintainer ticks
+10. **GitHub Marketplace:** the Action is listed from a release; a maintainer ticks
     "Publish this Action to the GitHub Marketplace" on that release in the web interface.
 11. **0.x, 1.0 and 2.0:** **0.x** may change its interface in a minor version, said in the notes
     (this package left 0.x with 1.0.0 and does not go back: npm never reuses a version number).

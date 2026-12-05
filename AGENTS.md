@@ -1,6 +1,6 @@
 # Notes for agents
 
-This repository follows the maintainer's shared standard for repositories (standards v2). The
+This repository follows the pacocartones account's shared standard for repositories (standards v2). The
 community files it inherits (Code of Conduct, SUPPORT, issue and pull request defaults) live in
 [pacocartones/.github](https://github.com/pacocartones/.github) and are not in a clone, so read them
 there.
