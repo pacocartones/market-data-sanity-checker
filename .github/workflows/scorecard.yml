@@ -18,8 +18,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Nothing at the top: the Scorecard API rejects results from a workflow with top-level write
-# permissions, env or defaults. The job grants only what the analysis needs.
+# Nothing at the top; the job grants only what the analysis needs. The Scorecard API checks the
+# shared workflow file, not this one, and only needs id-token: write on the calling job.
 permissions: {}
 
 jobs:
