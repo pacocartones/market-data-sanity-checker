@@ -99,11 +99,22 @@ describe('/take and /release', () => {
   })
 
   it('two people on one issue: the second is told who has it', async () => {
-    const gh = new FakeGitHub().add(1)
+    const gh = new FakeGitHub().add(1, { labels: ['good first issue'] })
     await take(gh, 1, 'alice')
     await take(gh, 1, 'bob')
     expect(gh.issues.get(1)!.assignees).toEqual(['alice'])
     expect(gh.comments[1]).toEqual({ issue: 1, body: '@bob this issue is already assigned to @alice. Any other issue labelled `good first issue` without an assignee is free.' })
+  })
+
+  it.each([
+    { kind: 'help wanted', labels: ['help wanted'], tail: 'Any other issue labelled `help wanted` without an assignee is free.' },
+    { kind: 'both labels (good first issue wins)', labels: ['help wanted', 'good first issue'], tail: 'Any other issue labelled `good first issue` without an assignee is free.' },
+    { kind: 'neither label', labels: ['bug'], tail: 'Any other open issue without an assignee is free.' },
+  ])('an issue already taken, $kind: the reply points to free issues of the same kind', async ({ labels, tail }) => {
+    const gh = new FakeGitHub().add(1, { labels, assignees: ['alice'] })
+    expect(await take(gh, 1, 'bob')).toBe('take: assigned to someone else')
+    expect(gh.issues.get(1)!.assignees).toEqual(['alice'])
+    expect(gh.comments).toEqual([{ issue: 1, body: `@bob this issue is already assigned to @alice. ${tail}` }])
   })
 
   it('a repeated /take by the assignee gets one reply saying the issue is already theirs', async () => {

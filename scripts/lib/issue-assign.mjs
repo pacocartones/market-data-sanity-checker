@@ -8,8 +8,8 @@ export const EVENT_RETRIES = 3
 export const EVENT_RETRY_MS = 2000
 
 export const messages = {
-  alreadyAssigned: (author, assignee) =>
-    `@${author} this issue is already assigned to @${assignee}. Any other issue labelled \`good first issue\` without an assignee is free.`,
+  alreadyAssigned: (author, assignee, labels = []) =>
+    `@${author} this issue is already assigned to @${assignee}. ${freeOfSameKind(labels)}`,
   limit: (author, open) =>
     `@${author} you already have ${open} open issues assigned. Finish or /release one of them first.`,
   assigned: (author) =>
@@ -17,6 +17,18 @@ export const messages = {
   released: (author) => `@${author} released, thanks for saying so. The issue is free again.`,
   notYours: (author) => `@${author} this issue isn't assigned to you, so there was nothing to release.`,
   alreadyYours: (author) => `@${author} this issue is already assigned to you. If you can't continue, comment \`/release\`.`,
+}
+
+/** Where to look for a free issue of the same kind as one that is taken: good first issue wins over help wanted. */
+function freeOfSameKind(labels) {
+  if (labels.includes('good first issue')) return 'Any other issue labelled `good first issue` without an assignee is free.'
+  if (labels.includes('help wanted')) return 'Any other issue labelled `help wanted` without an assignee is free.'
+  return 'Any other open issue without an assignee is free.'
+}
+
+/** Label names from the REST shape ({ name }) or from plain strings. */
+function labelNames(labels) {
+  return (labels ?? []).map((l) => (typeof l === 'string' ? l : l?.name)).filter((n) => typeof n === 'string')
 }
 
 /** The command is the first word of the first line, in any case; anything else is not a command. */
@@ -57,7 +69,7 @@ export function sameLogin(a, b) {
 
 /**
  * Handle one comment. `gh` provides:
- *   getIssue(number) -> { number, state, pull_request?, assignees: [{ login }] }
+ *   getIssue(number) -> { number, state, pull_request?, assignees: [{ login }], labels?: [{ name } | name] }
  *   listOpenAssigned(login) -> [{ number, pull_request? }]   (open issues assigned to login)
  *   assignedEvent(number, login) -> { id, created_at } | null  (latest `assigned` event of login)
  *   addAssignee(number, login), removeAssignee(number, login), comment(number, body)
@@ -87,7 +99,7 @@ export async function handleComment({ issue, author, body }, gh, { pause = sleep
     return 'take: already assigned to the author'
   }
   if (assignees.length > 0) {
-    await gh.comment(issue, messages.alreadyAssigned(author, assignees[0]))
+    await gh.comment(issue, messages.alreadyAssigned(author, assignees[0], labelNames(current.labels)))
     return 'take: assigned to someone else'
   }
   const before = await openIssues(gh, author)
