@@ -14,7 +14,7 @@ jobs:
     permissions:
       pull-requests: read
     # Pinned to the commit of a release tag of pacocartones/.github; Dependabot moves it with the other callers.
-    uses: pacocartones/.github/.github/workflows/pr-description.yml@bee3d73e5e042959228ebedc9bccf69dd6cef861 # v2.1.0
+    uses: pacocartones/.github/.github/workflows/pr-description.yml@c04ea846599f422a51f504deebf3414342d51e5f # v2.1.0
     with:
       # The second maintainer's login, so their pull requests are checked too.
       extra-logins: LeonMAG

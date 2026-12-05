@@ -28,7 +28,7 @@ jobs:
   commit-policy:
     permissions:
       contents: read
-    uses: pacocartones/.github/.github/workflows/commit-policy.yml@bee3d73e5e042959228ebedc9bccf69dd6cef861 # v2.1.0
+    uses: pacocartones/.github/.github/workflows/commit-policy.yml@c04ea846599f422a51f504deebf3414342d51e5f # v2.1.0
     with:
       # The second maintainer's verified commit identity (GitHub noreply), so their commits are checked as maintainer commits.
       extra-identities: |
