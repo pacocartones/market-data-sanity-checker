@@ -5,14 +5,14 @@
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Market%20Data%20Sanity%20Checker-blue?logo=github)](https://github.com/marketplace/actions/market-data-sanity-checker)
 [![npm version](https://img.shields.io/npm/v/market-data-sanity-checker)](https://www.npmjs.com/package/market-data-sanity-checker)
 [![node version](https://img.shields.io/node/v/market-data-sanity-checker)](https://nodejs.org)
-[![coverage (lines)](https://img.shields.io/endpoint?url=https%3A%2F%2Fpacocartones.github.io%2Fmarket-data-sanity-checker%2Fcoverage-badge.json)](RELEASING.md#coverage-badge)
+[![coverage (lines)](https://img.shields.io/endpoint?url=https%3A%2F%2Fpacocartones.github.io%2Fmarket-data-sanity-checker%2Fcoverage-badge.json)](https://github.com/pacocartones/market-data-sanity-checker/blob/main/RELEASING.md#coverage-badge)
 [![API Docs](https://img.shields.io/badge/docs-API%20reference-success)](https://pacocartones.github.io/market-data-sanity-checker/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/pacocartones/market-data-sanity-checker/blob/main/LICENSE)
 
 > **Trust layer for market data.** Validate, score and explain anomalies in OHLCV, dividends,
 > splits and fundamentals — before they break your screener, dashboard or tracker.
 
-[Quickstart](#quickstart-30-seconds) · [Rule catalog](#rule-catalog) · [Contribute: good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+[Quickstart](#quickstart-30-seconds) · [Rule catalog](#rule-catalog) · [Contribute: good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22)
 
 <img src="docs/assets/trust-layer-flow.svg" alt="Architecture: market data sources (Yahoo Finance, Alpha Vantage, your CSV/JSON) flow into mdsc — the trust layer that validates with 39 rules, scores 0-100, explains with evidence and recommends block/flag/review — and only then into your backtests, screeners, dashboards and ML pipelines, with CI gating via exit codes" width="860">
 
@@ -226,7 +226,7 @@ in lower-trust checkout content, not concurrent mutation by another local proces
 Fail a workflow when a data file is bad, with the score and finding counts in the job summary. It is listed on the [GitHub Marketplace](https://github.com/marketplace/actions/market-data-sanity-checker).
 
 ```yaml
-- uses: pacocartones/market-data-sanity-checker@4900453704d12566fdc7e8f529d7b94ef7292cdc # v1.9.0
+- uses: pacocartones/market-data-sanity-checker@cb5d73bb58eb632f6a4fd2f5a690b9a9e16b7625 # v1.10.0
   with:
     file: data/prices.csv
     fail-on: warning # critical (default) | warning | info
@@ -296,7 +296,7 @@ Also from 2.0, the exported `registry`, `compareRegistry` and `SEVERITY_PENALTY`
 the v1 report schema's rule-id pattern (SCREAMING_SNAKE_CASE, `^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$`).
 To tune or disable rules, pass a config instead, as below.
 
-Every threshold is a parameter — rules can be tuned, re-severitized or disabled:
+Every parameter in a rule's `defaultParams` can be tuned, and rules can be re-severitized or disabled:
 
 ```ts
 const report = checkMarketData(dataset, {
@@ -434,6 +434,8 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 | `SPLIT_RATIO_IMPROBABLE` | warning / info | Split ratio extreme or 1:1; near-1 ratios flagged as probable spin-offs (info) |
 | `CORPORATE_ACTION_MISSING_FROM_FACTOR` | warning | Prices adjusted (factor < 1) with no dividend/split registered to explain it |
 
+Rules that compare a dividend amount with prices read it in the unit of the price series; convert amounts given in another unit (pounds on a pence series, for example) before checking.
+
 ### Fundamentals (4)
 
 | Rule | Severity | What it catches |
@@ -457,13 +459,15 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 |---|---|---|
 | `SYMBOL_MISMATCH` | critical | The two datasets are for different symbols — comparison is meaningless |
 | `INSUFFICIENT_OVERLAP` | warning / critical | Too few shared dates between sources — agreement cannot be evaluated (critical when they share none) |
-| `CURRENCY_MISMATCH` | warning / info | The two sources carry different currencies, or one has none; GBX/GBP, ZAC/ZAR and ILA/ILS recognised with their ×100 factor (info when the close ratio is within `scaleTolerance` of the factor, or one side is unlabelled; a label the schema rejects counts as none, shown as `invalid`) |
+| `CURRENCY_MISMATCH` | warning / info | The two sources carry different currencies, or one has none; GBX/GBP, ZAC/ZAR and ILA/ILS recognised with their ×100 factor (info when the close ratio is within `scaleTolerance` of the factor and the median gap after rescaling within `residualTolerance`, 0.5%, or one side is unlabelled; warning `sub_unit_residual` above it; a label the schema rejects counts as none, shown as `invalid`) |
 | `SERIES_TAIL_TRUNCATED` | warning | One source ends sessions before the other — its most recent bars are missing |
 | `CLOSE_DIVERGENCE` | warning | Systematic close disagreement between two sources |
 | `DIVIDEND_MISMATCH` | warning | Dividend missing or different in the other source |
 | `SPLIT_MISMATCH` | warning | Split missing or with a different ratio in the other source (phantom-crash factory) |
 | `PRICE_DATE_MISMATCH` | info | Specific dates where the sources disagree beyond tolerance |
 | `VOLUME_DIVERGENCE` | info | Systematic volume disagreement (volumes are not cross-comparable) |
+
+When both sources carry a currency and the two differ, `CLOSE_DIVERGENCE`, `PRICE_DATE_MISMATCH` and the different-amount case of `DIVIDEND_MISMATCH` do not report on that pair, and `CURRENCY_MISMATCH` reports it once.
 
 Findings carry `rule`, `severity` (critical/warning/info), `action` (block/flag/review,
 always the severity's consequence: critical → block, warning → flag, info → review),
@@ -547,7 +551,7 @@ A second mode, `pnpm calibrate --two-source`, checks 24 of those symbols against
 classifies every Yahoo finding as corroborated, contradicted or not comparable; it runs only in the
 manually dispatched calibration workflow, whose output is a workflow artifact rather than a committed
 file. The Alpha Vantage free tier has no dividends, splits or adjustment factors, so corporate-action
-rules are "not comparable" by design. How to read both files: [`calibration/README.md`](calibration/README.md).
+rules are "not comparable" by design. How to read both files: [`calibration/README.md`](https://github.com/pacocartones/market-data-sanity-checker/blob/main/calibration/README.md).
 
 ## Development
 
@@ -561,14 +565,14 @@ severity, a documented real-world case or literature reference, and a fixture.
 New to the project? Start with [your first rule](docs/tutorial-first-rule.md).
 
 Thanks to everyone who has improved it: see [CONTRIBUTORS.md](CONTRIBUTORS.md). Looking for a place to start? The
-[good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+[good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22)
 come with the files to touch and the check to run.
 
 AI-assisted contributions are welcome under [AI_POLICY.md](AI_POLICY.md).
 
 ## Support
 
-Questions and bug reports: [open an issue](https://github.com/pacocartones/market-data-sanity-checker/issues).
+Questions and bug reports: [open an issue](https://github.com/pacocartones/market-data-sanity-checker/issues) (for a question or a documentation problem, use the [documentation or question form](https://github.com/pacocartones/market-data-sanity-checker/issues/new?template=docs.yml)).
 Anything that can't go in a public issue: **admin@tweakeo.com**. Security reports follow [SECURITY.md](SECURITY.md).
 
 ## License

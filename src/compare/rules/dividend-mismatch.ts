@@ -99,6 +99,8 @@ export const dividendMismatch: CompareRule = {
           evidence: {
             reason: 'amount_differs',
             exDate: dividend.exDate,
+            // The b side's ex-date, only when its text differs (the window allows a few days).
+            ...(match.exDate === dividend.exDate ? {} : { exDate_b: match.exDate }),
             amount_a: dividend.amount,
             amount_b: match.amount,
           },

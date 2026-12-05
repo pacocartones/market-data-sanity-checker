@@ -1,19 +1,21 @@
 name: Commit policy
 
 # New commits of a pull request only (base..head), never the history before. Every rule
-# lives in the shared reusable from pacocartones/.github, called with its defaults:
+# lives in the shared reusable from pacocartones/.github, called with its defaults plus the
+# second maintainer's identity (extra-identities, maintainer-patterns):
 #  - maintainer-identity commits (by name, login, noreply address, or the tool and agent
-#    identities its default maintainer-patterns catch) use exactly the maintainer name
+#    identities its maintainer-patterns catch) use exactly a maintainer's name
 #    and noreply email, and carry no AI attribution trailer or footer;
 #  - branches of this repository follow the shared branch-pattern (standards v2).
-#  - a pull request opened by the maintainer has a Conventional Commits title.
+#  - a pull request opened by the reusable's maintainer-login (pacocartones) has a
+#    Conventional Commits title.
 # Contributors and fork branches are not checked.
-# The job keeps the id and name `branch-rule` / "branch rule" because the main ruleset
-# requires the check "branch rule / Commit policy" by that name.
-# Pinned by full commit SHA; take a newer one in a pull request so CI runs on it:
-#   git ls-remote https://github.com/pacocartones/.github refs/heads/main
-# CONTRIBUTING.md (Branch names and commit identity) links the reusable at the same SHA:
-# bump both in the same pull request.
+# The job id `commit-policy` gives the check "commit-policy / Commit policy", the name the
+# shared README documents and the main ruleset requires.
+# Pinning: the full commit SHA of a release tag of pacocartones/.github, with the tag as a
+# comment. All callers use the same SHA (tests/shared-workflows.test.ts). Dependabot proposes a
+# newer tag for all of them in one pull request; the commit of a tag:
+#   git ls-remote --tags https://github.com/pacocartones/.github
 on:
   pull_request:
     # `edited`: a corrected title is checked again without a new commit.
@@ -23,8 +25,13 @@ permissions:
   contents: read
 
 jobs:
-  branch-rule:
-    name: branch rule
+  commit-policy:
     permissions:
       contents: read
-    uses: pacocartones/.github/.github/workflows/commit-policy.yml@f8d4c64dd3c19ea660870b2e7ae65c309e19bd04 # main 2026-11-29
+    uses: pacocartones/.github/.github/workflows/commit-policy.yml@c04ea846599f422a51f504deebf3414342d51e5f # v2.1.0
+    with:
+      # The second maintainer's verified commit identity (GitHub noreply), so their commits are checked as maintainer commits.
+      extra-identities: |
+        Leon Marcos <261010486+LeonMAG@users.noreply.github.com>
+      # The reusable's default, plus the second maintainer's login and its noreply without the account number.
+      maintainer-patterns: '^(maintainer|agent:.*)$|@hq\.local$|^leonmag$|(^|\+)leonmag@users\.noreply\.github\.com$'

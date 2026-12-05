@@ -1,7 +1,6 @@
 name: Good first issue (maintainers)
-description: A bounded task for a newcomer. Maintainers only; it must meet every criterion in CONTRIBUTING.md under "Good first issues".
+description: A bounded task for a newcomer, for maintainers. It must meet every criterion under "Good first issues" in CONTRIBUTING.md; a maintainer then adds the labels.
 type: Task
-labels: [good first issue, help wanted]
 body:
   - type: textarea
     id: goal
@@ -21,7 +20,7 @@ body:
     id: help
     attributes:
       label: Who can help
-      description: The maintainer to ask in this issue.
+      description: The maintainer to ask in this issue (see MAINTAINERS.md).
       placeholder: "@pacocartones"
     validations:
       required: true

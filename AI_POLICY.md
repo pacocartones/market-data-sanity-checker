@@ -19,10 +19,10 @@ If an AI tool helped, say so: add an `Assisted-by: <tool>/<model>` line to the c
 
 ## How we work
 
-Quality comes first, however a change is drafted. Changes go through pull requests and are checked against written standards: automated checks, tests and a review that follows the project's protocols. We use AI agents across this work, under the direction of the maintainer ([MAINTAINERS.md](MAINTAINERS.md)), who sets the rules and the quality bar, decides scope, policy and releases, and answers for everything that is merged. We do not mark individual pull requests as AI-assisted, and our own commits carry no AI trailer or footer. Automated review comments are advisory.
+Quality comes first, however a change is drafted. Changes go through pull requests and are checked against written standards: automated checks, tests and a review that follows the project's protocols. We use AI agents across this work, under the direction of the maintainers ([MAINTAINERS.md](MAINTAINERS.md)), who set the rules and the quality bar, decide scope, policy and releases, and answer for everything that is merged. We do not mark individual pull requests as AI-assisted, and our own commits carry no AI trailer or footer. Automated review comments are advisory.
 
 ## What we will close
 
 The same things we would close from anyone: changes nobody seems to have read or run, invented sources or data, or pull requests that ignore the issue they claim to fix. If that happens, we'll say why, and you're welcome to try again.
 
-Questions? Open an issue. We're happy to help.
+Questions? [Open an issue](https://github.com/pacocartones/market-data-sanity-checker/issues/new?template=docs.yml). We're happy to help.

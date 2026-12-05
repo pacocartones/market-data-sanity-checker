@@ -52,7 +52,7 @@ export const divNotAdjusted: Rule = {
       underAdjustmentRatio: number
       minBarsBefore: number
     }
-    // Added in 1.10: direct callers may still pass a params object without it.
+    // Added in 1.9: direct callers may still pass a params object without it.
     const maxFactorBars = context.config.params.maxFactorBars ?? divNotAdjusted.meta.defaultParams.maxFactorBars!
     const findings: Finding[] = []
     const dividends = data.dividends ?? []

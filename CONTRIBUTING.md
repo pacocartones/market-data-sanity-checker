@@ -6,17 +6,17 @@ says how a change gets in; each rule it mentions is defined once, in the file it
 
 ## Your first contribution
 
-1. **Choose** an [unassigned good first issue](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22) (they come with their source already found), or a [help wanted](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22help+wanted%22) one once you know the repository. Read its latest comments and linked pull requests first. To add a rule, [docs/tutorial-first-rule.md](docs/tutorial-first-rule.md) walks one real rule (`VOLUME_NEGATIVE`) from the source to the pull request.
+1. **Choose** an [unassigned good first issue](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22) (they name the files to touch and the check to run), or a [help wanted](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22help+wanted%22) one once you know the repository. Good first issues are kept for people learning the project, so please don't solve them with an agent ([AI policy](AI_POLICY.md)). Read its latest comments and linked pull requests first. To add a rule, [docs/tutorial-first-rule.md](docs/tutorial-first-rule.md) walks one real rule (`VOLUME_NEGATIVE`) from the source to the pull request.
 2. **Claim** it (see [below](#claiming-an-issue)).
 3. **Fork, branch and change** the files the issue names. Anything larger than a small fix starts as an issue (rule proposal or feature request), so the approach is agreed before you write code.
 4. **Check** your change (see [Setup](#setup)), plus any check the issue names.
 5. **Open a pull request** against `main`, fill in the template, link the issue and paste the commands you ran with their results. A check you could not run is reported with its error, not ticked.
 
-Your first pull request's checks wait until a maintainer approves them (a GitHub default for first-time contributors). That says nothing about your change; push to the same branch rather than closing and reopening.
+Your first pull request's checks wait until a maintainer approves them (a GitHub default for first-time contributors). That says nothing about your change; push to the same branch rather than closing and reopening. If your pull request falls behind `main`, click "Update branch" on the pull request (or merge `main` into your branch); if you can't, say so and a maintainer will help.
 
 ## Setup
 
-Requires Node.js ≥ 22.12 and pnpm (see `engines` and `packageManager` in `package.json`).
+Developing here requires Node.js ≥ 22.13 and pnpm 11 (pnpm 11 needs Node.js 22.13; see `packageManager` in `package.json`). The published package itself supports Node.js 22.12 (see `engines`).
 
 ```bash
 pnpm install
@@ -31,7 +31,7 @@ Property tests (fast-check): how to run, replay and add them is in [docs/propert
 
 ## Claiming an issue
 
-Comment `/take` on the issue and a bot assigns it to you straight away, if nobody has it and you have fewer than two open issues assigned. If you can't continue, comment `/release`; that's completely fine, and it frees the issue for someone else. If, 7 days after the assignment, no open pull request of yours and none merged since the assignment mentions the issue, and you have not commented on the issue since, the bot may post one reminder comment. An assigned issue with no activity for two weeks may be offered to another contributor, after a ping. A pull request for an issue assigned to someone else waits for them.
+Comment `/take` on its own line, as the first word of your comment ("Taking this" or "I'd like to /take this" is not seen by the bot), and a bot assigns it to you straight away, if nobody has it and you have fewer than two open issues assigned. If you can't continue, comment `/release` the same way, on its own line as the first word of your comment; that's completely fine, and it frees the issue for someone else. If, 7 days after the assignment, no open pull request of yours and none merged since the assignment mentions the issue, and you have not commented on the issue since, the bot may post one reminder comment. An assigned issue with no activity for two weeks may be offered to another contributor, after a ping. A pull request for an issue assigned to someone else waits for them.
 
 ## Good first issues
 
@@ -44,7 +44,7 @@ An issue carries `good first issue` only if all of these hold:
 5. it is unclaimed: no assignee and no open pull request;
 6. a maintainer reviewed it in the last 30 days.
 
-Labels and their meanings are in [`.github/labels.tsv`](.github/labels.tsv). The kind of work (Task, Bug, Feature, Docs or Data) is the issue type, not a label.
+Labels and their meanings are in the shared label set, [`.github/labels.tsv` in pacocartones/.github](https://github.com/pacocartones/.github/blob/main/.github/labels.tsv), which is the source; this repository adds no labels of its own, and its [`.github/labels.tsv`](.github/labels.tsv) is a literal copy kept for the tests. The kind of work (Task, Bug, Feature, Docs or Data) is the issue type, not a label.
 
 ## The rule contract
 
@@ -86,7 +86,7 @@ A change users would notice adds a [changeset](https://github.com/changesets/cha
 
 ## Using AI
 
-AI help is welcome under the [AI policy](AI_POLICY.md). Replies in this repository's issues and pull requests are prepared by an AI agent working under the supervision of the repository owner.
+AI help is welcome under the [AI policy](AI_POLICY.md). Replies in this repository's issues and pull requests are prepared by an AI agent working under the direction of the maintainers.
 
 ## Review
 
@@ -102,10 +102,10 @@ By contributing you agree to follow the [Code of Conduct](https://github.com/pac
 
 **From a fork, none of this applies to you:** name your branch as you like, commit under any address. If an AI tool helped, say so with an `Assisted-by: <tool>/<model>` line (see [AI_POLICY.md](AI_POLICY.md)); please leave tool `Co-authored-by` lines out, because only people co-author; we may ask you to remove one before we merge. If you do not want your email in the public history, use your [GitHub noreply address](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address).
 
-For maintainers' branches and commits in this repository, the *Commit policy* workflow checks the branch name, the commit identity, AI attribution and the title of the maintainer's pull requests. All four rules come from the shared standard in pacocartones/.github: the reusable workflow [`commit-policy.yml`](https://github.com/pacocartones/.github/blob/f8d4c64dd3c19ea660870b2e7ae65c309e19bd04/.github/workflows/commit-policy.yml), pinned by commit and called with its defaults, which are the source of truth for the exact patterns. This link uses the same commit as the pin in `.github/workflows/commit-policy.yml`; when that pin moves, update the link in the same pull request. In short:
+For maintainers' branches and commits in this repository, the *Commit policy* workflow checks the branch name, the commit identity, AI attribution and the title of @pacocartones's pull requests. All four rules come from the shared standard in pacocartones/.github: the reusable workflow [`commit-policy.yml`](https://github.com/pacocartones/.github/blob/main/.github/workflows/commit-policy.yml), called with its defaults plus the second maintainer's commit identity (its `extra-identities` and `maintainer-patterns` inputs); the reusable is the source of truth for the exact patterns. Our caller pins it to the commit of a release tag of pacocartones/.github and names the tag in a comment; Dependabot proposes newer tags in one pull request. In short:
 
-- **Branch names:** `<type>/<short-slug>`, with types `feat`, `fix`, `docs`, `data`, `test`, `ci`, `chore`, `refactor` (example: `fix/sitemap-canonical`). The slug uses lowercase letters, digits and hyphens; dots are allowed only in a `vX.Y.Z` segment (`docs/pin-action-v1.8.0`, `chore/release-v1.9.0`), so `chore/release-1.9.0` is rejected. Release branches may also be `release/vX.Y.Z`. The name describes the change, not who made it. Shared exemptions, for branches a tool creates: `bot/*` (for example `bot/scoreboard`), `codex-security/arp_<32 lowercase hex>`, `changeset-release/main` and `gh-pages`; `dependabot/*` is exempt only when Dependabot opened the pull request. These are naming exceptions only; they do not exempt commits from the identity rule. Branches in forks are not checked.
-- **Pull request title:** a pull request opened by the maintainer has a Conventional Commits title with one of those types, for example `fix: stop retrying on 404`. Other authors' titles are not checked.
+- **Branch names:** `<type>/<short-slug>`, with types `feat`, `fix`, `docs`, `data`, `test`, `ci`, `chore`, `refactor` (example: `fix/sitemap-canonical`). The slug uses lowercase letters, digits and hyphens; dots are allowed only in a `vX.Y.Z` segment (`docs/pin-action-v1.8.0`, `chore/release-v1.9.0`), so `chore/release-1.9.0` is rejected. Release branches may also be `release/vX.Y.Z`. The name describes the change, not who made it. Shared exemptions, for branches a tool creates: `bot/*` (for example `bot/scoreboard`), `codex-security/arp_<32 lowercase hex>` and `changeset-release/main`; `dependabot/*` is exempt only when Dependabot opened the pull request. These are naming exceptions only; they do not exempt commits from the identity rule. Branches in forks are not checked.
+- **Pull request title:** a pull request opened by @pacocartones (the reusable's `maintainer-login`) has a Conventional Commits title with one of those types, for example `fix: stop retrying on 404`. Other authors' titles are not checked.
 - **Branch type and version:** `docs/`, `test/`, `ci/` and `chore/` carry no changeset; `fix/` is a patch; `feat/` is a minor (see [RELEASING.md](RELEASING.md), rules 1 and 9).
-- **Commit identity:** maintainer commits (including the part done by AI agents under the direction of the maintainer) use `Paco Cartones <253313177+pacocartones@users.noreply.github.com>` and carry no AI attribution trailers or footers.
+- **Commit identity:** maintainer commits (including the part done by AI agents under the direction of the maintainers) use the committing maintainer's name and noreply address, `Paco Cartones <253313177+pacocartones@users.noreply.github.com>` or `Leon Marcos <261010486+LeonMAG@users.noreply.github.com>`, and carry no AI attribution trailers or footers.
 - Merged and closed pull requests keep their commits; the branch in this repository is deleted afterwards.

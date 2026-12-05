@@ -12,8 +12,9 @@ import { check } from './support/config'
  * Properties of compare mode (src/compare/): `runCompareRules(a, b)` over the
  * compare corpus in src/compare/registry.ts.
  *
- * (a) identity, (b) robustness, (c) symmetry under swapping a and b, and
- * (d) defect injection per compare rule. See docs/property-tests.md.
+ * (a) identity, (b) robustness, (c) symmetry under swapping a and b,
+ * (d) defect injection per compare rule, and (e) the residual of a known
+ * sub-unit pair after rescaling. See docs/property-tests.md.
  */
 
 const COMPARE_RULE_IDS = new Set(compareRegistry.map((rule) => rule.meta.id))
@@ -239,10 +240,11 @@ const swapKeys = (evidence: Evidence, x: string, y: string): Evidence => {
  * - VOLUME_DIVERGENCE: max / min is symmetric; same median and worst date.
  * - DIVIDEND_MISMATCH, SPLIT_MISMATCH: reason missing_in_a <-> missing_in_b with amount_a <-> amount_b
  *   (ratio_a <-> ratio_b). See ONE_SIDED_REASONS below for their amount/ratio sub-case.
- * - CURRENCY_MISMATCH: compares the two labels and, for a sub-unit pair, the major/sub-unit ratio
- *   (orientation-free), so severity and reason are symmetric; reason currency_missing_a <->
- *   currency_missing_b, evidence currency_a <-> currency_b. Its observed_ratio is close_a / close_b, so
- *   swapping inverts it: see INVERTED_RATIO below.
+ * - CURRENCY_MISMATCH: compares the two labels and, for a sub-unit pair, the major/sub-unit ratio and the
+ *   median gap after rescaling (both orientation-free), so severity and reason are symmetric; reason
+ *   currency_missing_a <-> currency_missing_b and currency_invalid_a <-> currency_invalid_b (the other
+ *   reasons, sub_unit_residual included, name no side), evidence currency_a <-> currency_b. Its
+ *   observed_ratio is close_a / close_b, so swapping inverts it: see INVERTED_RATIO below.
  */
 const SWAP: Record<string, (evidence: Evidence) => Evidence> = {
   SYMBOL_MISMATCH: (e) => swapKeys(e, 'symbol_a', 'symbol_b'),
@@ -261,6 +263,8 @@ function swapReason(evidence: Evidence): Evidence {
     missing_in_b: 'missing_in_a',
     currency_missing_a: 'currency_missing_b',
     currency_missing_b: 'currency_missing_a',
+    currency_invalid_a: 'currency_invalid_b',
+    currency_invalid_b: 'currency_invalid_a',
   }[String(evidence.reason)]
   return reason === undefined ? evidence : { ...evidence, reason }
 }
@@ -290,11 +294,11 @@ function assertInvertedRatios(id: string, forward: Finding[], backward: Finding[
 
 /**
  * The `amount_differs` / `ratio_differs` occurrences of DIVIDEND_MISMATCH and
- * SPLIT_MISMATCH are found once per matched pair, and the evidence's exDate is
- * the a-side event's, so swapping a and b can move `where.date`. The matching
- * is one-to-one and does not depend on the argument order
- * (src/compare/match-corporate-actions.ts), so they are compared as unordered
- * value pairs, on every pair.
+ * SPLIT_MISMATCH are found once per matched pair, and `exDate` and `where.date`
+ * are the a-side event's (the b side's is in `exDate_b` when it differs), so
+ * swapping a and b can move `where.date`. The matching is one-to-one and does
+ * not depend on the argument order (src/compare/match-corporate-actions.ts), so
+ * they are compared as unordered pairs of (value, ex-date) sides, on every pair.
  */
 const ONE_SIDED_REASONS = new Set(['amount_differs', 'ratio_differs'])
 
@@ -303,11 +307,16 @@ function key(finding: Finding, evidence: Evidence = finding.evidence ?? {}): str
   const sorted = Object.fromEntries(Object.entries(evidence).sort(([x], [y]) => x.localeCompare(y)))
   return JSON.stringify([finding.severity, finding.where?.date ?? null, sorted])
 }
-/** amount_differs / ratio_differs as an unordered pair of values (the exDate is the a-side one). */
+/**
+ * amount_differs / ratio_differs as an unordered pair of (value, ex-date) sides: swapping a and b
+ * swaps the two sides. The a side's date is `exDate`; the b side's is `exDate_b` or, if absent, `exDate`.
+ */
 function unorderedKey(finding: Finding): string {
   const e = finding.evidence ?? {}
   const values = e.reason === 'amount_differs' ? [e.amount_a, e.amount_b] : [e.ratio_a, e.ratio_b]
-  return JSON.stringify([e.reason, (values as number[]).sort((x, y) => x - y)])
+  const sides = [[values[0], e.exDate], [values[1], e.exDate_b ?? e.exDate]] as Array<[number, string]>
+  sides.sort(([x, dateX], [y, dateY]) => x - y || String(dateX).localeCompare(String(dateY)))
+  return JSON.stringify([e.reason, sides])
 }
 
 function assertSymmetric(a: MarketDataSet, b: MarketDataSet): void {
@@ -336,6 +345,27 @@ describe('(c) symmetry: compare(b, a) is compare(a, b) with the sides swapped', 
 
   it('the amount and ratio mismatches are symmetric on perturbed pairs, with close events left in', () => {
     check(fc.property(perturbedPair, ([a, b]) => assertSymmetric(a, b)))
+  })
+
+  // The generators never produce a label the schema rejects, so without this nothing exercises the
+  // currency_invalid_a <-> currency_invalid_b mapping.
+  it('pairs where only a, only b or both carry a label the schema rejects', () => {
+    const invalid = fc.constantFrom('usd', 'USDX', 'US D', 'GBp.', 'Q.Z-X')
+    const valid = fc.option(fc.constantFrom('USD', 'GBP', 'GBX', 'GBp'), { nil: undefined })
+    const labels = fc.oneof(
+      fc.tuple(invalid, valid),
+      fc.tuple(valid, invalid),
+      fc.tuple(invalid, invalid),
+    )
+    check(
+      fc.property(anyPair, labels, ([a, b], [currencyA, currencyB]) => {
+        const withLabel = (data: MarketDataSet, currency: string | undefined): MarketDataSet => {
+          const { currency: _dropped, ...rest } = data
+          return currency === undefined ? rest : { ...rest, currency }
+        }
+        assertSymmetric(withLabel(a, currencyA), withLabel(b, currencyB))
+      }),
+    )
   })
 
   it('every compare rule is covered by the symmetry map', () => {
@@ -570,5 +600,71 @@ describe('(d) injecting one defect into a clean pair makes the matching compare 
 
   it('covers every compare rule', () => {
     expect(new Set(COMPARE_DEFECTS.map((defect) => defect.rule))).toEqual(COMPARE_RULE_IDS)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// (e) Known sub-unit pairs: the gap left after rescaling
+// ---------------------------------------------------------------------------
+
+describe('(e) CURRENCY_MISMATCH on a known sub-unit pair measures the gap left after rescaling', () => {
+  // WHY: the sub-unit side is the major-unit series x factor (100) x (1 + e), one e for the whole series,
+  // so every shared date has the same gap after dividing by 100: |e| / (1 + e) for e > 0, |e| for e < 0
+  // (CLOSE_DIVERGENCE's formula, which the rule uses). The ratio is 100 x (1 + e), within scaleTolerance
+  // (0.2) for |e| <= 0.15, so the verdict depends only on that gap against residualTolerance (0.005):
+  // |e| <= 0.004 gives at most 0.4 %, e in [0.006, 0.15] at least 0.596 %. e stays at least 0.001 away
+  // from the threshold, far above the floating-point error of the logs of cleanDataset's closes (positive,
+  // finite, starting between 20 and 1 000), so the generated closes need no range restriction here.
+  const currencyMismatch = ruleById('CURRENCY_MISMATCH')
+  const PAIRS = [
+    ['GBX', 'GBP'],
+    ['ZAC', 'ZAR'],
+    ['ILA', 'ILS'],
+  ] as const
+  const pair = fc.constantFrom(...PAIRS)
+  // cleanDataset: consecutive weekdays, so at least 5 distinct UTC days (minSharedDates).
+  const series = cleanDataset({ minBars: 5, maxBars: 40 })
+
+  /** [major, sub-unit] datasets: the sub-unit side is every price x 100 x (1 + e); high and low stay consistent. */
+  function subUnitPair(clean: MarketDataSet, [subUnit, major]: readonly [string, string], e: number): [MarketDataSet, MarketDataSet] {
+    const k = 100 * (1 + e)
+    return [
+      { ...clean, source: 'major-feed', currency: major },
+      { ...clean, source: 'sub-unit-feed', currency: subUnit, bars: clean.bars.map((bar) => scaleBar(bar, k)) },
+    ]
+  }
+
+  /** The rule's own finding in both argument orders (other compare rules may also report). */
+  function bothOrders(major: MarketDataSet, subUnit: MarketDataSet): [Finding, Finding] {
+    const forward = occurrencesOf(currencyMismatch, major, subUnit)
+    const backward = occurrencesOf(currencyMismatch, subUnit, major)
+    expect(forward).toHaveLength(1)
+    expect(backward).toHaveLength(1)
+    return [forward[0]!, backward[0]!]
+  }
+
+  it('|e| up to 0.004: one info sub_unit_pair, in both argument orders', () => {
+    check(
+      fc.property(series, pair, fc.double({ min: -0.004, max: 0.004, noNaN: true }), (clean, labels, e) => {
+        for (const finding of bothOrders(...subUnitPair(clean, labels, e))) {
+          expect(finding.severity).toBe('info')
+          expect(finding.evidence?.reason).toBe('sub_unit_pair')
+        }
+      }),
+    )
+  })
+
+  it('|e| from 0.006 to 0.15, either sign: one sub_unit_residual with the configured severity and the same residual in both orders', () => {
+    const e = fc.tuple(fc.constantFrom(-1, 1), fc.double({ min: 0.006, max: 0.15, noNaN: true })).map(([sign, size]) => sign * size)
+    check(
+      fc.property(series, pair, e, (clean, labels, residual) => {
+        const [forward, backward] = bothOrders(...subUnitPair(clean, labels, residual))
+        for (const finding of [forward, backward]) {
+          expect(finding.severity).toBe(currencyMismatch.meta.severity)
+          expect(finding.evidence?.reason).toBe('sub_unit_residual')
+        }
+        expect(forward.evidence?.median_residual_pct).toBe(backward.evidence?.median_residual_pct)
+      }),
+    )
   })
 })

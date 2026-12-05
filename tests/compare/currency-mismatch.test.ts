@@ -180,25 +180,217 @@ describe('CURRENCY_MISMATCH (synthetic data)', () => {
     const at = (k: number, params: Record<string, number> = {}) =>
       only(dataset('feed-a', scaled(PENCE, 100 * k), 'GBX'), dataset('feed-b', PENCE, 'GBP'), params)
 
+    // Inside scaleTolerance, a rescaled ratio this far from 1 is a residual gap above residualTolerance.
     it.each([
-      [1.19, 'info'],
-      [1.21, 'warning'],
-      [0.81, 'info'],
-      [0.79, 'warning'],
-    ])('rescaled ratio %f gives %s', (k, severity) => {
-      expect(at(k).severity).toBe(severity)
+      [1.19, 'sub_unit_residual'],
+      [1.21, 'sub_unit_label_conflict'],
+      [0.81, 'sub_unit_residual'],
+      [0.79, 'sub_unit_label_conflict'],
+    ])('rescaled ratio %f gives %s', (k, reason) => {
+      expect(at(k).severity).toBe('warning')
+      expect(at(k).evidence?.reason).toBe(reason)
     })
 
     it('80× and 120× are inside, 79× and 121× outside', () => {
-      expect(at(0.8).severity).toBe('info')
-      expect(at(1.2).severity).toBe('info')
+      expect(at(0.8).evidence?.reason).toBe('sub_unit_residual')
+      expect(at(1.2).evidence?.reason).toBe('sub_unit_residual')
       expect(at(0.79).evidence?.reason).toBe('sub_unit_label_conflict')
       expect(at(1.21).evidence?.reason).toBe('sub_unit_label_conflict')
     })
 
     it('honours a configured scaleTolerance', () => {
-      expect(at(1.1).severity).toBe('info')
+      expect(at(1.1).evidence?.reason).toBe('sub_unit_residual')
       expect(at(1.1, { scaleTolerance: 0.05 }).evidence?.reason).toBe('sub_unit_label_conflict')
+    })
+  })
+
+  describe('gap left after rescaling a sub-unit pair (residualTolerance, default 0.005)', () => {
+    const SUB_UNIT_PAIRS = [
+      ['GBX', 'GBP'],
+      ['ZAC', 'ZAR'],
+      ['ILA', 'ILS'],
+    ] as const
+    /** Major-unit closes around 4.80, so two-decimal rounding stays well below 0.5%. */
+    const MAJOR = scaled(PENCE, 0.01)
+    /** Sub-unit closes: k(i) × 100 × the major close on date i. */
+    const subUnitCloses = (k: (i: number) => number, major: number[] = MAJOR) => major.map((close, i) => close * 100 * k(i))
+    const constant = (k: number) => () => k
+
+    // Each case runs for the three pairs and both argument orders: sub-unit side first, then major side first.
+    const cases = SUB_UNIT_PAIRS.flatMap(([subUnit, major]) => [
+      { subUnit, major, subFirst: true },
+      { subUnit, major, subFirst: false },
+    ])
+    const run = (
+      { subUnit, major, subFirst }: (typeof cases)[number],
+      subCloses: number[],
+      majorCloses: number[] = MAJOR,
+      params: Record<string, number> = {},
+      severity?: 'critical' | 'warning' | 'info',
+    ): Finding => {
+      const sub = dataset('feed-sub', subCloses, subUnit)
+      const maj = dataset('feed-major', majorCloses, major)
+      const [a, b] = subFirst ? [sub, maj] : [maj, sub]
+      const context = ctxFor(a, b, params)
+      if (severity !== undefined) context.config.severity = severity
+      const findings = currencyMismatch.check(a, b, context)
+      expect(findings).toHaveLength(1)
+      return findings[0]!
+    }
+    const label = (c: (typeof cases)[number]) => `${c.subUnit}/${c.major}, ${c.subFirst ? 'sub-unit' : 'major'} side first`
+
+    describe.each(cases.map((c) => [label(c), c] as const))('%s', (_name, pair) => {
+      it('residual 0: info sub_unit_pair, evidence as before, explanation says the gap is within residualTolerance', () => {
+        const finding = run(pair, subUnitCloses(constant(1)))
+        expect(finding.severity).toBe('info')
+        expect(finding.action).toBe('review')
+        expect(finding.evidence).toEqual({
+          reason: 'sub_unit_pair',
+          currency_a: pair.subFirst ? pair.subUnit : pair.major,
+          currency_b: pair.subFirst ? pair.major : pair.subUnit,
+          expected_factor: 100,
+          observed_ratio: pair.subFirst ? 100 : 0.01,
+          shared_dates: 15,
+        })
+        expect(finding.explanation).toContain('Divide feed-sub by 100 before comparing')
+        expect(finding.explanation).toContain('the median gap between the closes is within residualTolerance 0.005')
+        expect(finding.explanation).toContain('single dates are not compared')
+      })
+
+      it('just below 0.5% (0.49%): info sub_unit_pair', () => {
+        const finding = run(pair, subUnitCloses(constant(1 / (1 - 0.0049))))
+        expect(finding).toMatchObject({ severity: 'info', evidence: { reason: 'sub_unit_pair' } })
+        expect(finding.evidence).not.toHaveProperty('median_residual_pct')
+      })
+
+      it('just above 0.5% (0.51%): warning sub_unit_residual with the median residual in percent', () => {
+        const finding = run(pair, subUnitCloses(constant(1 / (1 - 0.0051))))
+        expect(finding).toMatchObject({ severity: 'warning', action: 'flag' })
+        expect(finding.evidence).toEqual({
+          reason: 'sub_unit_residual',
+          currency_a: pair.subFirst ? pair.subUnit : pair.major,
+          currency_b: pair.subFirst ? pair.major : pair.subUnit,
+          expected_factor: 100,
+          observed_ratio: expect.any(Number),
+          shared_dates: 15,
+          median_residual_pct: 0.51,
+        })
+        expect(finding.explanation).toContain('The labels match the ×100 factor')
+        expect(finding.explanation).toContain('after dividing feed-sub by 100 the closes still differ by a median of 0.51%')
+      })
+
+      it('median ratio exactly the factor, dates alternating 2% above and below it: reported', () => {
+        // 14 dates, 7 at ×1.02 and 7 at ÷1.02: the median log ratio is the factor's, every date is ~2% off.
+        const major = MAJOR.slice(0, 14)
+        const finding = run(pair, subUnitCloses((i) => (i % 2 === 0 ? 1.02 : 1 / 1.02), major), major)
+        expect(finding.evidence?.observed_ratio).toBe(pair.subFirst ? 100 : 0.01)
+        expect(finding.evidence).toMatchObject({ reason: 'sub_unit_residual', shared_dates: 14 })
+        expect(finding.evidence?.median_residual_pct).toBeCloseTo(1.961, 3)
+      })
+
+      it('about 17% (inside scaleTolerance): warning sub_unit_residual', () => {
+        const finding = run(pair, subUnitCloses(constant(1.2)))
+        expect(finding.severity).toBe('warning')
+        expect(finding.evidence).toMatchObject({ reason: 'sub_unit_residual', median_residual_pct: 16.667 })
+      })
+
+      it('outside scaleTolerance: still sub_unit_label_conflict, with no residual', () => {
+        const finding = run(pair, subUnitCloses(constant(1.3)))
+        expect(finding.evidence?.reason).toBe('sub_unit_label_conflict')
+        expect(finding.evidence).not.toHaveProperty('median_residual_pct')
+      })
+
+      it('honours a configured residualTolerance', () => {
+        const closes = subUnitCloses(constant(1.02))
+        expect(run(pair, closes).evidence?.reason).toBe('sub_unit_residual')
+        expect(run(pair, closes, MAJOR, { residualTolerance: 0.03 })).toMatchObject({
+          severity: 'info',
+          evidence: { reason: 'sub_unit_pair' },
+        })
+        expect(run(pair, closes, MAJOR, { residualTolerance: 0.03 }).explanation).toContain('within residualTolerance 0.03')
+      })
+
+      it('a close of zero, or a missing one, is skipped on both the ratio and the residual', () => {
+        // Dates 0-2: a zero, NaN and negative close on the sub-unit side, a 50% gap if they counted.
+        const sub = subUnitCloses(constant(1)).map((close, i) => [0, Number.NaN, -1][i] ?? close)
+        const finding = run(pair, sub)
+        expect(finding).toMatchObject({ severity: 'info', evidence: { reason: 'sub_unit_pair', shared_dates: 12 } })
+        // A date missing on one side is not shared at all.
+        const shortMajor = MAJOR.slice(0, 10)
+        expect(run(pair, subUnitCloses(constant(1)), shortMajor).evidence).toMatchObject({ reason: 'sub_unit_pair', shared_dates: 10 })
+      })
+
+      it('extreme closes: the residual stays finite', () => {
+        for (const level of [1e-300, 1e300]) {
+          const major = MAJOR.map((close) => close * level)
+          const inTolerance = run(pair, subUnitCloses(constant(1), major), major)
+          expect(inTolerance.evidence?.reason).toBe('sub_unit_pair')
+          const off = run(pair, subUnitCloses(constant(1.1), major), major)
+          expect(off.evidence?.reason).toBe('sub_unit_residual')
+          expect(off.evidence?.median_residual_pct).toBeCloseTo(9.091, 3)
+        }
+        // Sub-unit closes near the largest double and the smallest subnormal.
+        const huge = run(pair, MAJOR.map(() => Number.MAX_VALUE), MAJOR.map(() => Number.MAX_VALUE / 100 / 1.1))
+        expect(huge.evidence?.median_residual_pct).toBeCloseTo(9.091, 3)
+        const tiny = run(pair, MAJOR.map(() => Number.MIN_VALUE * 100), MAJOR.map(() => Number.MIN_VALUE))
+        expect(Number.isFinite(tiny.evidence?.median_residual_pct ?? 0)).toBe(true)
+      })
+
+      it('a severity override applies to the residual finding, not to the info', () => {
+        expect(run(pair, subUnitCloses(constant(1.02)), MAJOR, {}, 'critical')).toMatchObject({
+          severity: 'critical',
+          action: 'block',
+          evidence: { reason: 'sub_unit_residual' },
+        })
+        expect(run(pair, subUnitCloses(constant(1)), MAJOR, {}, 'critical').severity).toBe('info')
+      })
+    })
+
+    it('the same verdict and residual whichever side is a', () => {
+      for (const k of [1, 1.004, 1.006, 1.2, 0.85]) {
+        const sub = dataset('feed-sub', subUnitCloses(constant(k)), 'GBX')
+        const maj = dataset('feed-major', MAJOR, 'GBP')
+        const forward = only(sub, maj)
+        const backward = only(maj, sub)
+        expect(backward.severity).toBe(forward.severity)
+        expect(backward.evidence?.reason).toBe(forward.evidence?.reason)
+        expect(backward.evidence?.median_residual_pct).toBe(forward.evidence?.median_residual_pct)
+      }
+    })
+
+    it('the price rules still stand down: one CURRENCY_MISMATCH warning, no CLOSE_DIVERGENCE', () => {
+      const findings = runCompareRules(dataset('feed-sub', subUnitCloses(constant(1.05)), 'GBX'), dataset('feed-major', MAJOR, 'GBP'))
+      expect(rulesOf(findings)).toEqual(['CURRENCY_MISMATCH'])
+      expect(findings[0]).toMatchObject({ severity: 'warning', evidence: { reason: 'sub_unit_residual' } })
+    })
+
+    describe('a direct caller whose params predate residualTolerance (only scaleTolerance and minSharedDates)', () => {
+      const legacyParams = { scaleTolerance: 0.2, minSharedDates: 5 }
+      const runWith = (subCloses: number[], params: Record<string, number> | undefined): Finding[] => {
+        const sub = dataset('feed-sub', subCloses, 'GBX')
+        const maj = dataset('feed-major', MAJOR, 'GBP')
+        const context = ctxFor(sub, maj)
+        if (params !== undefined) context.config.params = params
+        return currencyMismatch.check(sub, maj, context)
+      }
+
+      it('(a) a residual above 0.5%: the same sub_unit_residual finding as with the default params', () => {
+        const closes = subUnitCloses(constant(1.02))
+        const legacy = runWith(closes, legacyParams)
+        expect(legacy).toEqual(runWith(closes, undefined))
+        expect(legacy).toHaveLength(1)
+        expect(legacy[0]!.evidence?.reason).toBe('sub_unit_residual')
+        expect(legacy[0]!.explanation).not.toContain('undefined')
+      })
+
+      it('(b) a residual within 0.5%: the same finding as with the default params', () => {
+        const closes = subUnitCloses(constant(1.002))
+        const legacy = runWith(closes, legacyParams)
+        expect(legacy).toEqual(runWith(closes, undefined))
+        expect(legacy).toHaveLength(1)
+        expect(legacy[0]!.evidence?.reason).toBe('sub_unit_pair')
+        expect(legacy[0]!.explanation).not.toContain('undefined')
+      })
     })
   })
 
@@ -221,6 +413,73 @@ describe('CURRENCY_MISMATCH (synthetic data)', () => {
     it('5 shared dates are enough to measure the ratio', () => {
       const five = PENCE.slice(0, 5)
       expect(only(dataset('feed-a', five, 'GBX'), dataset('feed-b', scaled(five, 0.01), 'GBP')).severity).toBe('info')
+    })
+
+    it.each([
+      ['GBX', 'GBP'],
+      ['ZAC', 'ZAR'],
+      ['ILA', 'ILS'],
+    ])('%s/%s with zero shared dates: info sub_unit_pair (both orders), next to the INSUFFICIENT_OVERLAP critical', (subUnit, major) => {
+      const sub = dataset('feed-a', PENCE, subUnit)
+      const maj: MarketDataSet = { ...dataset('feed-b', scaled(PENCE, 0.01), major), bars: bars(scaled(PENCE, 0.01), '2025-01-01') }
+      for (const [a, b] of [[sub, maj], [maj, sub]] as const) {
+        const finding = only(a, b)
+        expect(finding.severity).toBe('info')
+        expect(finding.evidence).toMatchObject({ reason: 'sub_unit_pair', observed_ratio: null })
+        const findings = runCompareRules(a, b)
+        expect(findings.map((f) => [f.rule, f.severity]).sort()).toEqual([
+          ['CURRENCY_MISMATCH', 'info'],
+          ['INSUFFICIENT_OVERLAP', 'critical'],
+        ])
+      }
+    })
+
+    it('a sub-unit pair with 4 shared dates keeps the warning in both orders', () => {
+      for (const [subUnit, major] of [['GBX', 'GBP'], ['ZAC', 'ZAR'], ['ILA', 'ILS']]) {
+        const sub = dataset('feed-a', four, subUnit)
+        const maj = dataset('feed-b', scaled(four, 0.01), major)
+        expect(only(sub, maj)).toMatchObject({ severity: 'warning', evidence: { reason: 'sub_unit_pair', observed_ratio: null } })
+        expect(only(maj, sub)).toMatchObject({ severity: 'warning', evidence: { reason: 'sub_unit_pair', observed_ratio: null } })
+      }
+    })
+
+    it('one usable shared date (the others have no positive close) keeps the warning', () => {
+      const closes = [480.5, 0, 0, 0, 0, 0]
+      const finding = only(dataset('feed-a', closes, 'GBX'), dataset('feed-b', scaled(closes, 0.01), 'GBP'))
+      expect(finding).toMatchObject({ severity: 'warning', evidence: { reason: 'sub_unit_pair', observed_ratio: null } })
+    })
+
+    it('no shared date at all: the text says the two series share no date, severity and evidence unchanged', () => {
+      const sub = dataset('feed-a', PENCE, 'GBX')
+      const maj: MarketDataSet = { ...dataset('feed-b', scaled(PENCE, 0.01), 'GBP'), bars: bars(scaled(PENCE, 0.01), '2025-01-01') }
+      for (const [a, b] of [[sub, maj], [maj, sub]] as const) {
+        const finding = only(a, b)
+        expect(finding.severity).toBe('info')
+        expect(finding.evidence).toEqual({
+          reason: 'sub_unit_pair',
+          currency_a: a.currency,
+          currency_b: b.currency,
+          expected_factor: 100,
+          observed_ratio: null,
+        })
+        expect(finding.explanation).toBe(
+          `${a.source} labels NWG.L in ${a.currency} and ${b.source} in ${b.currency}, a known sub-unit pair ` +
+            '(1 GBP = 100 GBX), but the two series share no date, so whether the closes are scaled as the labels ' +
+            'say cannot be checked. Divide feed-a by 100 and verify the overlap before comparing.',
+        )
+        expect(finding.explanation).not.toContain('only 0 shared date(s)')
+      }
+    })
+
+    it('shared dates, none with positive closes on both sides: the text is unchanged ("only 0 shared date(s)")', () => {
+      const closes = [0, Number.NaN, -1, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]
+      const finding = only(dataset('feed-a', closes, 'GBX'), dataset('feed-b', scaled(closes, 0.01), 'GBP'))
+      expect(finding).toMatchObject({ severity: 'warning', evidence: { reason: 'sub_unit_pair', observed_ratio: null } })
+      expect(finding.explanation).toBe(
+        'feed-a labels NWG.L in GBX and feed-b in GBP, a known sub-unit pair (1 GBP = 100 GBX), but only 0 shared ' +
+          'date(s) have positive closes on both sides (minimum 5), so whether the closes are scaled as the labels say ' +
+          'cannot be checked. Divide feed-a by 100 and verify the overlap before comparing.',
+      )
     })
 
     it('dates without a positive close on both sides do not count', () => {
