@@ -21,14 +21,16 @@ const callers = readdirSync(dir)
   )
 
 describe('shared workflow pins', () => {
-  it('finds the six callers of pacocartones/.github', () => {
-    expect(callers.map(({ where }) => where.split(':')[0]), `six callers expected; ${FIX}`).toEqual([
+  it('finds the eight callers of pacocartones/.github', () => {
+    expect(callers.map(({ where }) => where.split(':')[0]), `eight callers expected; ${FIX}`).toEqual([
       'ai-footer.yml',
+      'ai-trailer-alert.yml',
       'codeql.yml',
       'commit-policy.yml',
       'not-blocked.yml',
       'pr-description.yml',
       'release-reason.yml',
+      'scorecard.yml',
     ])
   })
 

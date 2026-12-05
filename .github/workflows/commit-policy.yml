@@ -29,7 +29,7 @@ jobs:
     name: branch rule
     permissions:
       contents: read
-    uses: pacocartones/.github/.github/workflows/commit-policy.yml@580612273d5b1e41d9c82a6d5d4062996a3d79b8 # v1.3.0
+    uses: pacocartones/.github/.github/workflows/commit-policy.yml@bee3d73e5e042959228ebedc9bccf69dd6cef861 # v2.1.0
     with:
       # The second maintainer's verified commit identity (GitHub noreply), so their commits are checked as maintainer commits.
       extra-identities: |

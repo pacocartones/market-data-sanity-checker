@@ -1,5 +1,9 @@
 name: OpenSSF Scorecard
 
+# Thin caller: the analysis lives in pacocartones/.github (docs: its README, "scorecard-analysis"),
+# which publishes the results to the Scorecard API (badge and public API) and uploads the SARIF to
+# code scanning. It runs only on the default branch. Pinned to the commit of a release tag of
+# pacocartones/.github; Dependabot moves it with the other callers.
 on:
   # Weekly, plus every push to main, so the public score follows the repository.
   schedule:
@@ -10,33 +14,19 @@ on:
   branch_protection_rule:
   workflow_dispatch:
 
-# Read-only at workflow level; the Scorecard job gets the two write scopes it needs.
-# Publishing requires no top-level env, defaults or write permissions.
-permissions: read-all
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Nothing at the top: the Scorecard API rejects results from a workflow with top-level write
+# permissions, env or defaults. The job grants only what the analysis needs.
+permissions: {}
 
 jobs:
-  analysis:
-    name: Scorecard analysis
-    runs-on: ubuntu-latest
+  scorecard:
     permissions:
       # Upload the SARIF results to code scanning.
       security-events: write
       # OIDC token that authenticates the published results (badge and public API).
       id-token: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Run Scorecard
-        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
-        with:
-          results_file: results.sarif
-          results_format: sarif
-          publish_results: true
-
-      - name: Upload results to code scanning
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          sarif_file: results.sarif
+    uses: pacocartones/.github/.github/workflows/scorecard-analysis.yml@bee3d73e5e042959228ebedc9bccf69dd6cef861 # v2.1.0
