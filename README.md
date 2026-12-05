@@ -434,6 +434,8 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 | `SPLIT_RATIO_IMPROBABLE` | warning / info | Split ratio extreme or 1:1; near-1 ratios flagged as probable spin-offs (info) |
 | `CORPORATE_ACTION_MISSING_FROM_FACTOR` | warning | Prices adjusted (factor < 1) with no dividend/split registered to explain it |
 
+Rules that compare a dividend amount with prices read it in the unit of the price series; convert amounts given in another unit (pounds on a pence series, for example) before checking.
+
 ### Fundamentals (4)
 
 | Rule | Severity | What it catches |
