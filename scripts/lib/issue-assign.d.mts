@@ -6,6 +6,8 @@ export const messages: {
   limit(author: string, open: number): string
   assigned(author: string): string
   released(author: string): string
+  notYours(author: string): string
+  alreadyYours(author: string): string
 }
 export function parseCommand(body: unknown): '/take' | '/release' | null
 export interface DatedIssue { number: number; assignedAt: string; eventId: number }

@@ -106,10 +106,12 @@ describe('/take and /release', () => {
     expect(gh.comments[1]).toEqual({ issue: 1, body: '@bob this issue is already assigned to @alice. Any other issue labelled `good first issue` without an assignee is free.' })
   })
 
-  it('is silent when the author already has the issue', async () => {
+  it('a repeated /take by the assignee gets one reply saying the issue is already theirs', async () => {
     const gh = new FakeGitHub().add(1, { assignees: ['alice'] })
     expect(await take(gh, 1, 'alice')).toBe('take: already assigned to the author')
-    expect(gh.comments).toEqual([])
+    expect(gh.issues.get(1)!.assignees).toEqual(['alice'])
+    expect(gh.comments).toEqual([{ issue: 1, body: "@alice this issue is already assigned to you. If you can't continue, comment `/release`." }])
+    expect(gh.calls.filter((c) => c.startsWith('list '))).toEqual([])
   })
 
   it('a third /take is refused, and works after a /release', async () => {
@@ -124,11 +126,13 @@ describe('/take and /release', () => {
     expect(gh.assignedTo('alice')).toEqual([2, 3])
   })
 
-  it('/release by someone who does not have the issue does nothing', async () => {
+  it('/release by someone who does not have the issue leaves the assignment and gets one reply saying so', async () => {
     const gh = new FakeGitHub().add(1, { assignees: ['alice'] })
     expect(await take(gh, 1, 'bob', '/release')).toBe('release: not assigned')
     expect(gh.issues.get(1)!.assignees).toEqual(['alice'])
-    expect(gh.comments).toEqual([])
+    expect(gh.removed).toEqual([])
+    expect(gh.comments).toEqual([{ issue: 1, body: "@bob this issue isn't assigned to you, so there was nothing to release." }])
+    expect(gh.calls.filter((c) => c.startsWith('list '))).toEqual([])
   })
 
   it('a person over the limit by a maintainer keeps those issues', async () => {
