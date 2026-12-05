@@ -73,7 +73,7 @@ jobs:
           # pnpm 11 does the OIDC token exchange itself (pnpm CHANGELOG 11.0.7;
           # it calls the registry's /-/npm/v1/oidc/token/exchange endpoint),
           # so this is belt and braces rather than a hard requirement.
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Build dist/ upfront: publishing happens inside the changesets step below.
