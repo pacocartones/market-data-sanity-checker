@@ -9,7 +9,7 @@ export const EVENT_RETRY_MS = 2000
 
 export const messages = {
   alreadyAssigned: (author, assignee) =>
-    `@${author} this issue is already assigned to @${assignee}. Any other issue labelled \`good first issue\` without an assignee is free.`,
+    `@${author} this issue is already assigned to @${assignee}. Any other open issue without an assignee is free.`,
   limit: (author, open) =>
     `@${author} you already have ${open} open issues assigned. Finish or /release one of them first.`,
   assigned: (author) =>
