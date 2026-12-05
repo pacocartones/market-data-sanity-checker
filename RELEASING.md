@@ -31,14 +31,20 @@ standard applies to the pacocartones account's other public repositories.
 8. **Verification:** npm packages are published from CI with provenance (trusted publishing);
    the notes say how to check it.
 9. **Cadence:** changesets accumulate in the `changeset-release/main` pull request; merging a
-   pull request is not releasing. A release is cut only when one of these holds: (a) a fix for a
-   bug users are hitting, or a security fix: release soon, the same day if needed; (b) a milestone
-   of the roadmap is reached; (c) at least 14 days since the last release, with at least one minor
-   change users would notice. Never two releases on the same day except under (a). The approval
-   request for the `release` environment names which of (a), (b) or (c) applies; with none, no
-   approval is asked.
-   **Current state:** the 1.7.x freeze was lifted on 2026-11-27 for the 1.8.0 security release;
-   the calibration milestone (calibration against two sources) is now 1.9.0.
+   pull request is not releasing. Each minor or major version has a
+   [milestone](https://github.com/pacocartones/market-data-sanity-checker/milestones) named
+   `vX.Y.Z` with the pull requests and issues it ships. A release is cut only when one of these
+   holds: (a) a fix for a bug users are hitting, or a security fix: a patch, released soon, the
+   same day if needed, in a milestone of its own named after that patch; (b) the version's
+   milestone is complete (every pull request in it merged, every issue in it closed or moved to a
+   later milestone); (c) 30 days since the last release, with changes users would notice merged
+   and not yet released: the version rule 1 gives, in the milestone of that version (one named
+   after it, if it is a patch); then a release goes out. Never two releases on the same day
+   except under (a). Once the last changeset of the release
+   is merged and before the Version Packages pull request merges, the maintainer adds it to its
+   milestone and adds a line `Release reason: (a)`, `(b)` or `(c)` to its body (changesets rewrites
+   the body on every push to `main`, so add the line last); the *Release reason* check fails without both. The approval request for the `release`
+   environment names the same reason; with none, no approval is asked.
 10. **GitHub Marketplace:** the Action is listed from a release; a maintainer ticks
     "Publish this Action to the GitHub Marketplace" on that release in the web interface.
 11. **0.x, 1.0 and 2.0:** **0.x** may change its interface in a minor version, said in the notes
