@@ -15,6 +15,8 @@ export const messages = {
   assigned: (author) =>
     `@${author} assigned to you. If you can't continue, comment \`/release\`; an assigned issue with no activity for two weeks may be offered to someone else after a ping.`,
   released: (author) => `@${author} released, thanks for saying so. The issue is free again.`,
+  notYours: (author) => `@${author} this issue isn't assigned to you, so there was nothing to release.`,
+  alreadyYours: (author) => `@${author} this issue is already assigned to you. If you can't continue, comment \`/release\`.`,
 }
 
 /** The command is the first word of the first line, in any case; anything else is not a command. */
@@ -71,13 +73,19 @@ export async function handleComment({ issue, author, body }, gh, { pause = sleep
   const mine = assignees.some((a) => sameLogin(a, author))
 
   if (command === '/release') {
-    if (!mine) return 'release: not assigned'
+    if (!mine) {
+      await gh.comment(issue, messages.notYours(author))
+      return 'release: not assigned'
+    }
     await gh.removeAssignee(issue, author)
     await gh.comment(issue, messages.released(author))
     return 'released'
   }
 
-  if (mine) return 'take: already assigned to the author'
+  if (mine) {
+    await gh.comment(issue, messages.alreadyYours(author))
+    return 'take: already assigned to the author'
+  }
   if (assignees.length > 0) {
     await gh.comment(issue, messages.alreadyAssigned(author, assignees[0]))
     return 'take: assigned to someone else'
