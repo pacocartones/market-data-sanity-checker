@@ -25,9 +25,6 @@ permissions: {}
 
 jobs:
   analyze:
-    # Code scanning needs GitHub Advanced Security, unavailable on private repos
-    # on the free plan — the job activates itself when the repo goes public.
-    if: ${{ github.event.repository.visibility == 'public' }}
     permissions:
       actions: read
       contents: read

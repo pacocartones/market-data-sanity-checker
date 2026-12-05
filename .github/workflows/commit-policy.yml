@@ -10,8 +10,8 @@ name: Commit policy
 #  - a pull request opened by the reusable's maintainer-login (pacocartones) has a
 #    Conventional Commits title.
 # Contributors and fork branches are not checked.
-# The job keeps the id and name `branch-rule` / "branch rule" because the main ruleset
-# requires the check "branch rule / Commit policy" by that name.
+# The job id `commit-policy` gives the check "commit-policy / Commit policy", the name the
+# shared README documents and the main ruleset requires.
 # Pinning: the full commit SHA of a release tag of pacocartones/.github, with the tag as a
 # comment. All callers use the same SHA (tests/shared-workflows.test.ts). Dependabot proposes a
 # newer tag for all of them in one pull request; the commit of a tag:
@@ -25,8 +25,7 @@ permissions:
   contents: read
 
 jobs:
-  branch-rule:
-    name: branch rule
+  commit-policy:
     permissions:
       contents: read
     uses: pacocartones/.github/.github/workflows/commit-policy.yml@bee3d73e5e042959228ebedc9bccf69dd6cef861 # v2.1.0
