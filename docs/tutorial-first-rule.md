@@ -12,7 +12,7 @@ Every rule starts from a real defect that someone documented, or from the litera
 - `VOLUME_NEGATIVE` cites the tick-data cleaning rules in Barndorff-Nielsen et al. (2009): trade volume is a count, so a negative or non-finite value can only be a feed error.
 - Write down the URL and the date you read it. You'll need both.
 
-If you want a defect to work on, the [good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) come with their source already found.
+If you want a defect to work on, the [unassigned good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22) name the files to touch and the check to run.
 
 ## 1. Set up
 
@@ -21,7 +21,7 @@ pnpm install
 pnpm test && pnpm typecheck && pnpm lint
 ```
 
-All three should pass before you change anything. Node.js 22.12 or newer is required (see `engines` in `package.json`).
+All three should pass before you change anything. Developing here requires Node.js 22.13 or newer, because pnpm 11 needs it (see `packageManager` in `package.json`); the published package itself supports Node.js 22.12 (see `engines`).
 
 ## 2. Write the fixture first
 
