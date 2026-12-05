@@ -29,6 +29,6 @@ jobs:
       actions: read
       contents: read
       security-events: write
-    uses: pacocartones/.github/.github/workflows/codeql.yml@580612273d5b1e41d9c82a6d5d4062996a3d79b8 # v1.3.0
+    uses: pacocartones/.github/.github/workflows/codeql.yml@c04ea846599f422a51f504deebf3414342d51e5f # v2.1.0
     with:
       language: javascript-typescript
