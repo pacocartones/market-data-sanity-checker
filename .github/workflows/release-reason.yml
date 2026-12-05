@@ -1,0 +1,20 @@
+name: Release reason
+
+# On a release pull request (the version in package.json goes up), checks its milestone and its Release reason line (RELEASING.md, rule 9).
+# The Version Packages pull request is opened with GITHUB_TOKEN, which starts no run: the check runs when the maintainer sets its milestone or edits its body.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, milestoned, demilestoned]
+
+permissions: {}
+
+jobs:
+  release-reason:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    # Pinned to the commit of a release tag of pacocartones/.github; Dependabot moves it with the other callers.
+    uses: pacocartones/.github/.github/workflows/release-reason.yml@7e346de4c3014bc8a721054358c082e97de6c7a5 # v1.2.0
+    with:
+      version-file: package.json
