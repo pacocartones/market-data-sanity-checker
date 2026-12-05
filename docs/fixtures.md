@@ -48,7 +48,7 @@ Adding a rule? Add its fixture first — the [contract](../CONTRIBUTING.md#the-r
 | Fixture | Real case | Rules it anchors |
 |---|---|---|
 | `ab-ticker-isin-mismatch.json` | Ticker reuse: `AB` has named at least 6 different companies; an ISIN-US identity attributed to the LSE means the series splices two entities ([Crucible Research](https://www.crucible-research.com/nasdaq-100-historical-constituents), [AmiBroker forum](https://forum.amibroker.com/t/survivorship-bias-why-only-delisting-date/29543)) | `SYMBOL_MAPPING_SUSPECT` |
-| `shell-l-dividend-fx.json` | SHEL.L trades in GBX (pence) but declares its dividend in USD — the real Shell/BP/HSBC case; applying the dividend in the price currency mixes scales and overstates yield ([GBX/GBP](https://forum.portfolio-performance.info/t/stock-prices-in-pence-gbx/14270)) | `DIVIDEND_FX_MISMATCH` |
+| `shell-l-dividend-fx.json` | SHEL.L trades in GBX (pence) but declares its dividend in USD — the real Shell/BP/HSBC case; applying the dividend in the price currency mixes scales and gets the yield wrong ([GBX/GBP](https://forum.portfolio-performance.info/t/stock-prices-in-pence-gbx/14270)) | `DIVIDEND_FX_MISMATCH` |
 
 ## Synthetic / structural
 

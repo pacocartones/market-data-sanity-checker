@@ -5,6 +5,7 @@ import { marketDataSetSchema } from '../../src/schema/market-data'
 import type { RuleContext } from '../../src/rules/types'
 import { currencySuspect } from '../../src/rules/metadata/currency-suspect'
 import { symbolMappingSuspect } from '../../src/rules/metadata/symbol-mapping-suspect'
+import { dividendFxMismatch } from '../../src/rules/metadata/dividend-fx-mismatch'
 
 const currencyCtx: RuleContext = {
   config: { severity: currencySuspect.meta.severity, params: { ...currencySuspect.meta.defaultParams } },
@@ -13,6 +14,11 @@ const currencyCtx: RuleContext = {
 
 const symbolCtx: RuleContext = {
   config: { severity: symbolMappingSuspect.meta.severity, params: { ...symbolMappingSuspect.meta.defaultParams } },
+  profile: { returns: [], medianReturn: 0, madReturn: 0 },
+}
+
+const dividendFxCtx: RuleContext = {
+  config: { severity: dividendFxMismatch.meta.severity, params: { ...dividendFxMismatch.meta.defaultParams } },
   profile: { returns: [], medianReturn: 0, madReturn: 0 },
 }
 
@@ -251,5 +257,25 @@ describe('SYMBOL_MAPPING_SUSPECT with lower-case ISINs', () => {
       },
     })
     expect(findings[0]?.explanation).toContain('ISIN us0028241000 ')
+  })
+})
+
+describe('DIVIDEND_FX_MISMATCH', () => {
+  it('explains a GBP dividend on a GBX series without claiming a direction', () => {
+    const data = {
+      symbol: 'VOD.L',
+      source: 'test',
+      currency: 'GBX' as const,
+      bars: barsWithCloses([70, 71, 72]),
+      dividends: [{ exDate: '2024-01-03', amount: 0.04, currency: 'GBP' as const }],
+    }
+    const findings = dividendFxMismatch.check(data, dividendFxCtx)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({
+      rule: 'DIVIDEND_FX_MISMATCH',
+      evidence: { dividend_currency: 'GBP', series_currency: 'GBX' },
+    })
+    expect(findings[0]?.explanation).toContain('1 GBP is 100 GBX')
+    expect(findings[0]?.explanation).not.toContain('overstating')
   })
 })
