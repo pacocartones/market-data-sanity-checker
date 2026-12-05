@@ -21,7 +21,7 @@ body:
     id: help
     attributes:
       label: Who can help
-      description: The maintainer to ask in this issue.
+      description: The maintainer to ask in this issue (see MAINTAINERS.md).
       placeholder: "@pacocartones"
     validations:
       required: true
