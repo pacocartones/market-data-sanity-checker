@@ -26,6 +26,15 @@ describe('issue forms', () => {
     expect(labels.has('good first issue')).toBe(true)
   })
 
+  it('has no Markdown issue template, which the checks below would not read', () => {
+    const markdown = readdirSync(dir).filter((file) => /\.md$/i.test(file))
+    expect(
+      markdown,
+      `.github/ISSUE_TEMPLATE/ has Markdown template(s) ${markdown.join(', ')}: write an issue form (.yml) instead, ` +
+        'so its type and labels are checked here (a Markdown template could set good first issue unchecked)',
+    ).toEqual([])
+  })
+
   for (const file of forms) {
     it(`${file} sets a valid type, only known labels, no maintainer-only label and valid lengths`, () => {
       const document = parseDocument(readFileSync(`${dir}${file}`, 'utf8'), { uniqueKeys: true })

@@ -469,6 +469,47 @@ Rules that compare a dividend amount with prices read it in the unit of the pric
 
 When both sources carry a currency and the two differ, `CLOSE_DIVERGENCE`, `PRICE_DATE_MISMATCH` and the different-amount case of `DIVIDEND_MISMATCH` do not report on that pair, and `CURRENCY_MISMATCH` reports it once.
 
+#### Evidence keys of the compare findings
+
+Each compare finding's `evidence` holds only the keys listed for its rule. Dates are `YYYY-MM-DD` unless marked as the dataset's own text; `_pct` values are percentages (1.5 means 1.5%) rounded to 3 decimals. The Reasons column names the `reason` values a key comes with ("every" for all of the rule's reasons, "—" for a rule with no `reason` key).
+
+| Key | Rule | Holds | Reasons |
+|---|---|---|---|
+| `symbol_a`, `symbol_b` | SYMBOL_MISMATCH | string: each dataset's `symbol`, as given | — |
+| `shared_dates` | INSUFFICIENT_OVERLAP | integer: dates present in both sources | — |
+| `min_shared_dates` | INSUFFICIENT_OVERLAP | integer: the `minSharedDates` parameter | — |
+| `only_in_a`, `only_in_b` | INSUFFICIENT_OVERLAP | integer: dates present only in source A / only in B | — |
+| `reason` | CURRENCY_MISMATCH | string: `currency_invalid_a`, `currency_invalid_b`, `currency_invalid_both`, `currency_missing_a`, `currency_missing_b`, `different_currency`, `sub_unit_pair`, `sub_unit_residual` or `sub_unit_label_conflict` | every |
+| `currency_a`, `currency_b` | CURRENCY_MISMATCH | string or null: each dataset's `currency` label as given (not normalised), `invalid` for a label the schema rejects, null when there is none | every |
+| `observed_ratio` | CURRENCY_MISMATCH | number or null: median close ratio A/B over shared dates with positive closes on both sides, 4 decimals; null below `minSharedDates` such dates or when the ratio is not a finite number | every except `different_currency` |
+| `shared_dates` | CURRENCY_MISMATCH | integer: shared dates with positive closes on both sides behind `observed_ratio`; absent when the ratio was not measured | every except `different_currency` |
+| `expected_factor` | CURRENCY_MISMATCH | number: the sub-unit pair's factor (100) | `sub_unit_pair`, `sub_unit_residual`, `sub_unit_label_conflict` |
+| `median_residual_pct` | CURRENCY_MISMATCH | percentage: median close divergence left after dividing the sub-unit side by the factor | `sub_unit_residual` |
+| `truncated_source`, `other_source` | SERIES_TAIL_TRUNCATED | string: the `source` that ends first / the one that goes on | — |
+| `last_date` | SERIES_TAIL_TRUNCATED | date: last date of the truncated source | — |
+| `missing_sessions` | SERIES_TAIL_TRUNCATED | integer: dates the other source has after `last_date` (always complete) | — |
+| `missing_dates` | SERIES_TAIL_TRUNCATED | array of dates: the first `maxListedDates` of those dates | — |
+| `median_divergence_pct` | CLOSE_DIVERGENCE | percentage: median of abs(close A − close B) / max(close A, close B) over shared dates | — |
+| `shared_dates` | CLOSE_DIVERGENCE | integer: shared dates with positive closes on both sides behind the median | — |
+| `worst_date` | CLOSE_DIVERGENCE | date: the shared date with the largest divergence (also `where.date`) | — |
+| `worst_divergence_pct` | CLOSE_DIVERGENCE | percentage: the divergence on `worst_date` | — |
+| `reason` | DIVIDEND_MISMATCH | string: `missing_in_a`, `missing_in_b` or `amount_differs` | every |
+| `exDate` | DIVIDEND_MISMATCH | the dividend's `exDate`, the dataset's own text (B's for `missing_in_a`, A's otherwise) | every |
+| `exDate_b` | DIVIDEND_MISMATCH | B's `exDate` text, only when it differs from A's | `amount_differs` |
+| `amount_a` | DIVIDEND_MISMATCH | number: the dividend `amount` in A, as given | `missing_in_b`, `amount_differs` |
+| `amount_b` | DIVIDEND_MISMATCH | number: the dividend `amount` in B, as given | `missing_in_a`, `amount_differs` |
+| `reason` | SPLIT_MISMATCH | string: `missing_in_a`, `missing_in_b` or `ratio_differs` | every |
+| `exDate` | SPLIT_MISMATCH | the split's `exDate`, the dataset's own text (B's for `missing_in_a`, A's otherwise) | every |
+| `exDate_b` | SPLIT_MISMATCH | B's `exDate` text, only when it differs from A's | `ratio_differs` |
+| `ratio_a` | SPLIT_MISMATCH | number: numerator / denominator in A (2 for 2:1), 4 decimals | `missing_in_b`, `ratio_differs` |
+| `ratio_b` | SPLIT_MISMATCH | number: numerator / denominator in B, 4 decimals | `missing_in_a`, `ratio_differs` |
+| `close_a`, `close_b` | PRICE_DATE_MISMATCH | number: the close in A / in B on `where.date`, as given | — |
+| `divergence_pct` | PRICE_DATE_MISMATCH | percentage: abs(close A − close B) / max(close A, close B) on that date | — |
+| `median_volume_ratio` | VOLUME_DIVERGENCE | number: median of max(volume) / min(volume) over shared dates, 3 decimals | — |
+| `shared_dates` | VOLUME_DIVERGENCE | integer: shared dates with positive volumes on both sides behind the median | — |
+| `worst_date` | VOLUME_DIVERGENCE | date: the shared date with the largest ratio (also `where.date`) | — |
+| `worst_ratio` | VOLUME_DIVERGENCE | number: the ratio on `worst_date`, 3 decimals | — |
+
 Findings carry `rule`, `severity` (critical/warning/info), `action` (block/flag/review,
 always the severity's consequence: critical → block, warning → flag, info → review),
 `dimension` (DAMA data quality dimension), a human-readable `explanation`, `evidence`, and
