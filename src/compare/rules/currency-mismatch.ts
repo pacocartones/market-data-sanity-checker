@@ -39,7 +39,7 @@ export const currencyMismatch: CompareRule = {
        * within 1 ± scaleTolerance (0.2 ⇒ 80× to 120× for a ×100 pair), as in CURRENCY_SCALE_SUSPECT.
        */
       scaleTolerance: 0.2,
-      /** Shared dates with positive closes on both sides needed to measure the close ratio (as INSUFFICIENT_OVERLAP). */
+      /** Shared dates with finite positive closes on both sides needed to measure the close ratio (as INSUFFICIENT_OVERLAP). */
       minSharedDates: 5,
       /**
        * Median divergence (fraction) left after rescaling a sub-unit pair whose ratio is within scaleTolerance,
@@ -157,8 +157,8 @@ export const currencyMismatch: CompareRule = {
 
     if (ratio === undefined) {
       // Deliberate downgrade to info when the two series share no date at all: INSUFFICIENT_OVERLAP already
-      // reports (as critical) that nothing was compared, and nothing here suggests a wrong label. With one to
-      // minSharedDates − 1 usable dates the pair keeps the configured severity, as before.
+      // reports (as critical) that nothing was compared, and nothing here suggests a wrong label. With at least
+      // one shared date but fewer than minSharedDates usable ones, the pair keeps the configured severity, as before.
       const noSharedDate = context.shared.length === 0
       const severity = noSharedDate ? 'info' : context.config.severity
       const overlapText = noSharedDate

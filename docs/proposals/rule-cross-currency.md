@@ -176,7 +176,7 @@ pair, not to a date, so the finding has no `where.date`.
 | `median_residual_pct` | number | `sub_unit_residual` | median gap after rescaling, in percent, 3 decimals |
 
 Keys are snake_case, like every compare rule's evidence (`median_divergence_pct`, `symbol_a`).
-The explanation names both labels, the measured ratio and the next step (for example: "feed-b
+The explanation names both labels, the measured ratio and the next step (for example, abridged: "feed-b
 labels GSK.L in GBX and feed-c in GBP; the closes differ by 100.00×, consistent with the GBX/GBP factor
 within scaleTolerance 0.2. Divide feed-b by 100 before comparing: after rescaling, the median gap between the
 closes is within residualTolerance 0.005; single dates are not compared").
