@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { parseDocument } from 'yaml'
 import { describe, expect, it } from 'vitest'
 
-interface Step { id?: string; name?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string>; run?: string }
+interface Step { id?: string; name?: string; if?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string>; run?: string }
 interface Job {
   needs?: string | string[]
   if?: string
@@ -34,12 +34,31 @@ describe('release workflow contract', () => {
 
   it('decides pending and unpublished separately, without credentials', () => {
     expect(check.environment).toBeUndefined()
-    expect(check.permissions).toEqual({ contents: 'read' })
+    expect(check.permissions).toEqual({ contents: 'read', 'pull-requests': 'read', checks: 'read' })
+    expect(check.permissions).not.toHaveProperty('id-token')
+    expect(Object.values(check.permissions!)).not.toContain('write')
     expect(check.if).toBe("${{ vars.NPM_PUBLISH_ENABLED == 'true' }}")
     expect(check.outputs).toEqual({
       pending: '${{ steps.decide.outputs.pending }}',
       unpublished: '${{ steps.decide.outputs.unpublished }}',
     })
+  })
+
+  it('refuses, in the check job, to publish without a milestone and a green Release reason', () => {
+    const gate = check.steps.find((s) => s.name === 'Merged Version Packages pull request has a milestone and a green Release reason')!
+    expect(gate).toBeDefined()
+    expect(check.steps.indexOf(gate)).toBeGreaterThan(check.steps.findIndex((s) => s.id === 'decide'))
+    expect(gate.if).toBe("${{ steps.decide.outputs.unpublished == 'true' && steps.decide.outputs.pending == 'false' }}")
+    expect(gate.env).toEqual({ GH_TOKEN: '${{ github.token }}', SHA: '${{ github.sha }}' })
+    expect(JSON.stringify(check)).not.toContain('secrets.')
+    expect(gate.run).not.toContain('${{')
+    expect(gate.run).toContain('commits/$SHA/pulls')
+    expect(gate.run).toContain('changeset-release/main')
+    expect(gate.run).toContain('check_name=release-reason%20/%20Release%20reason&filter=all&per_page=100')
+    expect(gate.run).toContain('max_by(.id)')
+    expect(gate.run).toContain('milestone="v${version%%-*}"')
+    expect(check.environment).toBeUndefined()
+    expect(check.permissions).not.toHaveProperty('id-token')
   })
 
   it('opens the Version Packages pull request with no environment and no id-token', () => {

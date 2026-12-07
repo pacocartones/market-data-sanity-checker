@@ -51,8 +51,14 @@ standard applies to the pacocartones account's other public repositories.
    the body on every push to `main`, so add the line last); the *Release reason* check fails without both. The release workflow does not read the
    reason: the *Release reason* check (not a required check of `main`) fails on the Version
    Packages pull request without a milestone named exactly `vX.Y.Z`, exactly one
-   `Release reason:` line, and a reason that holds. The maintainer who approves the publish
-   checks that it is green and reads the reason in that merged pull request.
+   `Release reason:` line, and a reason that holds. Before asking for the approval, the release
+   workflow refuses to publish (its `check` job fails, so no approval is requested) when the
+   merged Version Packages pull request has no milestone `vX.Y.Z` (for a pre-release, the version
+   without its `-rc.N`) or the latest *Release reason* run on its head commit is not green
+   (red, still running or never run). The fix is to set the milestone or the `Release reason:`
+   line on that merged pull request, which re-runs the check, and then to re-run the failed
+   workflow run. The maintainer who approves the publish reads the reason in that merged pull
+   request.
 10. **GitHub Marketplace:** the Action is listed from a release; a maintainer ticks
     "Publish this Action to the GitHub Marketplace" on that release in the web interface.
 11. **0.x, 1.0 and 2.0:** **0.x** may change its interface in a minor version, said in the notes
