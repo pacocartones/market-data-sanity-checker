@@ -72,7 +72,7 @@
         "coverage:badge": "tsx scripts/coverage-badge.ts",
         "smoke:readme": "tsx scripts/readme-smoke.ts",
         "release-notes": "tsx scripts/release-notes.ts",
-        "version-packages": "changeset version && node scripts/sync-floor-fixture-version.mjs && node scripts/sync-citation-version.mjs",
+        "version-packages": "changeset version && node scripts/sync-floor-fixture-version.mjs && node scripts/sync-citation-version.mjs && tsx scripts/release-notes.ts section",
         "incidents:index": "tsx scripts/incidents-index.ts",
         "incidents:check": "tsx scripts/incidents-index.ts --check"
     },

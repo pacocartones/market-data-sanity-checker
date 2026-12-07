@@ -114,6 +114,26 @@ describe('release workflow contract', () => {
     expect(release.steps.some((s) => s.name === 'Release notes in the house format')).toBe(true)
   })
 
+  it('only sets the title of the release, whose body is the CHANGELOG.md section', () => {
+    const title = release.steps.find((s) => s.name === 'Release notes in the house format')!
+    expect(title.if).toBe("steps.changesets.outputs.published == 'true'")
+    expect(title.run).toContain('title=$(pnpm -s release-notes title "$version")')
+    expect(title.run).toContain('gh release edit "v$version" --title "$title"')
+    expect(title.run).not.toMatch(/--notes|generate-notes/)
+  })
+
+  it('checks the tag and the release after the title, and changes nothing', () => {
+    const index = release.steps.findIndex((s) => s.name === 'Tag and release notes are right')
+    const step = release.steps[index]!
+    expect(index).toBe(release.steps.findIndex((s) => s.name === 'Release notes in the house format') + 1)
+    expect(step.if).toBe("steps.changesets.outputs.published == 'true'")
+    expect(step.run).toContain('git ls-remote origin "refs/tags/v$version" "refs/tags/v$version^{}"')
+    expect(step.run).toContain('[ "$tagged" != "$GITHUB_SHA" ]')
+    expect(step.run).toContain('gh release view "v$version" --json name,body > release.json')
+    expect(step.run).toContain('pnpm -s release-notes check "$version" release.json')
+    expect(step.run).not.toMatch(/git (push|tag)|gh release (create|edit|delete)|--force/)
+  })
+
   it('uses the same action pins in both jobs', () => {
     const pins = (job: Job) => job.steps.filter((s) => s.uses).map((s) => s.uses)
     expect(pins(versionPr)).toEqual(pins(release))
@@ -215,5 +235,54 @@ describe.skipIf(process.platform === 'win32')('release workflow decide step, on 
     expect(result.outputs).toEqual({})
     expect(result.stdout).toContain('::error::Could not read market-data-sanity-checker@1.2.3 from the npm registry')
     expect(result.stdout).toContain('npm error code ECONNRESET')
+  })
+})
+
+// The tag step's shell, with a fake git (ls-remote output), gh and pnpm first on PATH.
+async function runTagCheck(lsRemote: string, sha: string) {
+  const dir = await mkdtemp(join(tmpdir(), 'mdsc-tag-'))
+  try {
+    await mkdir(join(dir, 'bin'))
+    await writeFile(join(dir, 'refs.txt'), lsRemote)
+    const fakes = { git: `cat "${join(dir, 'refs.txt')}"`, gh: 'echo \'{"name":"v1.2.3 — x","body":"x"}\'', pnpm: 'echo "pnpm $*"' }
+    for (const [name, body] of Object.entries(fakes)) {
+      await writeFile(join(dir, 'bin', name), `#!/bin/sh\n${body}\n`)
+      await chmod(join(dir, 'bin', name), 0o755)
+    }
+    const step = release.steps.find((s) => s.name === 'Tag and release notes are right')!
+    await writeFile(join(dir, 'step.sh'), step.run!)
+    const env = { PATH: `${join(dir, 'bin')}:${process.env.PATH ?? ''}`, GITHUB_SHA: sha, PUBLISHED: '[{"name":"market-data-sanity-checker","version":"1.2.3"}]' }
+    try {
+      const { stdout } = await execFileAsync('bash', ['-e', join(dir, 'step.sh')], { cwd: dir, env })
+      return { code: 0, stdout }
+    } catch (error) {
+      const failed = error as { code?: unknown; stdout?: unknown }
+      if (typeof failed.code !== 'number') throw error
+      return { code: failed.code, stdout: String(failed.stdout ?? '') }
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+describe.skipIf(process.platform === 'win32')('release workflow tag step, on fixtures', () => {
+  const COMMIT = 'a'.repeat(40), OTHER = 'b'.repeat(40), TAG_OBJECT = 'c'.repeat(40)
+  it('accepts a lightweight tag on the published commit and runs the check', async () => {
+    const result = await runTagCheck(`${COMMIT}\trefs/tags/v1.2.3\n`, COMMIT)
+    expect(result.code).toBe(0)
+    expect(result.stdout).toContain('pnpm -s release-notes check 1.2.3 release.json')
+  })
+  it('accepts an annotated tag whose commit is the published one', async () => {
+    expect((await runTagCheck(`${TAG_OBJECT}\trefs/tags/v1.2.3\n${COMMIT}\trefs/tags/v1.2.3^{}\n`, COMMIT)).code).toBe(0)
+  })
+  it.each([
+    ['a lightweight tag on another commit', `${OTHER}\trefs/tags/v1.2.3\n`, 'points at'],
+    ['an annotated tag on another commit', `${COMMIT}\trefs/tags/v1.2.3\n${OTHER}\trefs/tags/v1.2.3^{}\n`, 'points at'],
+    ['no tag', '', 'is not a tag on origin'],
+  ])('fails on %s', async (_, refs, message) => {
+    const result = await runTagCheck(refs, COMMIT)
+    expect(result.code).not.toBe(0)
+    expect(result.stdout).toContain(message)
+    expect(result.stdout).not.toContain('release-notes check')
   })
 })

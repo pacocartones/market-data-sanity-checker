@@ -205,7 +205,7 @@ describe('package floor fixture version sync', () => {
     expect(workflow).toMatch(/^\s+version-script: pnpm version-packages$/m)
     const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
     expect(pkg.scripts['version-packages']).toBe(
-      'changeset version && node scripts/sync-floor-fixture-version.mjs && node scripts/sync-citation-version.mjs',
+      'changeset version && node scripts/sync-floor-fixture-version.mjs && node scripts/sync-citation-version.mjs && tsx scripts/release-notes.ts section',
     )
   })
 })
