@@ -52,7 +52,7 @@ jobs:
           empty=0
           while IFS= read -r -d '' file; do
             if awk '{ sub(/\r$/, "") }
-              n == 0 && /^[[:space:]]*$/ { next }
+              /^[[:space:]]*$/ { next }
               /^[[:space:]]*---[[:space:]]*$/ { if (++n == 2) exit; next }
               { entry = 1; exit }
               END { exit !(n == 2 && !entry) }' "$file"; then

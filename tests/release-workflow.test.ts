@@ -181,6 +181,13 @@ describe.skipIf(process.platform === 'win32')('release workflow decide step, on 
     expect(result.stdout).toContain('pending changesets: 0 (1 ignored as empty)')
   })
 
+  it('treats blank lines inside the front matter as empty, as changesets does', async () => {
+    const result = await runDecide({ 'blank.md': '---\n\n  \n---\n\nDocs only.\n' }, 'success')
+    expect(result.code).toBe(0)
+    expect(result.outputs).toEqual({ pending: 'false', unpublished: 'false' })
+    expect(result.stdout).toContain('pending changesets: 0 (1 ignored as empty)')
+  })
+
   it('fails when an empty changeset alone would block publishing a version npm does not have', async () => {
     const result = await runDecide({ 'empty.md': EMPTY }, 'E404')
     expect(result.code).not.toBe(0)
