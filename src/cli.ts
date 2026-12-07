@@ -260,7 +260,7 @@ function parseFormat(raw: string, allowed: readonly string[]): string | null {
 function validateCommonFlags(
   options: { failOn?: string; minScore?: string; format: string },
 ): number | { format: string; failOn: Severity | undefined } {
-  const failOn = options.failOn
+  const failOn = options.failOn?.toLowerCase()
   if (failOn !== undefined && !isSeverity(failOn)) {
     console.error(`mdsc: --fail-on must be one of: ${Object.keys(SEVERITY_ORDER).join(', ')}`)
     return 2

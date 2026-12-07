@@ -223,6 +223,16 @@ describe('check — gating exit codes', () => {
     CLI_TIMEOUT_MS,
   )
 
+  it.each(['Warning', 'WARNING'])(
+    'accepts --fail-on %s (case-insensitive) and gates like --fail-on warning',
+    async (value) => {
+      const result = await runCli(['check', '--file', fixture('aet-l-currency-scale.json'), '--fail-on', value])
+      expect(result.code, result.stderr).toBe(1)
+      expect(result.stderr).toMatch(/gate failed — \d+ finding\(s\) at or above --fail-on warning/)
+    },
+    CLI_TIMEOUT_MS,
+  )
+
   it(
     'exits 1 with --fail-on info when any finding is present',
     async () => {
