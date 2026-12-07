@@ -13,12 +13,13 @@ interface Job {
   concurrency?: unknown
   permissions?: Record<string, string>
   outputs?: Record<string, string>
+  env?: Record<string, string>
   steps: Step[]
 }
 
 const path = fileURLToPath(new URL('../.github/workflows/release.yml', import.meta.url))
 const document = parseDocument(readFileSync(path, 'utf8'), { uniqueKeys: true })
-const workflow = document.toJS() as { on: unknown; permissions: unknown; concurrency?: unknown; jobs: Record<string, Job> }
+const workflow = document.toJS() as { on: unknown; permissions: unknown; concurrency?: unknown; env?: Record<string, string>; jobs: Record<string, Job> }
 const check = workflow.jobs.check!, versionPr = workflow.jobs['version-pr']!, release = workflow.jobs.release!
 const changesets = (job: Job) => job.steps.find((step) => step.uses?.startsWith('changesets/action@'))!
 
@@ -27,6 +28,7 @@ describe('release workflow contract', () => {
     expect(document.errors).toEqual([])
     expect(workflow.on).toEqual({ push: { branches: ['main'] } })
     expect(workflow.permissions).toEqual({})
+    expect(workflow.env).toBeUndefined()
     expect(Object.keys(workflow.jobs)).toEqual(['check', 'version-pr', 'release'])
   })
 
@@ -43,6 +45,8 @@ describe('release workflow contract', () => {
   it('opens the Version Packages pull request with no environment and no id-token', () => {
     expect(versionPr.needs).toBe('check')
     expect(versionPr.environment).toBeUndefined()
+    expect(versionPr.env).toBeUndefined()
+    expect(JSON.stringify(versionPr)).not.toContain('secrets.')
     expect(versionPr.permissions).toEqual({ contents: 'write', 'pull-requests': 'write' })
     expect(versionPr.permissions).not.toHaveProperty('id-token')
     expect(versionPr.if).toBe("${{ vars.NPM_PUBLISH_ENABLED == 'true' && needs.check.outputs.pending == 'true' }}")
