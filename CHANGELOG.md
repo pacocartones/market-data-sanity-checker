@@ -1,5 +1,29 @@
 # market-data-sanity-checker
 
+## 1.11.0
+
+### Minor Changes
+
+- [#363](https://github.com/pacocartones/market-data-sanity-checker/pull/363) [`bd7a3c5`](https://github.com/pacocartones/market-data-sanity-checker/commit/bd7a3c560c141ac8a6720d471bca250a5a247c47) Thanks [@pacocartones](https://github.com/pacocartones)! - `mdsc compare` now tells you both ex-dates of a dividend or split that the two sources report on different days. When `DIVIDEND_MISMATCH` reports `amount_differs`, or `SPLIT_MISMATCH` reports `ratio_differs`, for two events matched a few days apart, the evidence also has `exDate_b`, the ex-date in the second source, right after `exDate`. When both sources give the same ex-date, the evidence stays exactly as before. Nothing else changes: `exDate` and the finding's date are still the first source's, and the matching, texts and severities are the same.
+
+- [#362](https://github.com/pacocartones/market-data-sanity-checker/pull/362) [`00bfedf`](https://github.com/pacocartones/market-data-sanity-checker/commit/00bfedfd8498cc15744644f922d45319d56670cf) Thanks [@pacocartones](https://github.com/pacocartones)! - `CURRENCY_MISMATCH` now reports the gap left after rescaling a sub-unit pair (GBX/GBP, ZAC/ZAR, ILA/ILS). Until now, closes scaled within `scaleTolerance` (80× to 120×) gave one info, and a real gap of up to 20% after dividing by 100 was reported nowhere.
+  
+  - **warning `sub_unit_residual`** when the median gap after rescaling is above `residualTolerance` (new parameter, default 0.005, the 0.5% of `CLOSE_DIVERGENCE`). The evidence adds `median_residual_pct`.
+  - **info `sub_unit_pair`**, as before, at or below it.
+  - A sub-unit pair with no shared dates is now an info (`INSUFFICIENT_OVERLAP` already reports it as critical).
+  
+  **Gates.** `--fail-on warning` and `--min-score` can now fail on sub-unit pairs that gave only an info. Closes rounded to two decimals in the major unit can exceed 0.5% on their own below about 0.50; raise the threshold with `{"compareRules": {"CURRENCY_MISMATCH": {"params": {"residualTolerance": 0.01}}}}`.
+
+### Patch Changes
+
+- [#365](https://github.com/pacocartones/market-data-sanity-checker/pull/365) [`73866f9`](https://github.com/pacocartones/market-data-sanity-checker/commit/73866f905c1ea3f46bace3b32849b769bd6ba176) Thanks [@pacocartones](https://github.com/pacocartones)! - `CLOSE_DIVERGENCE` and `PRICE_DATE_MISMATCH` now skip a shared date when either close is not a finite positive number, as `CURRENCY_MISMATCH` already did. Until now they only checked that a close was above zero, so an infinite close got through: its divergence was not a number, `CLOSE_DIVERGENCE` could report a median of "NaN%" or nothing depending on where that date fell in the series, and `PRICE_DATE_MISMATCH` reported the date as "NaN%" apart. This is a fix for SDK callers who pass data that was not validated to `runCompareRules` or `compareDatasets`: `mdsc compare` never let such a close through, because the dataset schema rejects it in files and the Yahoo and Alpha Vantage connectors drop bars whose close is not finite.
+  
+  When a known sub-unit pair (GBX/GBP, ZAC/ZAR, ILA/ILS) shares no date at all, the `CURRENCY_MISMATCH` explanation now says that the two series share no date, instead of "only 0 shared date(s) have positive closes on both sides". With one or more shared dates the text is unchanged, and the severity, reason and evidence do not change.
+
+- [#366](https://github.com/pacocartones/market-data-sanity-checker/pull/366) [`d214b55`](https://github.com/pacocartones/market-data-sanity-checker/commit/d214b557ba6d344adb89a5a3705ddf09bed36f53) Thanks [@pacocartones](https://github.com/pacocartones)! - `VOLUME_DIVERGENCE` now skips a shared date when either volume is not a finite positive number. Before, an infinite volume was kept, so the median ratio, the worst date and the explanation could show `Infinity` or `NaN`. This only affects datasets passed to the SDK without schema validation: files read by the CLI and data from the Yahoo and Alpha Vantage connectors never carry an infinite volume. Findings on valid data are unchanged.
+
+- [#390](https://github.com/pacocartones/market-data-sanity-checker/pull/390) [`88b40a1`](https://github.com/pacocartones/market-data-sanity-checker/commit/88b40a1d01a5c23db7a3f7ea93c47fc6de8b427f) Thanks [@pacocartones](https://github.com/pacocartones)! - The `DIVIDEND_FX_MISMATCH` explanation no longer says that applying the dividend in the price currency overstates yield and total return. When the dividend is in another currency than the price series, the error can go either way, so the text now says that yield and total return come out wrong. It also says that a sub-unit counts as another currency: 1 GBP is 100 GBX.
+
 ## 1.10.0
 
 ### Minor Changes
