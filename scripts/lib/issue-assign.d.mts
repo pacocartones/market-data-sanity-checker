@@ -10,6 +10,7 @@ export const messages: {
   alreadyYours(author: string): string
 }
 export function parseCommand(body: unknown): '/take' | '/release' | null
+export function commentBodyFromEvent(eventText: string | undefined): string
 export interface DatedIssue { number: number; assignedAt: string; eventId: number }
 export function keptIssues(issues: DatedIssue[], max?: number): number[]
 export interface AssignedEvent { id: number; event: string; created_at: string; assignee?: { login: string } }
