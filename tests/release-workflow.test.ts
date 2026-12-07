@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { parseDocument } from 'yaml'
 import { describe, expect, it } from 'vitest'
 
-interface Step { id?: string; name?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string>; run?: string }
+interface Step { id?: string; name?: string; if?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string>; run?: string }
 interface Job {
   needs?: string | string[]
   if?: string
