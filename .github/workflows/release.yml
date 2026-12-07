@@ -4,40 +4,103 @@ on:
   push:
     branches: [main]
 
-concurrency: ${{ github.workflow }}-${{ github.ref }}
+# No workflow-level concurrency: each job has its own group (see version-pr and
+# release). A single workflow-level group made every later run wait behind a
+# release job that was waiting for the environment's approval, so no later push
+# could open or update the Version Packages pull request until someone approved
+# or rejected that release.
 
 # No permissions at workflow level; each job asks for what it needs.
 permissions: {}
 
 jobs:
-  # Decides, without any environment or credentials, whether there is anything to
-  # release: a pending changeset (→ Version Packages PR) or a package.json version
-  # that npm does not have yet (→ publish). When there is nothing, the release job
-  # below is skipped before its environment, so no approval is requested for a
-  # merge that cannot release anything. When there is something, the release job
-  # runs exactly as before and still waits for the required reviewer.
+  # Decides, without any environment or credentials, what there is to do:
+  # pending: at least one changeset is waiting (→ the version-pr job opens or
+  #   updates the Version Packages pull request, with no environment and no
+  #   approval);
+  # unpublished: the package.json version is not on npm yet (→ the release job
+  #   publishes it, but only once no changeset is pending, so it publishes the
+  #   version the merged Version Packages pull request set).
+  # When neither holds, both jobs below are skipped; the release job is skipped
+  # before its environment, so no approval is requested for a merge that cannot
+  # release anything. When it runs, it still waits for the required reviewer.
   check:
     if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
-      needed: ${{ steps.decide.outputs.needed }}
+      pending: ${{ steps.decide.outputs.pending }}
+      unpublished: ${{ steps.decide.outputs.unpublished }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: decide
-        name: Anything to release?
+        name: Anything to version or publish?
         run: |
           changesets=$(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' | wc -l)
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
           if npm view "$name@$version" version >/dev/null 2>&1; then published=yes; else published=no; fi
           echo "pending changesets: $changesets; $name@$version on npm: $published"
-          if [ "$changesets" -gt 0 ] || [ "$published" = no ]; then needed=true; else needed=false; fi
-          echo "needed=$needed" >> "$GITHUB_OUTPUT"
-          echo "release needed: $needed"
+          if [ "$changesets" -gt 0 ]; then pending=true; else pending=false; fi
+          if [ "$published" = no ]; then unpublished=true; else unpublished=false; fi
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+          echo "unpublished=$unpublished" >> "$GITHUB_OUTPUT"
+          echo "Version Packages pull request needed: $pending; publish needed: $unpublished"
+
+  # Opens or updates the "Version Packages" pull request. No environment, so no
+  # approval: the pull request is reviewed and merged like any other, and the
+  # approval comes later, before publishing. No id-token and no publish step, so
+  # this job cannot publish to npm (the trusted publisher on npmjs.com also names
+  # the release environment, which this job does not run in).
+  version-pr:
+    needs: check
+    if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' && needs.check.outputs.pending == 'true' }}
+    # Its own group: runs of this job are ordered among themselves (the latest
+    # push wins among waiting runs) and never wait behind a release waiting for
+    # approval. Not cancelled in progress, so a half-pushed commit is never cut off.
+    concurrency:
+      group: ${{ github.workflow }}-version-pr-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the "Version Packages" commit to changeset-release/main
+      pull-requests: write # open/update the "Version Packages" PR
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # changesets/action v2 pushes the Version Packages commit through the
+          # GitHub API with its github-token input, so the checkout does not
+          # need to leave credentials in the git config.
+          persist-credentials: false
+          # Full history, so changesets can diff against the base branch.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Create or update the Version Packages PR
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          # v2 renamed the inputs (version -> version-script, publish ->
+          # publish-script); the old names are silently ignored.
+          # `version-packages` runs `changeset version`, then
+          # scripts/sync-floor-fixture-version.mjs, which moves only the package's
+          # own version in the package-floor consumer lock, and
+          # scripts/sync-citation-version.mjs (CITATION.cff), so all of
+          # them land in the same Version Packages commit (the action commits
+          # every working-tree change since the base). It is a package script
+          # because the action runs this input with @actions/exec, which does not
+          # use a shell: `a && b` here would hand `&&` to pnpm as an argument.
+          # No publish-script: this job never publishes.
+          version-script: pnpm version-packages
+        env:
+          # @changesets/changelog-github reads pull request and author data from the API.
+          GITHUB_TOKEN: ${{ github.token }}
 
   release:
     needs: check
@@ -46,23 +109,32 @@ jobs:
     # the repository variable NPM_PUBLISH_ENABLED=true (Settings → Secrets and
     # variables → Actions → Variables). Until then the workflow skips cleanly
     # instead of failing on every push. No npm token is stored anywhere.
-    if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' && needs.check.outputs.needed == 'true' }}
+    # Publishes only a version npm does not have and only when no changeset is
+    # pending, that is, after the Version Packages pull request has merged.
+    if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' && needs.check.outputs.unpublished == 'true' && needs.check.outputs.pending == 'false' }}
     # Human gate before publishing: the job pauses until a required reviewer
     # approves it in the Actions UI (Environment "release", reviewer
     # pacocartones). The trusted publisher on npmjs.com names this environment
     # too, so a run outside it cannot publish.
     environment: release
+    # Its own group, separate from version-pr: a release waiting here for the
+    # approval holds back only later releases, never the Version Packages pull
+    # request. Not cancelled in progress: a publish is never cut off halfway.
+    concurrency:
+      group: ${{ github.workflow }}-release-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
+    # No pull-requests: write: this job no longer opens or updates the Version
+    # Packages PR (version-pr does).
     permissions:
-      contents: write # push the "Version Packages" commit, create and edit GitHub releases
-      pull-requests: write # open/update the "Version Packages" PR
+      contents: write # push the tags, create and edit GitHub releases
       id-token: write # OIDC: npm trusted publishing and the provenance attestation
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # changesets/action v2 pushes the Version Packages commit and tags
-          # through the GitHub API with its github-token input, so the checkout
-          # no longer needs to leave credentials in the git config.
+          # changesets/action v2 pushes the tags through the GitHub API with its
+          # github-token input, so the checkout no longer needs to leave
+          # credentials in the git config.
           persist-credentials: false
           # Full history, so changesets can diff against the base branch.
           fetch-depth: 0
@@ -78,21 +150,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Build dist/ upfront: publishing happens inside the changesets step below.
       - run: pnpm build
-      - name: Create Version Packages PR or publish to npm
+      - name: Publish to npm
         id: changesets
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          # v2 renamed the inputs (version -> version-script, publish ->
-          # publish-script); the old names are silently ignored.
-          # `version-packages` runs `changeset version`, then
-          # scripts/sync-floor-fixture-version.mjs, which moves only the package's
-          # own version in the package-floor consumer lock, and
-          # scripts/sync-citation-version.mjs (CITATION.cff), so all of
-          # them land in the same Version Packages commit (the action commits
-          # every working-tree change since the base). It is a package script
-          # because the action runs this input with @actions/exec, which does not
-          # use a shell: `a && b` here would hand `&&` to pnpm as an argument.
-          version-script: pnpm version-packages
+          # No version-script: this job runs only when no changeset is pending,
+          # so changesets/action takes its publish path and opens no pull request.
           # `changeset publish` has no --provenance flag (verified against
           # @changesets/cli 3.0.3); it shells out to `pnpm publish`, which
           # enables provenance via the PNPM_CONFIG_PROVENANCE env var below.
