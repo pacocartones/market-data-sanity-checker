@@ -5,7 +5,7 @@ name: Issue assignment
 # this repository's documented exception to the shared standard's manual claims (AGENTS.md).
 # issue_comment always runs the workflow and code of the default branch: the job checks out main
 # only (never a pull request's head), without persisted credentials, installs no dependency and
-# runs scripts/issue-assign.mjs, which receives the comment through the environment, never the shell.
+# runs scripts/issue-assign.mjs, which reads the comment from the event file, never the shell.
 on:
   issue_comment:
     types: [created]
@@ -39,5 +39,4 @@ jobs:
           REPO: ${{ github.repository }}
           ISSUE: ${{ github.event.issue.number }}
           AUTHOR: ${{ github.event.comment.user.login }}
-          BODY: ${{ github.event.comment.body }}
         run: node scripts/issue-assign.mjs

@@ -27,6 +27,26 @@ export function parseCommand(body) {
 }
 
 /**
+ * The comment text of an issue_comment event, from the text of the event file (undefined when it
+ * could not be read). The errors never quote the file: the job fails and nothing is assigned.
+ */
+export function commentBodyFromEvent(eventText) {
+  if (typeof eventText !== 'string') throw new Error('issue-assign: the event file is missing or unreadable')
+  let event
+  let parsed = false
+  try {
+    event = JSON.parse(eventText)
+    parsed = true
+  } catch {
+    // The parser's message quotes part of the input, so it is neither kept nor passed as cause.
+  }
+  if (!parsed) throw new Error('issue-assign: the event file is not valid JSON')
+  const body = event?.comment?.body
+  if (typeof body !== 'string') throw new Error('issue-assign: the event file has no string at .comment.body')
+  return body
+}
+
+/**
  * The issues a person keeps when they hold more than MAX_OPEN: the first MAX_OPEN by the time of
  * their latest `assigned` event. Ties in the same second go by the event id (GitHub numbers events in
  * the order it creates them), then by issue number. Every issue must have its event: handleComment

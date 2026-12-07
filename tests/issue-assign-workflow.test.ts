@@ -51,14 +51,15 @@ describe('issue-assign workflow contract', () => {
     runsOnlyMainsScripts(steps, 'scripts/issue-assign.mjs')
   })
 
-  it('passes the comment and event data only through env', () => {
+  it('passes event data only through env and leaves the comment text to the event file', () => {
     expect(handler.env).toEqual({
       GH_TOKEN: '${{ github.token }}',
       REPO: '${{ github.repository }}',
       ISSUE: '${{ github.event.issue.number }}',
       AUTHOR: '${{ github.event.comment.user.login }}',
-      BODY: '${{ github.event.comment.body }}',
     })
+    expect(handler.env!.BODY).toBeUndefined()
+    for (const value of Object.values(handler.env!)) expect(value).not.toContain('comment.body')
   })
 
   it('orders runs per issue at job level, so a skipped comment never replaces a waiting /take', () => {
