@@ -190,7 +190,7 @@ function buildReport(raw: unknown, config: MdscConfig['checker'] = {}): SanityRe
 }
 
 interface GatingOptions {
-  failOn?: string
+  failOn?: Severity
   minScore?: string
 }
 
@@ -220,7 +220,7 @@ function evaluateGating(
   const reasons: string[] = []
 
   if (options.failOn !== undefined) {
-    const threshold = options.failOn as Severity
+    const threshold = options.failOn
     const count = (Object.keys(summary) as Severity[])
       .filter((severity) => SEVERITY_ORDER[severity] <= SEVERITY_ORDER[threshold])
       .reduce((total, severity) => total + summary[severity], 0)
@@ -239,13 +239,29 @@ function evaluateGating(
 }
 
 /**
+ * Lower-cases a --format value and checks it against `allowed`. Every command
+ * validates --format here, so the case handling, the message and exit code 2
+ * cannot drift apart again (#108: `rules --format JSON` printed a table).
+ * Prints the reason to stderr and returns null when the value is not allowed.
+ */
+function parseFormat(raw: string, allowed: readonly string[]): string | null {
+  const format = raw.toLowerCase()
+  if (allowed.includes(format)) return format
+  console.error(`mdsc: --format must be one of: ${allowed.join(', ')}`)
+  return null
+}
+
+/**
  * Validates --fail-on / --min-score / --format BEFORE anything runs — flag
  * typos must not surface after fetches, ingests or writes already happened.
  * Prints the reason to stderr and returns exit code 2 on the first invalid
- * flag; returns null when every flag is OK.
+ * flag; when every flag is OK, returns the lower-cased format and --fail-on.
  */
-function validateCommonFlags(options: GatingOptions & { format: string }): number | null {
-  if (options.failOn !== undefined && !isSeverity(options.failOn)) {
+function validateCommonFlags(
+  options: { failOn?: string; minScore?: string; format: string },
+): number | { format: string; failOn: Severity | undefined } {
+  const failOn = options.failOn?.toLowerCase()
+  if (failOn !== undefined && !isSeverity(failOn)) {
     console.error(`mdsc: --fail-on must be one of: ${Object.keys(SEVERITY_ORDER).join(', ')}`)
     return 2
   }
@@ -256,12 +272,9 @@ function validateCommonFlags(options: GatingOptions & { format: string }): numbe
       return 2
     }
   }
-  const format = options.format.toLowerCase()
-  if (format !== 'table' && format !== 'json' && format !== 'markdown') {
-    console.error('mdsc: --format must be one of: table, json, markdown')
-    return 2
-  }
-  return null
+  const format = parseFormat(options.format, ['table', 'json', 'markdown'])
+  if (format === null) return 2
+  return { format, failOn }
 }
 
 /**
@@ -408,12 +421,17 @@ program
     historyDir: string
     html?: string
   }) => {
-    const invalidFlags = validateCommonFlags(options) ?? validateCurrencyFlag(options.currency, CHECK_TWO_CURRENCIES_HINT)
-    if (invalidFlags !== null) {
-      process.exitCode = invalidFlags
+    const flags = validateCommonFlags(options)
+    if (typeof flags === 'number') {
+      process.exitCode = flags
       return
     }
-    const format = options.format.toLowerCase()
+    const invalidCurrency = validateCurrencyFlag(options.currency, CHECK_TWO_CURRENCIES_HINT)
+    if (invalidCurrency !== null) {
+      process.exitCode = invalidCurrency
+      return
+    }
+    const { format, failOn } = flags
     try {
       const config = await loadConfig(options.config)
 
@@ -473,7 +491,7 @@ program
         console.error(`mdsc: saved to audit history (${escapeTerminalText(path)})`)
       }
 
-      process.exitCode = evaluateGating(report.summary, report.sanity_score, options)
+      process.exitCode = evaluateGating(report.summary, report.sanity_score, { failOn, minScore: options.minScore })
     } catch (error) {
       console.error(`mdsc: ${formatTerminalError(error)}`)
       process.exitCode = 2
@@ -509,9 +527,9 @@ program
     minScore?: string
     html?: string
   }) => {
-    const invalidFlags = validateCommonFlags(options)
-    if (invalidFlags !== null) {
-      process.exitCode = invalidFlags
+    const flags = validateCommonFlags(options)
+    if (typeof flags === 'number') {
+      process.exitCode = flags
       return
     }
     const currencyFlag = parseCompareCurrencyFlag(options.currency)
@@ -519,7 +537,7 @@ program
       process.exitCode = currencyFlag.exitCode
       return
     }
-    const format = options.format.toLowerCase()
+    const { format, failOn } = flags
     try {
       if (options.files !== undefined && options.providers !== undefined) {
         throw new Error('--files and --providers cannot be used together')
@@ -595,7 +613,7 @@ program
         console.error(`mdsc: HTML dashboard written to ${escapeTerminalText(options.html)}`)
       }
 
-      process.exitCode = evaluateGating(report.summary, report.consistency_score, options)
+      process.exitCode = evaluateGating(report.summary, report.consistency_score, { failOn, minScore: options.minScore })
     } catch (error) {
       console.error(`mdsc: ${formatTerminalError(error)}`)
       process.exitCode = 2
@@ -617,9 +635,8 @@ program
       process.exitCode = 2
       return
     }
-    const format = options.format.toLowerCase()
-    if (format !== 'table' && format !== 'json') {
-      console.error('mdsc: --format must be one of: table, json')
+    const format = parseFormat(options.format, ['table', 'json'])
+    if (format === null) {
       process.exitCode = 2
       return
     }
@@ -649,14 +666,8 @@ program
   .description('List the rule catalog with severities, dimensions and references. With [id], print only that rule (case-insensitive).')
   .option('--format <format>', 'output format: table | json', 'table')
   .action((id: string | undefined, options: { format: string }) => {
-    // Match check/compare: lower-case the format, reject unknown values
-    // with the same message and exit code 2 that validateCommonFlags uses.
-    // Without this, `mdsc rules --format JSON` silently prints a table
-    // (the strict-equality branch below never matches), and `--format yaml`
-    // falls through to the table branch instead of erroring. See #108.
-    const format = options.format.toLowerCase()
-    if (format !== 'table' && format !== 'json') {
-      console.error('mdsc: --format must be one of: table, json')
+    const format = parseFormat(options.format, ['table', 'json'])
+    if (format === null) {
       process.exitCode = 2
       return
     }
@@ -755,10 +766,8 @@ program
   .description('List available data providers, their status and daily request cap')
   .option('--format <format>', 'output format: table | json', 'table')
   .action((options: { format: string }) => {
-    // Same validation as the other commands: case-insensitive, unknown values exit 2.
-    const format = options.format.toLowerCase()
-    if (format !== 'table' && format !== 'json') {
-      console.error('mdsc: --format must be one of: table, json')
+    const format = parseFormat(options.format, ['table', 'json'])
+    if (format === null) {
       process.exitCode = 2
       return
     }
