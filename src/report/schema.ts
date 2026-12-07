@@ -14,7 +14,8 @@ import { z } from 'zod'
 /** Base URL the published schemas' `$id`s live under (GitHub Pages). */
 const SCHEMA_BASE_URL = 'https://pacocartones.github.io/market-data-sanity-checker/schemas'
 
-const severitySchema = z.enum(['critical', 'warning', 'info'])
+/** The three severities, shared by reports and `mdsc.config.json`. */
+export const severitySchema = z.enum(['critical', 'warning', 'info'])
 
 /**
  * Shape of every rule id a report carries: SCREAMING_SNAKE_CASE (the rule

@@ -5,6 +5,7 @@ import { registry } from './rules/registry'
 import { compareRegistry } from './compare/registry'
 import type { CheckerConfig } from './rules/types'
 import type { CompareConfig } from './compare/types'
+import { severitySchema } from './report/schema'
 
 /**
  * Config file support — "custom rules by user" (phase 4).
@@ -17,8 +18,6 @@ import type { CompareConfig } from './compare/types'
  * top-level keys are hard errors naming the valid catalog — a config that
  * silently does nothing is worse than no config (conservative principle).
  */
-
-const severitySchema = z.enum(['critical', 'warning', 'info'])
 
 const ruleOverrideSchema = z.object({
   enabled: z.boolean().optional(),
