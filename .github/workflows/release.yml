@@ -14,7 +14,7 @@ on:
 permissions: {}
 
 jobs:
-  # Decides, without any environment or credentials, what there is to do:
+  # Decides, without any environment and with read-only permissions, what there is to do:
   # pending: at least one changeset is waiting (→ the version-pr job opens or
   #   updates the Version Packages pull request, with no environment and no
   #   approval);
@@ -24,11 +24,17 @@ jobs:
   # When neither holds, both jobs below are skipped; the release job is skipped
   # before its environment, so no approval is requested for a merge that cannot
   # release anything. When it runs, it still waits for an approval from a required reviewer.
+  # When there is a version to publish, the check job also refuses (fails, so the
+  # release job never runs and no approval is asked) unless the commit being
+  # released is the merge of a Version Packages pull request that has the
+  # milestone vX.Y.Z and a green latest Release reason run (RELEASING.md, rule 9).
   check:
     if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read # find the pull request that put this commit on main and read its milestone
+      checks: read # read the Release reason runs on that pull request's head commit
     outputs:
       pending: ${{ steps.decide.outputs.pending }}
       unpublished: ${{ steps.decide.outputs.unpublished }}
@@ -49,6 +55,58 @@ jobs:
           echo "pending=$pending" >> "$GITHUB_OUTPUT"
           echo "unpublished=$unpublished" >> "$GITHUB_OUTPUT"
           echo "Version Packages pull request needed: $pending; publish needed: $unpublished"
+      # Only when the release job would run. The Release reason check is not a
+      # required check of main and the Version Packages pull request is opened with
+      # GITHUB_TOKEN (no run starts), so it could be merged with that check red or
+      # never run; publishing refuses in that case instead.
+      - name: Merged Version Packages pull request has a milestone and a green Release reason
+        if: ${{ steps.decide.outputs.unpublished == 'true' && steps.decide.outputs.pending == 'false' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          # The milestone names the release version without any pre-release suffix,
+          # as the shared Release reason check does: 2.0.0-rc.1 needs v2.0.0.
+          milestone="v${version%%-*}"
+          rule4="re-run the release workflow run of the original Version Packages merge (RELEASING.md, rule 4)"
+          # Merged pull requests that put this commit on main (merge, squash or rebase).
+          prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)]')
+          count=$(jq length <<<"$prs")
+          if [ "$count" -eq 0 ]; then
+            echo "::error::Refusing to publish $version: $SHA is not the merge of a Version Packages pull request (no merged pull request found; a version pushed without a pull request?); $rule4"
+            exit 1
+          fi
+          if [ "$count" -ne 1 ]; then
+            echo "::error::Refusing to publish $version: $count merged pull requests found for $SHA, expected exactly one Version Packages pull request (RELEASING.md, rule 9)"
+            exit 1
+          fi
+          number=$(jq -r '.[0].number' <<<"$prs")
+          head_ref=$(jq -r '.[0].head.ref' <<<"$prs")
+          head_sha=$(jq -r '.[0].head.sha' <<<"$prs")
+          title=$(jq -r '.[0].milestone.title // ""' <<<"$prs")
+          if [ "$head_ref" != changeset-release/main ]; then
+            echo "::error::Refusing to publish $version: $SHA is the merge of pull request #$number ($head_ref), not of a Version Packages pull request (changeset-release/main); $rule4"
+            exit 1
+          fi
+          missing=()
+          if [ "$title" != "$milestone" ]; then
+            missing+=("milestone $milestone (found: ${title:-none})")
+          fi
+          # Latest Release reason run on the pull request's head commit, from GitHub
+          # Actions only; earlier runs on the same head do not count.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head_sha/check-runs?check_name=release-reason%20/%20Release%20reason&filter=all&per_page=100" \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions")] | max_by(.id) // {} | "\(.status // "never run") \(.conclusion // "-")"')
+          if [ "$latest" != "completed success" ]; then
+            missing+=("a green latest Release reason run on $head_sha (found: $latest)")
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            joined=$(printf '%s; ' "${missing[@]}")
+            echo "::error::Refusing to publish $version: Version Packages pull request #$number lacks ${joined%; }. Set the milestone or the Release reason line on #$number (that re-runs the check), then re-run this failed workflow run (RELEASING.md, rule 9)"
+            exit 1
+          fi
+          echo "Version Packages pull request #$number: milestone $title, latest Release reason run: $latest"
 
   # Opens or updates the "Version Packages" pull request. No environment, so no
   # approval: the pull request is reviewed and merged like any other, and the
