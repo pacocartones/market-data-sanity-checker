@@ -21,6 +21,10 @@ standard applies to the pacocartones account's other public repositories.
    maintainer's approval. The Version Packages pull request does not: it is opened and updated
    without that environment, and a release waiting for approval does not hold it back. When no
    version is waiting to be published, the release job is skipped and no approval is asked.
+   If a publish fails or is rejected, re-run the failed release job of that same run before
+   merging the next Version Packages pull request; otherwise a newer changeset makes `pending`
+   true, the release job is skipped, and the next version moves past the one that never reached
+   npm.
 5. **Changelog:** generated from changesets with `@changesets/changelog-github`, one entry per pull request, never edited by hand
    on a branch. The plugin adds the pull request link and `Thanks @user` for the author (maintainers are
    left out of the release notes); an entry may also say `Thanks @user` itself. Its `Minor Changes` /
@@ -44,8 +48,11 @@ standard applies to the pacocartones account's other public repositories.
    except under (a). Once the last changeset of the release
    is merged and before the Version Packages pull request merges, the maintainer adds it to its
    milestone and adds a line `Release reason: (a)`, `(b)` or `(c)` to its body (changesets rewrites
-   the body on every push to `main`, so add the line last); the *Release reason* check fails without both. The approval request for the `release`
-   environment names the same reason; with none, no approval is asked.
+   the body on every push to `main`, so add the line last); the *Release reason* check fails without both. The release workflow does not read the
+   reason: the *Release reason* check (not a required check of `main`) fails on the Version
+   Packages pull request without a milestone named exactly `vX.Y.Z`, exactly one
+   `Release reason:` line, and a reason that holds. The maintainer who approves the publish
+   checks that it is green and reads the reason in that merged pull request.
 10. **GitHub Marketplace:** the Action is listed from a release; a maintainer ticks
     "Publish this Action to the GitHub Marketplace" on that release in the web interface.
 11. **0.x, 1.0 and 2.0:** **0.x** may change its interface in a minor version, said in the notes
