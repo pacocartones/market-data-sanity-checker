@@ -18,8 +18,9 @@ standard applies to the pacocartones account's other public repositories.
    comment; update it in the same change that moves `v1`.
 3. **Source:** only from `main`, with every check green, from the exact commit that was tested.
 4. **Approval:** publishing to npm runs in the `release` environment, which needs a
-   maintainer's approval. When nothing is pending, the release job is skipped and no approval
-   is asked.
+   maintainer's approval. The Version Packages pull request does not: it is opened and updated
+   without that environment, and a release waiting for approval does not hold it back. When no
+   version is waiting to be published, the release job is skipped and no approval is asked.
 5. **Changelog:** generated from changesets with `@changesets/changelog-github`, one entry per pull request, never edited by hand
    on a branch. The plugin adds the pull request link and `Thanks @user` for the author (maintainers are
    left out of the release notes); an entry may also say `Thanks @user` itself. Its `Minor Changes` /
