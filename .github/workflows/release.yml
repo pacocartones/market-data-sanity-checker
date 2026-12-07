@@ -181,7 +181,9 @@ jobs:
           # `version-packages` runs `changeset version`, then
           # scripts/sync-floor-fixture-version.mjs, which moves only the package's
           # own version in the package-floor consumer lock, and
-          # scripts/sync-citation-version.mjs (CITATION.cff), so all of
+          # scripts/sync-citation-version.mjs (CITATION.cff), and last
+          # `release-notes section`, which writes the release notes into the new
+          # CHANGELOG.md section (RELEASING.md), so all of
           # them land in the same Version Packages commit (the action commits
           # every working-tree change since the base). It is a package script
           # because the action runs this input with @actions/exec, which does not
@@ -189,7 +191,8 @@ jobs:
           # No publish-script: this job never publishes.
           version-script: pnpm version-packages
         env:
-          # @changesets/changelog-github reads pull request and author data from the API.
+          # @changesets/changelog-github reads pull request and author data from the API,
+          # and `release-notes section` the merged pull requests (generate-notes).
           GITHUB_TOKEN: ${{ github.token }}
 
   release:
@@ -261,8 +264,8 @@ jobs:
           PNPM_CONFIG_PROVENANCE: "true"
           # @changesets/changelog-github reads pull request and author data from the API.
           GITHUB_TOKEN: ${{ github.token }}
-      # Rewrite the GitHub release changesets just created in the house format
-      # (RELEASING.md): title "vX.Y.Z — summary" and the fixed sections.
+      # changesets/action published the release with the version's CHANGELOG.md
+      # section as its body; this step only sets the title.
       - name: Release notes in the house format
         if: steps.changesets.outputs.published == 'true'
         env:
@@ -272,9 +275,31 @@ jobs:
         run: |
           version=$(jq -r '.[0].version // empty' <<<"$PUBLISHED")
           [ -n "$version" ] || { echo "::error::no published version in the changesets output"; exit 1; }
-          # GitHub's own list of merged pull requests and first-time contributors; it
-          # credits the pull requests that have no changeset (docs, tests, fixtures).
-          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="v$version" -q .body > github-notes.md || : > github-notes.md
-          pnpm -s release-notes build "$version" --github-notes github-notes.md > notes.json
-          jq -r .body notes.json > notes.md
-          gh release edit "v$version" --title "$(jq -r .title notes.json)" --notes-file notes.md
+          title=$(pnpm -s release-notes title "$version")
+          gh release edit "v$version" --title "$title"
+      # Creates, moves or deletes nothing: it fails the run when the tag or the release is wrong.
+      # The workflow token starts no Release notes run, so this is the check of this release.
+      - name: Tag and release notes are right
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED: ${{ steps.changesets.outputs.published-packages }}
+        run: |
+          set -euo pipefail
+          version=$(jq -r '.[0].version // empty' <<<"$PUBLISHED")
+          [ -n "$version" ] || { echo "::error::no published version in the changesets output"; exit 1; }
+          # The action swallows a failed tag push, and GitHub then tags the default branch's tip.
+          refs=$(git ls-remote origin "refs/tags/v$version" "refs/tags/v$version^{}")
+          count=$(grep -c . <<<"$refs" || true)
+          # Lightweight tag: one line, the commit. Annotated tag: the second line is the commit.
+          case "$count" in
+            1) tagged=$(sed -n 1p <<<"$refs" | cut -f1) ;;
+            2) tagged=$(sed -n 2p <<<"$refs" | cut -f1) ;;
+            *) echo "::error::v$version is not a tag on origin"; exit 1 ;;
+          esac
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::v$version points at $tagged, not at the published commit $GITHUB_SHA"
+            exit 1
+          fi
+          gh release view "v$version" --json name,body > release.json
+          pnpm -s release-notes check "$version" release.json

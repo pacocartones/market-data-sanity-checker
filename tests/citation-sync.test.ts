@@ -74,7 +74,7 @@ describe('CITATION.cff version sync', () => {
   it('runs in the release version step', () => {
     const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
     expect(pkg.scripts['version-packages']).toBe(
-      'changeset version && node scripts/sync-floor-fixture-version.mjs && node scripts/sync-citation-version.mjs',
+      'changeset version && node scripts/sync-floor-fixture-version.mjs && node scripts/sync-citation-version.mjs && tsx scripts/release-notes.ts section',
     )
   })
 })

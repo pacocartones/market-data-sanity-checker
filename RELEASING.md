@@ -29,9 +29,12 @@ standard applies to the pacocartones account's other public repositories.
    is still to re-run the original run.
 5. **Changelog:** generated from changesets with `@changesets/changelog-github`, one entry per pull request, never edited by hand
    on a branch. The plugin adds the pull request link and `Thanks @user` for the author (maintainers are
-   left out of the release notes); an entry may also say `Thanks @user` itself. Its `Minor Changes` /
-   `Patch Changes` layout, not Keep a Changelog's, is an accepted exception to the shared standard; the
-   GitHub release notes use `Added` / `Changed and fixed`.
+   left out of the release notes); an entry may also say `Thanks @user` itself. The section is
+   rewritten by `pnpm version-packages` into `Added` (minor), `Fixed` (patch) and `Changed`
+   (major), and is never edited by hand. Pending changes are the files in `.changeset/`; the date
+   of a version is in the first line of its section, not in its heading, where the shared
+   standard asks for it. The file itself has no line naming its format: its versions follow
+   rule 1 (SemVer) and its sections, this rule.
 6. **Attribution:** no AI attribution or AI co-author trailers in the title, the notes, the
    changelog or the tags.
 7. **Pre-releases:** `vX.Y.Z-rc.N` for a major version, marked as pre-release on GitHub.
@@ -78,20 +81,21 @@ standard applies to the pacocartones account's other public repositories.
 
 **Title:** `vX.Y.Z — <one-line summary>`
 
-**Notes**, in this order (sections with nothing to say are left out):
+**Notes:** that version's section of [CHANGELOG.md](CHANGELOG.md), word for word, as
+`pnpm version-packages` writes it:
 
-- A one-paragraph summary: what changes for users and whether they need to do anything.
-- `### Breaking changes and upgrade` (major versions only; otherwise the notes say
-  "No breaking changes.").
-- `### Added` (minor changesets) and `### Changed and fixed` (patch changesets).
-- `### Contributors`, when an entry thanks someone.
-- `### Verify`: how to check the npm provenance of this version.
+- the date it was released;
+- a summary: what changes for users and whether they need to do anything (the text in
+  `.github/release-summary.md` when there is one, otherwise the first sentence of the first entry);
+- "No breaking changes." unless it is a major version, whose breaking entries start with
+  **BREAKING:** under `Changed`;
+- `Added` (minor changesets) and `Fixed` (patch changesets);
+- in bold, not as headings: who else merged something, the contributors, and how to check
+  the npm provenance of this version.
 
-`pnpm release-notes build <version>` writes this title and these notes from `CHANGELOG.md`;
-the release workflow applies them to the GitHub release after publishing, and the
-`Release notes` workflow checks every published or edited release
-(`pnpm release-notes check <file> --title "<title>"`). The skeleton is in
-[`.github/release-template.md`](.github/release-template.md).
+The release workflow publishes that section, checks it and the tag, and sets the title; the
+`Release notes` workflow checks a release that a person edits. Releases published before this
+rule keep their notes.
 
 ## Coverage badge
 

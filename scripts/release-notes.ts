@@ -1,34 +1,37 @@
 /**
- * Release notes in the house format, built from the version's CHANGELOG.md section
- * (written by changesets), and a check that a release body follows that format.
+ * Release notes written into the version's CHANGELOG.md section, which changesets/action then
+ * publishes word for word as the GitHub release body (RELEASING.md, "What a release looks like").
  *
- *   tsx scripts/release-notes.ts build <version> [--github-notes <file>]   → JSON { title, body } on stdout
- *     (the optional file is GitHub's generate-notes body; it adds "Also merged" and "New Contributors")
- *   tsx scripts/release-notes.ts check <file>      → exit 1 and one line per problem
- *
- * Format: "vX.Y.Z — <summary>" as the title; the body opens with a one-paragraph
- * summary, then Breaking changes and upgrade / Added / Changed and fixed (only those
- * present), Contributors when an entry thanks someone, and Verify.
+ *   tsx scripts/release-notes.ts section [<version>] [--github-notes <file>] [--summary <file>]
+ *     rewrites the section of <version> (default: package.json's) in place; run last by
+ *     `pnpm version-packages`. Without --github-notes it asks GitHub's generate-notes API
+ *     (GITHUB_TOKEN). --summary defaults to .github/release-summary.md, deleted once used.
+ *   tsx scripts/release-notes.ts title <version>             → "vX.Y.Z — <summary>" on stdout
+ *   tsx scripts/release-notes.ts check <version> <file>      → exit 1 and one line per problem
+ *     (<file> is `gh release view --json name,body`)
  */
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const PACKAGE = 'market-data-sanity-checker'
 const TITLE_MAX = 90
 
-const HEADINGS: Record<string, string> = {
-  'Major Changes': 'Breaking changes and upgrade',
-  'Minor Changes': 'Added',
-  'Patch Changes': 'Changed and fixed',
-}
+/** The changesets heading of each bump, and the heading this script writes for it. */
+const KINDS = [
+  { kind: 'major', changesets: 'Major Changes', written: 'Changed' },
+  { kind: 'minor', changesets: 'Minor Changes', written: 'Added' },
+  { kind: 'patch', changesets: 'Patch Changes', written: 'Fixed' },
+] as const
+
+const BREAKING = '**BREAKING:** '
+const RELEASED = /^Released (\d{4}-\d{2}-\d{2})\.$/
+const NO_BREAKING = 'No breaking changes.'
+const BOLD_LINES = /^\*\*(Also merged|Contributors|New Contributors|Verify)\*\*$/m
 
 /** AI-attribution phrases that must never reach a release (title, body or changelog). */
 const AI_ATTRIBUTION = /generated (with|by) (claude|chatgpt|copilot|an? ai)|co-authored-by:\s*(claude|gpt|copilot)|🤖/i
-
-export interface ReleaseNotes {
-  title: string
-  body: string
-}
 
 /** The `## <version>` section of a changesets CHANGELOG, without its heading. */
 export function changelogSection(changelog: string, version: string): string {
@@ -63,8 +66,12 @@ export function normalizeEntry(entry: string): string {
   return out
 }
 
-/** Changeset entries grouped by their `### ... Changes` heading, commit prefixes removed. */
-function entriesByHeading(section: string): Map<string, string[]> {
+/**
+ * Entries grouped by their `### ...` heading. Entries as changesets writes them
+ * (`normalize`) lose their commit prefix and get normalizeEntry; entries of a
+ * section this script already wrote are kept as they are.
+ */
+function entriesByHeading(section: string, normalize: boolean): Map<string, string[]> {
   const groups = new Map<string, string[]>()
   let heading = ''
   for (const line of section.split('\n')) {
@@ -76,10 +83,12 @@ function entriesByHeading(section: string): Map<string, string[]> {
     }
     if (!heading) continue
     const entries = groups.get(heading)!
-    if (line.startsWith('- ')) entries.push(line.slice(2).replace(/^[0-9a-f]{7,40}: /, ''))
+    if (line.startsWith('- ')) entries.push(normalize ? line.slice(2).replace(/^[0-9a-f]{7,40}: /, '') : line.slice(2))
     else if (entries.length > 0) entries[entries.length - 1] += `\n${line}`
   }
-  for (const [key, entries] of groups) groups.set(key, entries.map((entry) => normalizeEntry(entry.trimEnd())))
+  for (const [key, entries] of groups) {
+    groups.set(key, entries.map((entry) => (normalize ? normalizeEntry(entry.trimEnd()) : entry.trimEnd())))
+  }
   return groups
 }
 
@@ -167,31 +176,67 @@ export function parseGithubNotes(body: string): GithubNotes {
   return { merged, firstTimers }
 }
 
-export function buildReleaseNotes(changelog: string, version: string, github?: GithubNotes): ReleaseNotes {
-  const groups = entriesByHeading(changelogSection(changelog, version))
-  const ordered = ['Major Changes', 'Minor Changes', 'Patch Changes'].filter((h) => (groups.get(h) ?? []).length > 0)
-  if (ordered.length === 0) throw new Error(`the ${version} section has no changeset entries`)
-  const all = ordered.flatMap((h) => groups.get(h)!)
-  const lead = firstSentence(all[0]!)
+/** The entries of a section, by bump, and the summary of a section this script already wrote. */
+function parseSection(section: string): { summary?: string; entries: Record<'major' | 'minor' | 'patch', string[]> } {
+  const written = RELEASED.test(section.split('\n')[0]!)
+  const bold = section.search(BOLD_LINES)
+  const body = written && bold !== -1 ? section.slice(0, bold) : section
+  const groups = entriesByHeading(body, !written)
+  const entries = { major: [] as string[], minor: [] as string[], patch: [] as string[] }
+  for (const k of KINDS) {
+    const list = groups.get(written ? k.written : k.changesets) ?? []
+    entries[k.kind] = k.kind === 'major' && written ? list.map((e) => (e.startsWith(BREAKING) ? e.slice(BREAKING.length) : e)) : list
+  }
+  if (!written) return { entries }
+  const heading = body.search(/^### /m)
+  const paragraphs = (heading === -1 ? body : body.slice(0, heading)).split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).slice(1)
+  if (paragraphs[paragraphs.length - 1] === NO_BREAKING) paragraphs.pop()
+  return { entries, summary: paragraphs.length > 0 ? paragraphs.join('\n\n') : undefined }
+}
 
-  const parts: string[] = []
+export interface SectionInput {
+  /** `date-released` of CITATION.cff, YYYY-MM-DD. */
+  date: string
+  /** GitHub's generate-notes body, parsed: who else merged something and who is new. */
+  github: GithubNotes
+  /** Hand-written summary (.github/release-summary.md); empty or missing keeps the one already written, or builds one. */
+  summary?: string
+}
+
+/**
+ * The CHANGELOG.md text with the section of `version` rewritten in the release-notes format
+ * and every other byte unchanged. Throws when the version has no section or no entry.
+ * Running it again on its own output with the same input gives the same text.
+ */
+export function writeSection(changelog: string, version: string, input: SectionInput): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new Error(`the release date "${input.date}" is not YYYY-MM-DD`)
+  const lines = changelog.split('\n')
+  const start = lines.findIndex((line) => line.trim() === `## ${version}`)
+  if (start === -1) throw new Error(`CHANGELOG.md has no "## ${version}" section`)
+  const next = lines.findIndex((line, i) => i > start && line.startsWith('## '))
+  const parsed = parseSection(changelogSection(changelog, version))
+  const all = [...parsed.entries.major, ...parsed.entries.minor, ...parsed.entries.patch]
+  if (all.length === 0) throw new Error(`the ${version} section has no changeset entries`)
+
   const more = all.length - 1
-  parts.push(`${lead}.${more > 0 ? ` Also ${more} more change${more === 1 ? '' : 's'}, listed below.` : ''}`)
-  if (!groups.get('Major Changes')?.length) parts.push('No breaking changes.')
-  for (const heading of ordered) {
-    parts.push(`### ${HEADINGS[heading]}\n\n${groups.get(heading)!.map((entry) => `- ${entry}`).join('\n')}`)
+  const generated = `${firstSentence(all[0]!)}.${more > 0 ? ` Also ${more} more change${more === 1 ? '' : 's'}, listed below.` : ''}`
+  const parts = [`Released ${input.date}.`, input.summary?.trim() || parsed.summary || generated]
+  if (parsed.entries.major.length === 0) parts.push(NO_BREAKING)
+  for (const k of KINDS) {
+    const list = parsed.entries[k.kind]
+    if (list.length === 0) continue
+    parts.push(`### ${k.written}\n\n${list.map((e) => `- ${k.kind === 'major' ? BREAKING : ''}${e}`).join('\n')}`)
   }
-  if (github && github.merged.length > 0) {
-    parts.push(`### Also merged\n\n${github.merged.map((p) => `- ${p.title} (#${p.number}) by @${p.author}`).join('\n')}`)
-  }
-  const people = [...new Set([...contributors(all), ...(github?.merged ?? []).map((p) => `@${p.author}`)])]
-  if (people.length > 0) parts.push(`### Contributors\n\nThank you ${people.join(', ')}.`)
-  if (github && github.firstTimers.length > 0) {
-    parts.push(`### New Contributors\n\n${github.firstTimers.map((p) => `- @${p.author} made their first contribution in #${p.number}`).join('\n')}`)
+  const { merged, firstTimers } = input.github
+  if (merged.length > 0) parts.push(`**Also merged**\n\n${merged.map((p) => `- ${p.title} (#${p.number}) by @${p.author}`).join('\n')}`)
+  const people = [...new Set([...contributors(all), ...merged.map((p) => `@${p.author}`)])]
+  if (people.length > 0) parts.push(`**Contributors**\n\nThank you ${people.join(', ')}.`)
+  if (firstTimers.length > 0) {
+    parts.push(`**New Contributors**\n\n${firstTimers.map((p) => `- @${p.author} made their first contribution in #${p.number}`).join('\n')}`)
   }
   parts.push(
     [
-      '### Verify',
+      '**Verify**',
       '',
       'Releases published from CI carry npm provenance (trusted publishing). To check this one:',
       '',
@@ -201,43 +246,109 @@ export function buildReleaseNotes(changelog: string, version: string, github?: G
       '```',
     ].join('\n'),
   )
-
-  return { title: shorten(`v${version} — ${lead}`, TITLE_MAX), body: `${parts.join('\n\n')}\n` }
+  const before = lines.slice(0, start + 1).join('\n')
+  const after = next === -1 ? '' : `\n\n${lines.slice(next).join('\n')}`
+  return `${before}\n\n${parts.join('\n\n')}${after === '' ? '\n' : after}`
 }
 
-/** Problems with a release body that claims the house format; empty when it complies. */
-export function checkReleaseNotes(body: string, title?: string): string[] {
+/** "vX.Y.Z — " and the first sentence of the paragraph after the "Released" line, cut at 90 characters. */
+export function releaseTitle(changelog: string, version: string): string {
+  const paragraphs = changelogSection(changelog, version).split(/\n{2,}/)
+  if (!RELEASED.test(paragraphs[0]!.trim()) || !paragraphs[1]) throw new Error(`the ${version} section has no "Released" line and summary`)
+  return shorten(`v${version} — ${firstSentence(paragraphs[1].trim().replace(/\s*\n\s*/g, ' '))}`, TITLE_MAX)
+}
+
+/** Problems with a published release; empty when its body is the version's CHANGELOG.md section. */
+export function checkRelease(release: { name: string; body: string }, changelog: string, version: string): string[] {
   const problems: string[] = []
-  const firstHeading = body.search(/^### /m)
-  const summary = (firstHeading === -1 ? body : body.slice(0, firstHeading)).trim()
-  if (summary.length === 0) problems.push('no summary paragraph before the first ### section')
-  if (!/^### Verify$/m.test(body)) problems.push('no "### Verify" section')
-  if (/thanks? @/i.test(body) && !/^### Contributors$/m.test(body)) problems.push('an entry thanks someone but there is no "### Contributors" section')
-  if (AI_ATTRIBUTION.test(body) || (title !== undefined && AI_ATTRIBUTION.test(title))) problems.push('AI attribution in the release')
-  if (title !== undefined && !/^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)? — \S/.test(title)) problems.push('title is not "vX.Y.Z — <summary>"')
+  const lf = (text: string) => text.replace(/\r\n/g, '\n').trim()
+  let section: string | undefined
+  try {
+    section = changelogSection(lf(changelog), version)
+  } catch (error) {
+    problems.push((error as Error).message)
+  }
+  if (section !== undefined && lf(release.body) !== section) problems.push(`the release body is not the ${version} section of CHANGELOG.md`)
+  if (!/^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)? — \S/.test(release.name)) problems.push('title is not "vX.Y.Z — <summary>"')
+  if (AI_ATTRIBUTION.test(release.body) || AI_ATTRIBUTION.test(release.name)) problems.push('AI attribution in the release')
   return problems
 }
 
-function main(argv: string[]): number {
-  const [command, arg, ...rest] = argv
-  if (command === 'build' && arg) {
-    const ghIndex = rest.indexOf('--github-notes')
-    const github = ghIndex !== -1 && rest[ghIndex + 1] ? parseGithubNotes(readFileSync(rest[ghIndex + 1]!, 'utf8')) : undefined
-    const notes = buildReleaseNotes(readFileSync('CHANGELOG.md', 'utf8'), arg.replace(/^v/, ''), github)
-    process.stdout.write(`${JSON.stringify(notes, null, 2)}\n`)
-    return 0
+/** `version` and `date-released` of CITATION.cff. */
+export function citationRelease(citation: string): { version?: string; date?: string } {
+  const field = (name: string) => new RegExp(`^${name}: *['"]?([^'"\\s]+)['"]? *$`, 'm').exec(citation)?.[1]
+  return { version: field('version'), date: field('date-released') }
+}
+
+async function generateNotes(version: string): Promise<string> {
+  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN
+  if (!token) throw new Error('GITHUB_TOKEN is not set: it is needed to read the merged pull requests (or pass --github-notes <file>)')
+  const repository = process.env.GITHUB_REPOSITORY || `pacocartones/${PACKAGE}`
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  const response = await fetch(`${process.env.GITHUB_API_URL || 'https://api.github.com'}/repos/${repository}/releases/generate-notes`, {
+    method: 'POST',
+    headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' },
+    body: JSON.stringify({ tag_name: `v${version}`, target_commitish: commit }),
+  }).catch((error: Error) => {
+    throw new Error(`GitHub generate-notes failed: ${error.message}`)
+  })
+  if (!response.ok) throw new Error(`GitHub generate-notes failed: HTTP ${response.status}`)
+  return ((await response.json()) as { body: string }).body
+}
+
+function option(args: string[], name: string): string | undefined {
+  const i = args.indexOf(name)
+  if (i === -1) return undefined
+  if (!args[i + 1]) throw new Error(`${name} needs a file`)
+  return args[i + 1]
+}
+
+/** The `section` command, in `root`: reads CITATION.cff, CHANGELOG.md and the summary file, then writes. */
+export async function sectionCommand(root: string, args: string[]): Promise<void> {
+  const positional = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1]!.startsWith('--')))
+  const version = (positional[0] ?? (JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { version: string }).version).replace(/^v/, '')
+  const citation = citationRelease(readFileSync(resolve(root, 'CITATION.cff'), 'utf8'))
+  if (citation.version !== version || !citation.date) {
+    throw new Error(`CITATION.cff names version ${citation.version ?? 'none'}, not ${version}: run scripts/sync-citation-version.mjs first`)
   }
-  if (command === 'check' && arg) {
-    const titleIndex = rest.indexOf('--title')
-    const title = titleIndex === -1 ? undefined : rest[titleIndex + 1]
-    const problems = checkReleaseNotes(readFileSync(arg, 'utf8'), title)
-    for (const problem of problems) console.error(`release-notes: ${problem}`)
-    return problems.length === 0 ? 0 : 1
+  const changelogPath = resolve(root, 'CHANGELOG.md')
+  const changelog = readFileSync(changelogPath, 'utf8')
+  changelogSection(changelog, version) // fails before the network when there is no section
+  const notesFile = option(args, '--github-notes')
+  const summaryPath = resolve(root, option(args, '--summary') ?? '.github/release-summary.md')
+  const summary = existsSync(summaryPath) ? readFileSync(summaryPath, 'utf8') : undefined
+  const github = parseGithubNotes(notesFile ? readFileSync(resolve(root, notesFile), 'utf8') : await generateNotes(version))
+  writeFileSync(changelogPath, writeSection(changelog, version, { date: citation.date, github, summary }))
+  if (summary !== undefined) unlinkSync(summaryPath)
+}
+
+async function main(argv: string[]): Promise<number> {
+  const [command, ...rest] = argv
+  try {
+    if (command === 'section') {
+      await sectionCommand(process.cwd(), rest)
+      return 0
+    }
+    if (command === 'title' && rest[0]) {
+      process.stdout.write(`${releaseTitle(readFileSync('CHANGELOG.md', 'utf8'), rest[0].replace(/^v/, ''))}\n`)
+      return 0
+    }
+    if (command === 'check' && rest[0] && rest[1]) {
+      const release = JSON.parse(readFileSync(rest[1], 'utf8')) as { name: string; body: string }
+      const problems = checkRelease(release, readFileSync('CHANGELOG.md', 'utf8'), rest[0].replace(/^v/, ''))
+      for (const problem of problems) console.error(`release-notes: ${problem}`)
+      return problems.length === 0 ? 0 : 1
+    }
+  } catch (error) {
+    console.error(`release-notes: ${(error as Error).message}`)
+    return 1
   }
-  console.error('usage: release-notes.ts build <version> | check <file> [--title "<title>"]')
+  console.error('usage: release-notes.ts section [<version>] [--github-notes <file>] [--summary <file>] | title <version> | check <version> <release.json>')
   return 2
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  process.exitCode = main(process.argv.slice(2))
+  void main(process.argv.slice(2)).then((code) => {
+    process.exitCode = code
+  })
 }
