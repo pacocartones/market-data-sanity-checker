@@ -1,5 +1,11 @@
 # market-data-sanity-checker
 
+## 1.11.1
+
+### Patch Changes
+
+- [#406](https://github.com/pacocartones/market-data-sanity-checker/pull/406) [`76b51a1`](https://github.com/pacocartones/market-data-sanity-checker/commit/76b51a1b5a724f46d512dcf53ba3a2b8e4275243) Thanks [@pacocartones](https://github.com/pacocartones)! - `--fail-on` now accepts any case, like `--format`: `mdsc check --fail-on Warning` gates as `--fail-on warning` instead of exiting 2.
+
 ## 1.11.0
 
 ### Minor Changes
