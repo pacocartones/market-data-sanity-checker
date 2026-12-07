@@ -111,3 +111,7 @@ what speak to correctness. If the coverage run fails or the summary is missing o
 the docs still deploy; the badge then shows as invalid until the next successful run on `main`,
 which is the visible signal (a stale or invented number is never published). The badge only
 appears after the first successful deploy of that workflow.
+
+## Social preview
+
+The social preview's source is `docs/assets/social-preview.svg`: regenerate the PNG with `cargo install resvg && resvg docs/assets/social-preview.svg docs/assets/social-preview.png`, then upload it in Settings → General → Social preview.
