@@ -23,7 +23,7 @@ jobs:
   #   version the merged Version Packages pull request set).
   # When neither holds, both jobs below are skipped; the release job is skipped
   # before its environment, so no approval is requested for a merge that cannot
-  # release anything. When it runs, it still waits for the required reviewer.
+  # release anything. When it runs, it still waits for an approval from a required reviewer.
   check:
     if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
@@ -112,9 +112,9 @@ jobs:
     # Publishes only a version npm does not have and only when no changeset is
     # pending, that is, after the Version Packages pull request has merged.
     if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' && needs.check.outputs.unpublished == 'true' && needs.check.outputs.pending == 'false' }}
-    # Human gate before publishing: the job pauses until a required reviewer
-    # approves it in the Actions UI (Environment "release", reviewer
-    # pacocartones). The trusted publisher on npmjs.com names this environment
+    # Human gate before publishing: the job pauses until either required reviewer
+    # of the environment release (the maintainers in MAINTAINERS.md) approves it
+    # in the Actions UI. The trusted publisher on npmjs.com names this environment
     # too, so a run outside it cannot publish.
     environment: release
     # Its own group, separate from version-pr: a release waiting here for the
