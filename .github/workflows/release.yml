@@ -15,7 +15,7 @@ permissions: {}
 
 jobs:
   # Decides, without any environment and with read-only permissions, what there is to do:
-  # pending: at least one changeset is waiting (→ the version-pr job opens or
+  # pending: at least one changeset that bumps a package is waiting (→ the version-pr job opens or
   #   updates the Version Packages pull request, with no environment and no
   #   approval);
   # unpublished: the package.json version is not on npm yet (→ the release job
@@ -45,13 +45,45 @@ jobs:
       - id: decide
         name: Anything to version or publish?
         run: |
-          changesets=$(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' | wc -l)
+          # A changeset whose front matter has no package entry (no non-blank line
+          # between its first two "---" lines) bumps nothing: changesets opens no
+          # Version Packages pull request for it, so it does not make pending true.
+          changesets=0
+          empty=0
+          while IFS= read -r -d '' file; do
+            if awk '{ sub(/\r$/, "") }
+              /^[[:space:]]*$/ { next }
+              /^[[:space:]]*---[[:space:]]*$/ { if (++n == 2) exit; next }
+              { entry = 1; exit }
+              END { exit !(n == 2 && !entry) }' "$file"; then
+              empty=$((empty + 1))
+            else
+              changesets=$((changesets + 1))
+            fi
+          done < <(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' -print0)
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
-          if npm view "$name@$version" version >/dev/null 2>&1; then published=yes; else published=no; fi
-          echo "pending changesets: $changesets; $name@$version on npm: $published"
+          # Only "not found" (code E404) means not published; any other failure
+          # (registry or network error) must not ask for an approval.
+          if npm_out=$(npm view "$name@$version" version 2>&1); then
+            published=yes
+          elif grep -q 'code E404' <<<"$npm_out"; then
+            published=no
+          else
+            printf '%s\n' "$npm_out"
+            echo "::error::Could not read $name@$version from the npm registry (not a 404); re-running this job is the fix"
+            exit 1
+          fi
+          echo "pending changesets: $changesets ($empty ignored as empty); $name@$version on npm: $published"
           if [ "$changesets" -gt 0 ]; then pending=true; else pending=false; fi
           if [ "$published" = no ]; then unpublished=true; else unpublished=false; fi
+          # changesets/action publishes nothing while any changeset file is present,
+          # even an empty one ("All changesets are empty"): fail instead of asking
+          # for an approval that would publish nothing.
+          if [ "$pending" = false ] && [ "$unpublished" = true ] && [ "$empty" -gt 0 ]; then
+            echo "::error::$name@$version is not on npm, but $empty empty changeset(s) in .changeset would make changesets/action publish nothing ('All changesets are empty'); re-run the release workflow run of the original Version Packages merge (RELEASING.md, rule 4)"
+            exit 1
+          fi
           echo "pending=$pending" >> "$GITHUB_OUTPUT"
           echo "unpublished=$unpublished" >> "$GITHUB_OUTPUT"
           echo "Version Packages pull request needed: $pending; publish needed: $unpublished"
@@ -72,7 +104,7 @@ jobs:
           milestone="v${version%%-*}"
           rule4="re-run the release workflow run of the original Version Packages merge (RELEASING.md, rule 4)"
           # Merged pull requests that put this commit on main (merge, squash or rebase).
-          prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)]')
+          prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")]')
           count=$(jq length <<<"$prs")
           if [ "$count" -eq 0 ]; then
             echo "::error::Refusing to publish $version: $SHA is not the merge of a Version Packages pull request (no merged pull request found; a version pushed without a pull request?); $rule4"

@@ -24,7 +24,9 @@ standard applies to the pacocartones account's other public repositories.
    If a publish fails or is rejected, re-run the failed release job of that same run before
    merging the next Version Packages pull request; otherwise a newer changeset makes `pending`
    true, the release job is skipped, and the next version moves past the one that never reached
-   npm.
+   npm. A later merge to `main` that brings no changeset (or only empty ones) makes the `check`
+   job fail, not skip (the merged pull request is not a Version Packages pull request); the fix
+   is still to re-run the original run.
 5. **Changelog:** generated from changesets with `@changesets/changelog-github`, one entry per pull request, never edited by hand
    on a branch. The plugin adds the pull request link and `Thanks @user` for the author (maintainers are
    left out of the release notes); an entry may also say `Thanks @user` itself. Its `Minor Changes` /
@@ -57,8 +59,10 @@ standard applies to the pacocartones account's other public repositories.
    without its `-rc.N`) or the latest *Release reason* run on its head commit is not green
    (red, still running or never run). The fix is to set the milestone or the `Release reason:`
    line on that merged pull request, which re-runs the check, and then to re-run the failed
-   workflow run. The maintainer who approves the publish reads the reason in that merged pull
-   request.
+   workflow run. If both are right but the latest *Release reason* run failed for a transient
+   error, re-running that run (from the Version Packages pull request's checks) is enough, then
+   the failed workflow run; if it never ran, setting the milestone or editing the body starts it.
+   The maintainer who approves the publish reads the reason in that merged pull request.
 10. **GitHub Marketplace:** the Action is listed from a release; a maintainer ticks
     "Publish this Action to the GitHub Marketplace" on that release in the web interface.
 11. **0.x, 1.0 and 2.0:** **0.x** may change its interface in a minor version, said in the notes
