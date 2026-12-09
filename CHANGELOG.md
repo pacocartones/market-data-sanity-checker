@@ -1,5 +1,31 @@
 # market-data-sanity-checker
 
+## 1.12.0
+
+Released 2026-12-09.
+
+`mdsc compare --providers` now takes `--currency`, as `--files` does: one code for both providers, or two separated by a comma in the order of `--providers`. Also 2 more changes, listed below.
+
+No breaking changes.
+
+### Added
+
+- `mdsc compare --providers` now takes `--currency`, as `--files` does: one code for both providers, or two separated by a comma in the order of `--providers`. It only fills a side whose provider sent no currency; a currency the provider sent wins on its side, and a note on stderr says so when it differs from the code you gave. `CURRENCY_MISMATCH` no longer reports a missing currency when the closes of the two sources already agree (a median gap within `residualTolerance`, 0.5%, over at least `minSharedDates` shared dates). For `--providers yahoo,alpha-vantage`, where Alpha Vantage sends no currency, that means no info finding on every run when the closes agree, so the consistency score that 1.10 lowered by 5 comes back; and `--currency` now fills the Alpha Vantage side. A missing currency with closes further apart, or too few shared dates, is reported as before. ([#415](https://github.com/pacocartones/market-data-sanity-checker/pull/415))
+
+### Fixed
+
+- The GitHub Action now reads any report text mdsc writes: a JSON dataset whose symbol or source held some unusual text could make the step stop with "mdsc produced no report" even though mdsc had written a valid report. Such a run now gets its score, counts and job summary like any other, and the report file is still exactly what mdsc wrote. The job summary is also cleaner: it leaves out the same terminal formatting the terminal output and the Markdown report already leave out. Outputs, ordinary text in the summary, and exit codes do not change. ([#414](https://github.com/pacocartones/market-data-sanity-checker/pull/414))
+- Shorter and clearer notes on stderr, and a simpler report file in the GitHub Action. The note about ignored CSV columns or JSON bar keys now names the first 10 and says how many more, and cuts a name longer than 80 characters with a visible mark; `onIgnoredColumns` still receives every name in full. When `check --currency` or `compare --files --currency` gives a code and a JSON file carries a different currency of its own, the file's currency is still the one used, and a note on stderr now says so for that file. `mdsc help <unknown>` now ends its help with the usage-error note about 2.0, like other usage errors; it still exits 1. The Action writes its report as `report.json` in a new private directory under the runner's temporary folder; the `report` output is still the absolute path of a JSON file, unique per run. Reports, scores and exit codes do not change. ([#412](https://github.com/pacocartones/market-data-sanity-checker/pull/412))
+
+**Verify**
+
+Releases published from CI carry npm provenance (trusted publishing). To check this one:
+
+```bash
+npm view market-data-sanity-checker@1.12.0 dist.attestations
+npm install market-data-sanity-checker@1.12.0 && npm audit signatures
+```
+
 ## 1.11.1
 
 ### Patch Changes
