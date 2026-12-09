@@ -87,6 +87,9 @@ standard applies to the pacocartones account's other public repositories.
 - the date it was released;
 - a summary: what changes for users and whether they need to do anything (the text in
   `.github/release-summary.md` when there is one, otherwise the first sentence of the first entry);
+  the release title is that first sentence, so the release author keeps it short, under 90
+  characters, in the summary or, without one, in the first changeset, because the title, `vX.Y.Z — `
+  included, is cut at 90 characters (the v1.12.0 title was cut this way);
 - "No breaking changes." unless it is a major version, whose breaking entries start with
   **BREAKING:** under `Changed`;
 - `Added` (minor changesets) and `Fixed` (patch changesets);

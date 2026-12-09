@@ -41,6 +41,12 @@
     "includeGroups": true
   },
   "searchInComments": true,
+  "intentionallyNotExported": [
+    "CompareContext",
+    "DataProfile",
+    "RuleBlock",
+    "ResolvedRuleConfig"
+  ],
   "validation": {
     "notExported": true,
     "invalidLink": true,

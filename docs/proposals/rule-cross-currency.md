@@ -173,7 +173,7 @@ pair, not to a date, so the finding has no `where.date`.
 | `reason` | string | yes | one of the reasons above, or `currency_invalid_a` / `currency_invalid_b` / `currency_invalid_both` (`info`) when a label fails the schema |
 | `currency_a`, `currency_b` | string or `null` | yes | as found in the datasets, before normalisation; `invalid` for a label the schema rejects |
 | `expected_factor` | number | sub-unit cases | 100 |
-| `observed_ratio` | number or `null` | sub-unit, one-absent and invalid-label cases | median over shared dates of `close_a / close_b`, 4 decimals |
+| `observed_ratio` | number or `null` | sub-unit, one-absent and invalid-label cases | median over shared dates with finite positive closes on both sides of `close_a / close_b`, 4 decimals |
 | `shared_dates` | number | when a ratio was computed | dates used for the median |
 | `median_residual_pct` | number | `sub_unit_residual` | median gap after rescaling, in percent, 3 decimals |
 
