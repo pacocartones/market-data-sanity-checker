@@ -75,17 +75,24 @@ if [ -s "$diagnostics" ]; then
 fi
 rm -f "$diagnostics"
 
-if ! jq -e '.sanity_score' "$report" >/dev/null 2>&1; then
+# Read the report with the Node.js that runs mdsc, not jq: jq refuses valid JSON
+# that mdsc can write, such as a lone surrogate escape in a symbol or a source.
+# The report file stays as mdsc wrote it. Prints the score, the three counts and
+# the summary row, one per line; fails when the file holds no report.
+if ! read_report=$(node "$(dirname "$0")/read-report.mjs" "$report" "$file"); then
   rm -f "$report"
   rmdir "$report_dir" 2>/dev/null
   echo "::error title=market-data-sanity-checker::mdsc produced no report (exit $code)"
   exit $(( code == 0 ? 2 : code ))
 fi
 
-score=$(jq -r '.sanity_score' "$report")
-critical=$(jq -r '.summary.critical' "$report")
-warning=$(jq -r '.summary.warning' "$report")
-info=$(jq -r '.summary.info' "$report")
+{
+  IFS= read -r score
+  IFS= read -r critical
+  IFS= read -r warning
+  IFS= read -r info
+  IFS= read -r summary_row
+} <<<"$read_report"
 
 out=${GITHUB_OUTPUT:-/dev/null}
 {
@@ -104,33 +111,8 @@ summary=${GITHUB_STEP_SUMMARY:-/dev/null}
   echo
   echo "| File | Symbol | Score | Critical | Warning | Info |"
   echo "| --- | --- | --- | --- | --- | --- |"
-  # GFM renders backslash-escaped ASCII punctuation literally. Escape it all so
-  # untrusted values cannot create Markdown constructs after line breaks collapse.
-  jq -r --arg f "$file" '
-    def markdown_cell:
-      gsub("[\\r\\n]+"; " ")
-      | gsub("\u001b\\[[0-?]*[ -/]*[@-~]"; "")
-      | explode
-      | map(
-          # Cc, Cs, Zl, Zp and Bidi_Control do not print as visible text: drop them.
-          if ((. <= 31) or (. >= 127 and . <= 159) or
-              (. >= 55296 and . <= 57343) or
-              . == 1564 or . == 8206 or . == 8207 or
-              (. >= 8232 and . <= 8238) or
-              (. >= 8294 and . <= 8297))
-          then []
-          elif ((. >= 33 and . <= 47) or
-              (. >= 58 and . <= 64) or
-              (. >= 91 and . <= 96) or
-              (. >= 123 and . <= 126))
-          then [92, .]
-          else [.]
-          end
-        )
-      | flatten
-      | implode;
-    "| \($f | markdown_cell) | \((.symbol // "") | markdown_cell) | \(.sanity_score) | \(.summary.critical) | \(.summary.warning) | \(.summary.info) |"
-  ' "$report"
+  # Each text cell is made inert in read-report.mjs.
+  printf '%s\n' "$summary_row"
   echo
   echo "Full report: \`$report\` (JSON)."
 } >>"$summary"
