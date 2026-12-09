@@ -82,13 +82,14 @@ describe('CURRENCY_MISMATCH (synthetic data)', () => {
 
   describe('one side has no currency (info)', () => {
     it('b unlabelled: currency_missing_b with the observed close ratio', () => {
-      const finding = only(dataset('yahoo', PENCE, 'GBp'), dataset('alpha-vantage', PENCE))
+      // Closes 100x apart: equal closes with one label missing report nothing (see the residualTolerance block).
+      const finding = only(dataset('yahoo', PENCE, 'GBp'), dataset('alpha-vantage', scaled(PENCE, 0.01)))
       expect(finding.severity).toBe('info')
       expect(finding.evidence).toEqual({
         reason: 'currency_missing_b',
         currency_a: 'GBp',
         currency_b: null,
-        observed_ratio: 1,
+        observed_ratio: 100,
         shared_dates: 15,
       })
       expect(finding.explanation).toContain('alpha-vantage carries no currency')
@@ -101,13 +102,93 @@ describe('CURRENCY_MISMATCH (synthetic data)', () => {
     })
 
     it('an empty string counts as no currency', () => {
-      expect(only(dataset('feed-a', PENCE, 'GBX'), dataset('feed-b', PENCE, '')).evidence?.reason).toBe('currency_missing_b')
+      expect(only(dataset('feed-a', PENCE, 'GBX'), dataset('feed-b', scaled(PENCE, 0.01), '')).evidence?.reason).toBe('currency_missing_b')
+      expect(check(dataset('feed-a', PENCE, 'GBX'), dataset('feed-b', PENCE, ''))).toEqual([])
     })
 
     it('the price rules keep running: a 100× gap with one side unlabelled still gives CLOSE_DIVERGENCE', () => {
       const findings = runCompareRules(dataset('alpha-vantage', PENCE), dataset('yahoo', scaled(PENCE, 0.01), 'GBP'))
       expect(rulesOf(findings)).toEqual(expect.arrayContaining(['CLOSE_DIVERGENCE', 'PRICE_DATE_MISMATCH', 'CURRENCY_MISMATCH']))
       expect(findings.find((finding) => finding.rule === 'CURRENCY_MISMATCH')!.evidence?.observed_ratio).toBe(100)
+    })
+  })
+
+  describe('one side has no currency, closes that already agree (residualTolerance, default 0.005)', () => {
+    // b's closes are a's divided by (1 - gap), so |a - b| / max(a, b) is exactly `gap` on every date.
+    const apart = (gap: number) => scaled(PENCE, 1 / (1 - gap))
+    const labelled = (closes: number[]) => dataset('feed-a', closes, 'GBX')
+    const unlabelled = (closes: number[]) => dataset('feed-b', closes)
+    const bothOrders = (a: MarketDataSet, b: MarketDataSet) => [check(a, b), check(b, a)]
+
+    it('equal closes: nothing, in both orders', () => {
+      expect(bothOrders(labelled(PENCE), unlabelled(PENCE))).toEqual([[], []])
+    })
+
+    it('0.4% apart (within residualTolerance): nothing, in both orders', () => {
+      expect(bothOrders(labelled(PENCE), unlabelled(apart(0.004)))).toEqual([[], []])
+    })
+
+    it('0.6% apart: the same info as before, byte for byte, in both orders', () => {
+      const a = labelled(PENCE)
+      const b = unlabelled(apart(0.006))
+      const text = (labelledSource: string, unlabelledSource: string, ratioText: string) =>
+        `${labelledSource} labels NWG.L in GBX, but ${unlabelledSource} carries no currency; across 15 shared dates ` +
+        `the median close ratio ${ratioText}. Nothing proves the two series are in the same unit: Alpha Vantage, ` +
+        `for example, returns no currency, and London symbols read through it have been assumed to be GBP while the ` +
+        `prices were in pence. Label ${unlabelledSource} before comparing prices.`
+      expect(check(a, b)).toEqual([{
+        rule: 'CURRENCY_MISMATCH',
+        severity: 'info',
+        action: 'review',
+        dimension: 'consistency',
+        explanation: text('feed-a', 'feed-b', 'feed-a/feed-b is 0.994'),
+        evidence: { reason: 'currency_missing_b', currency_a: 'GBX', currency_b: null, observed_ratio: 0.994, shared_dates: 15 },
+      }])
+      expect(check(b, a)).toEqual([{
+        rule: 'CURRENCY_MISMATCH',
+        severity: 'info',
+        action: 'review',
+        dimension: 'consistency',
+        explanation: text('feed-a', 'feed-b', 'feed-b/feed-a is 1.006'),
+        evidence: { reason: 'currency_missing_a', currency_a: null, currency_b: 'GBX', observed_ratio: 1.006, shared_dates: 15 },
+      }])
+    })
+
+    it('a 100x gap: the info, with the ratio, in both orders', () => {
+      const [forward, backward] = bothOrders(labelled(PENCE), unlabelled(scaled(PENCE, 0.01)))
+      expect(forward).toHaveLength(1)
+      expect(forward![0]).toMatchObject({ severity: 'info', evidence: { reason: 'currency_missing_b', observed_ratio: 100 } })
+      expect(backward).toHaveLength(1)
+      expect(backward![0]).toMatchObject({ severity: 'info', evidence: { reason: 'currency_missing_a', observed_ratio: 0.01 } })
+    })
+
+    it('too few dates (4 equal closes, minSharedDates 5): the info with no ratio, in both orders', () => {
+      const four = PENCE.slice(0, 4)
+      const [forward, backward] = bothOrders(labelled(four), unlabelled(four))
+      expect(forward).toEqual([expect.objectContaining({
+        severity: 'info',
+        evidence: { reason: 'currency_missing_b', currency_a: 'GBX', currency_b: null, observed_ratio: null },
+      })])
+      expect(backward).toEqual([expect.objectContaining({
+        severity: 'info',
+        evidence: { reason: 'currency_missing_a', currency_a: null, currency_b: 'GBX', observed_ratio: null },
+      })])
+    })
+
+    it('honours a configured residualTolerance', () => {
+      expect(check(labelled(PENCE), unlabelled(apart(0.006)), { residualTolerance: 0.01 })).toEqual([])
+      expect(check(labelled(PENCE), unlabelled(apart(0.004)), { residualTolerance: 0.001 })).toHaveLength(1)
+    })
+
+    it('the price rules keep running: 0.4% apart reports nothing here, 0.6% apart gives CLOSE_DIVERGENCE next to the info', () => {
+      expect(runCompareRules(labelled(PENCE), unlabelled(PENCE))).toEqual([])
+      const wider = runCompareRules(labelled(PENCE), unlabelled(apart(0.006)))
+      expect(rulesOf(wider)).toEqual(expect.arrayContaining(['CLOSE_DIVERGENCE', 'CURRENCY_MISMATCH']))
+    })
+
+    it('an invalid label against equal closes is unchanged: still the currency_invalid info', () => {
+      const finding = only(dataset('feed-a', PENCE, 'usd'), dataset('feed-b', PENCE))
+      expect(finding.evidence).toMatchObject({ reason: 'currency_invalid_a', observed_ratio: 1 })
     })
   })
 
@@ -509,7 +590,7 @@ describe('CURRENCY_MISMATCH (synthetic data)', () => {
   describe('symmetry under swapping a and b', () => {
     const PAIRS: Array<[MarketDataSet, MarketDataSet]> = [
       [dataset('feed-a', PENCE, 'USD'), dataset('feed-b', PENCE, 'EUR')],
-      [dataset('feed-a', PENCE, 'GBX'), dataset('feed-b', PENCE)],
+      [dataset('feed-a', PENCE, 'GBX'), dataset('feed-b', scaled(PENCE, 0.01))],
       [dataset('feed-a', PENCE, 'GBp'), dataset('feed-b', scaled(PENCE, 0.01), 'GBP')],
       [dataset('feed-a', PENCE, 'ILA'), dataset('feed-b', PENCE, 'ILS')],
     ]

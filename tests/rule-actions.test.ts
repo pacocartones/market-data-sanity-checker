@@ -138,7 +138,12 @@ const pairCases: PairCase[] = [
     b: base,
   },
   { name: 'different currencies', a: { ...base, currency: 'USD' }, b: { ...base, currency: 'EUR' } },
-  { name: 'one side without a currency (info)', a: base, b: { symbol: base.symbol, source: base.source, bars: base.bars } },
+  // Closes 100x apart: with closes that agree, a missing label on one side reports nothing.
+  {
+    name: 'one side without a currency, closes 100x apart (info)',
+    a: base,
+    b: { symbol: base.symbol, source: base.source, bars: bars(Array.from({ length: 20 }, () => 10_000)) },
+  },
 ]
 
 function assertActions(findings: Finding[], label: string): void {

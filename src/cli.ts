@@ -312,8 +312,8 @@ const CHECK_TWO_CURRENCIES_HINT =
   'check reads one file and takes one code; one code per file is for `mdsc compare --files`'
 
 /**
- * Parses and validates compare's --currency, which mirrors --files: one code labels both files,
- * two codes separated by a comma label the first and the second file. Each code goes through
+ * Parses and validates compare's --currency, which mirrors --files or --providers: one code labels both
+ * sides, two codes separated by a comma label the first and the second, in that option's order. Each code goes through
  * `currencySchema`, as `validateCurrencyFlag` does. On error prints which code is wrong to stderr
  * and returns exit code 2, so nothing is read; otherwise returns the per-file codes (undefined
  * when the option is absent).
@@ -388,11 +388,23 @@ function reportIgnoredColumns(path: string): (columns: string[]) => void {
  * on stderr; nothing when the flag is absent, the codes are equal or the file has no valid currency.
  */
 function reportFileCurrency(path: string, flag: string | undefined, raw: unknown): void {
-  if (flag === undefined || typeof raw !== 'object' || raw === null) return
-  const own = (raw as { currency?: unknown }).currency
-  if (own === flag || !currencySchema.safeParse(own).success) return
+  if (typeof raw !== 'object' || raw === null) return
+  reportOwnCurrency(`${escapeTerminalText(path)} has`, flag, (raw as { currency?: unknown }).currency)
+}
+
+/**
+ * The same note for `compare --providers`: when --currency gives a code and the provider sent a valid
+ * currency of its own that differs from it, the provider's currency is the one used. Once per provider.
+ */
+function reportProviderCurrency(name: string, flag: string | undefined, own: unknown): void {
+  reportOwnCurrency(`provider ${escapeTerminalText(name)} sent`, flag, own)
+}
+
+/** Prints `mdsc: note — <subject> its own currency …` when `own` is a valid currency that differs from the flag. */
+function reportOwnCurrency(subject: string, flag: string | undefined, own: unknown): void {
+  if (flag === undefined || own === flag || !currencySchema.safeParse(own).success) return
   console.error(
-    `mdsc: note — ${escapeTerminalText(path)} has its own currency ${escapeTerminalText(JSON.stringify(own))}: ` +
+    `mdsc: note — ${subject} its own currency ${escapeTerminalText(JSON.stringify(own))}: ` +
       `used it, not --currency ${escapeTerminalText(JSON.stringify(flag))}`,
   )
 }
@@ -547,8 +559,9 @@ program
   .option('--files <a,b>', 'two local files (.csv/.json) to compare')
   .option(
     '--currency <code[,code]>',
-    'trading currency of the files, ISO 4217 three uppercase letters (e.g. USD, GBX for pence): one code for both files, ' +
-      'or two separated by a comma for the first and second file of --files (e.g. GBX,GBP); a currency already in a JSON file wins',
+    'trading currency of the two sources, ISO 4217 three uppercase letters (e.g. USD, GBX for pence): one code for both, ' +
+      'or two separated by a comma in the order of --files or --providers (e.g. GBX,GBP); only a fallback: ' +
+      'a currency already in a JSON file, or sent by the provider, wins',
   )
   .option('--range <range>', 'history range for providers, e.g. 1mo, 1y, 5y', '1y')
   .option('--format <format>', 'output format: table | json | markdown', 'table')
@@ -639,8 +652,16 @@ program
         b = parsedB.data
       } else {
         const [nameA, nameB] = input.values
-        a = await getConnector(nameA).fetchDaily(input.symbol, { range: options.range })
-        b = await getConnector(nameB).fetchDaily(input.symbol, { range: options.range })
+        const [currencyA, currencyB] = currencyFlag.currencies
+        // --currency is a fallback here too: it fills only a dataset with no currency, and a currency the
+        // provider sent wins on its own side (with a note when it differs from the code given).
+        const fetchSide = async (name: string, currency: string | undefined): Promise<MarketDataSet> => {
+          const dataset = await getConnector(name).fetchDaily(input.symbol, { range: options.range })
+          reportProviderCurrency(name, currency, dataset.currency)
+          return dataset.currency === undefined && currency !== undefined ? { ...dataset, currency } : dataset
+        }
+        a = await fetchSide(nameA, currencyA)
+        b = await fetchSide(nameB, currencyB)
       }
 
       const report = compareDatasets(a, b, config.compare)
