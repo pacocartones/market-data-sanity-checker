@@ -1,5 +1,26 @@
 # market-data-sanity-checker
 
+## 1.12.1
+
+Released 2026-12-09.
+
+The GitHub Action takes the `fail-on` input in any case, as the CLI does: `fail-on: Warning` now gates on warnings instead of stopping the step with "'fail-on' must be critical, warning or info".
+
+No breaking changes.
+
+### Fixed
+
+- The GitHub Action takes the `fail-on` input in any case, as the CLI does: `fail-on: Warning` now gates on warnings instead of stopping the step with "'fail-on' must be critical, warning or info". ([#418](https://github.com/pacocartones/market-data-sanity-checker/pull/418))
+
+**Verify**
+
+Releases published from CI carry npm provenance (trusted publishing). To check this one:
+
+```bash
+npm view market-data-sanity-checker@1.12.1 dist.attestations
+npm install market-data-sanity-checker@1.12.1 && npm audit signatures
+```
+
 ## 1.12.0
 
 Released 2026-12-09.
