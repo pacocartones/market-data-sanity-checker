@@ -114,6 +114,45 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+/** A copy of ge-reverse-split.json with the given top-level fields replaced. */
+async function writeDataset(name: string, fields: Record<string, unknown>): Promise<string> {
+  const data = JSON.parse(await readFile(fixture('ge-reverse-split.json'), 'utf8')) as Record<string, unknown>
+  const path = join(dir, name)
+  // JSON.stringify writes a lone surrogate as a \udXXX escape: valid JSON that jq refuses.
+  await writeFile(path, JSON.stringify({ ...data, ...fields }), 'utf8')
+  return path
+}
+
+/**
+ * A stand-in for the CLI: runs the real one and keeps a copy of exactly what it
+ * wrote to stdout, so a test can check the report file the caller gets byte for byte.
+ */
+async function copyingCli(): Promise<{ cli: string; copy: string }> {
+  const script = join(dir, 'copying-cli.sh')
+  const copy = join(dir, 'cli-stdout.copy')
+  await writeFile(
+    script,
+    `'${process.execPath}' '${CLI}' "$@" >'${copy}'\ncode=$?\ncat '${copy}'\nexit "$code"\n`,
+    'utf8',
+  )
+  return { cli: `bash ${script}`, copy }
+}
+
+/** A stand-in for the CLI that prints `stdout` and exits with `code`. */
+async function fakeCli(stdout: string, code: number): Promise<string> {
+  const body = join(dir, 'fake-stdout.txt')
+  const script = join(dir, 'fake-cli.sh')
+  await writeFile(body, stdout, 'utf8')
+  await writeFile(script, `cat '${body}'\nexit ${code}\n`, 'utf8')
+  return `bash ${script}`
+}
+
+/** The summary's table row, found by text it contains. */
+const summaryRow = (result: ActionResult, text: string) => result.summary.split('\n').find((line) => line.includes(text))
+
+/** How the summary shows an ASCII path: every punctuation character backslash-escaped. */
+const escapedAscii = (value: string) => value.replaceAll(/[!-/:-@[-`{-~]/g, '\\$&')
+
 describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
   it(
     'passes on clean data and writes the outputs and the summary',
@@ -477,6 +516,108 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       // The runner unescapes %25 after parsing the fixed V2 error command.
       expect(JSON.parse(result.stdout.slice(prefix.length).trimEnd().replaceAll('%25', '%'))).toBe(
         `'version' must be a major, major.minor or exact version, got: ${version}`,
+      )
+    },
+    TIMEOUT_MS,
+  )
+
+  it.each(['symbol', 'source'])(
+    'reads the score, the counts and the summary from a report with a lone surrogate in the %s',
+    async (field) => {
+      const plainFile = await writeDataset('plain.json', { [field]: 'SAB' })
+      const plain = await runAction({ MDSC_FILE: plainFile })
+      const { cli, copy } = await copyingCli()
+      const loneFile = await writeDataset('plain.json', { [field]: 'SA\ud800B' })
+      expect(await readFile(loneFile, 'utf8')).toContain(String.raw`"SA\ud800B"`)
+
+      const lone = await runAction({ MDSC_FILE: loneFile, MDSC_CLI: cli })
+
+      expect(lone.stdout).not.toContain('mdsc produced no report')
+      expect(lone.code).toBe(plain.code)
+      expect(lone.code).toBe(0)
+      const { report, ...outputs } = lone.outputs
+      const { report: plainReport, ...plainOutputs } = plain.outputs
+      expect(outputs).toEqual(plainOutputs)
+      expect(outputs).toEqual({ score: '100', critical: '0', warning: '0', info: '0' })
+      // The same summary, the lone surrogate left out like any character that does not print.
+      expect(lone.summary.replace(report!, '<report>')).toBe(plain.summary.replace(plainReport!, '<report>'))
+      if (field === 'symbol') expect(summaryRow(lone, 'plain')).toContain('| SAB |')
+      // The report the caller gets is exactly what mdsc wrote, escape included.
+      const bytes = await readFile(report!)
+      expect(bytes.equals(await readFile(copy))).toBe(true)
+      expect(bytes.toString('utf8')).toContain(String.raw`"SA\ud800B"`)
+      expect(REPORT_PATH.test(relative(dir, report!))).toBe(true)
+    },
+    TIMEOUT_MS,
+  )
+
+  it.each([
+    ['writes nothing and exits 0', '', 0],
+    ['writes a JSON value without a score and exits 0', '{"summary":{"critical":0,"warning":0,"info":0}}\n', 0],
+    ['writes a null score and exits 1', '{"sanity_score":null,"summary":{"critical":0,"warning":0,"info":0}}\n', 1],
+    ['writes a cut-off report and exits 3', '{\n  "symbol": "SA\\ud800B",\n  "sanity_score": 100,\n', 3],
+    ['writes text that is not JSON and exits 2', 'mdsc: something went wrong\n', 2],
+  ])(
+    'still fails as before when mdsc %s',
+    async (_name, stdout, cliCode) => {
+      const result = await runAction({ MDSC_FILE: fixture('ohlcv-valid.csv'), MDSC_CLI: await fakeCli(stdout, cliCode) })
+      expect(result.code).toBe(cliCode === 0 ? 2 : cliCode)
+      expect(result.stdout).toContain(
+        `::error title=market-data-sanity-checker::mdsc produced no report (exit ${cliCode})\n`,
+      )
+      expect(result.outputs).toEqual({})
+      expect(result.summary).toBe('')
+      expect(await reportFiles()).toEqual([])
+    },
+    TIMEOUT_MS,
+  )
+
+  it.each([
+    ['a CSI sequence', '\u001b[31m'],
+    ['an OSC title ended by BEL', '\u001b]0;title\u0007'],
+    ['an OSC hyperlink ended by ST', '\u001b]8;;https://evil.example\u001b\\'],
+    ['a two-character sequence', '\u001bM'],
+    ['an 8-bit CSI sequence', '\u009b31m'],
+  ])(
+    'leaves %s out of the job summary whole, payload included',
+    async (_name, sequence) => {
+      const file = await writeDataset('crafted.json', { symbol: 'AAPLx' })
+      const plain = await runAction({ MDSC_FILE: file })
+      await writeDataset('crafted.json', { symbol: `AAPL${sequence}x` })
+      const crafted = await runAction({ MDSC_FILE: file })
+
+      expect(summaryRow(plain, 'AAPL')).toContain('| AAPLx |')
+      expect(summaryRow(crafted, 'AAPL')).toBe(summaryRow(plain, 'AAPL'))
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    'leaves a terminal sequence out of the file name cell of the job summary',
+    async () => {
+      const plain = await runAction({ MDSC_FILE: await writeDataset('namex.json', {}) })
+      const crafted = await runAction({ MDSC_FILE: await writeDataset('name\u001b]0;title\u0007x.json', {}) })
+
+      const cell = `| ${escapedAscii(join(dir, 'namex.json'))} |`
+      expect(summaryRow(plain, 'namex')).toContain(cell)
+      expect(summaryRow(crafted, 'name')).toBe(summaryRow(plain, 'namex'))
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    'keeps ordinary text in the job summary byte for byte',
+    async () => {
+      const symbol =
+        'AAPL café 東京 \u{1F468}‍\u{1F469}‍\u{1F467} a‌b\r\n\nc !"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~ x'
+      const file = await writeDataset('plain.json', { symbol })
+      const result = await runAction({ MDSC_FILE: file })
+
+      expect(summaryRow(result, 'AAPL')).toBe(
+        `| ${escapedAscii(file)} | ` +
+          'AAPL café 東京 \u{1F468}‍\u{1F469}‍\u{1F467} a‌b c ' +
+          String.raw`\!\"\#\$\%\&\'\(\)\*\+\,\-\.\/\:\;\<\=\>\?\@\[\\\]\^\_\`\{\|\}\~ x` +
+          ' | 100 | 0 | 0 | 0 |',
       )
     },
     TIMEOUT_MS,
