@@ -19,15 +19,16 @@ How `mdsc` reads a file, in short (the full contract is in [`src/ingest/csv.ts`]
   (the alias map in [`src/ingest/columns.ts`](../src/ingest/columns.ts)). A `Dividends` column becomes
   the dataset's `dividends` and a `Stock Splits` column its `splits` (one event per non-zero value, see
   recipe 1). Any other column is ignored and named once on stderr (`mdsc: note — ignored CSV column(s)
-  in <file>: ...`); stdout and the JSON report are unchanged. A CSV has no currency column:
+  in <file>: ...`; the first 10, then how many more, and a name over 80 characters is cut); stdout and the JSON report are unchanged. A CSV has no currency column:
   pass `--currency <code>`.
 - **JSON:** either a bare array of bars, or an object with `symbol`, `source`, `bars` and the optional
   `currency`, `dividends`, `splits`, `identifiers` and `fundamentals`. Bars accept the same aliases as
   CSV headers (`date`, `o`, `c`, ...); a canonical key wins when both are present. Any other bar key
   (such as `vwap`) is ignored and named once on stderr (`mdsc: note — ignored JSON bar key(s) in
-  <file>: ...`); stdout and the JSON report are unchanged.
+  <file>: ...`, shortened the same way); stdout and the JSON report are unchanged.
 - **`--symbol`, `--source` and `--currency`** are fallbacks for files: they fill in what the file does
-  not say. A JSON dataset object with its own `symbol`, `source` or `currency` keeps it.
+  not say. A JSON dataset object with its own `symbol`, `source` or `currency` keeps it; when its currency
+  differs from `--currency`, a note on stderr says the file's currency was used.
   `mdsc compare --files a,b` takes one `--currency` for both files, or two separated by a comma,
   one per file in the same order as `--files` (`--currency GBX,GBP` labels `a` in pence and `b` in
   pounds), so a pair in different units can be compared as such. A JSON file's own `currency`

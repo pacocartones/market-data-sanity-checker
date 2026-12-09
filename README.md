@@ -116,6 +116,7 @@ Node.js 22.12 ([2.0 plan](docs/proposals/v2.0.md)).
 # yfinance-style Dividends and Stock Splits columns are read too)
 mdsc check --file aapl.csv --symbol AAPL --source yahoo --currency USD
 # --symbol, --source and --currency are fallbacks for files: a JSON dataset's own values win
+# (when its own currency differs from --currency, a note on stderr says the file's was used)
 
 # fetch and check straight from a provider (no API key needed for Yahoo)
 mdsc check --provider yahoo --symbol AAPL --range 1y
@@ -245,7 +246,7 @@ Inputs:
 | `min-score` | empty | Fail the step when the `sanity_score` is below this value (0-100). |
 | `symbol` | empty | Symbol for a file that has none, such as a CSV; a JSON dataset's own symbol wins. |
 | `source` | empty | Data source name recorded as provenance; a JSON dataset's own source wins. |
-| `currency` | empty | Trading currency (ISO 4217, e.g. `USD`, `GBX` for pence) for a file that has none, like `--currency`. |
+| `currency` | empty | Trading currency (ISO 4217, e.g. `USD`, `GBX` for pence) for a file that has none, like `--currency`; a JSON dataset's own currency wins, and the step's log says so when they differ. |
 | `html` | empty | Also write the self-contained HTML dashboard to this path. |
 | `version` | empty | npm package version to run (major, major.minor or exact); empty runs the exact version released with the action ref you use, a major such as `1` follows updates. |
 | `setup-node` | `true` | Install Node.js 22 with `actions/setup-node`; set `false` if the job already provides Node >= 22.12. |

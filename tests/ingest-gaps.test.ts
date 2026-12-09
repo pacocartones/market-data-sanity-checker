@@ -176,6 +176,18 @@ describe('JSON bar keys that are ignored', () => {
     expect(collect(JSON.stringify({ symbol: 'X', bars: [canonical, aliases] }))).toEqual([])
   })
 
+  it('are all passed to the callback, whole, however many and however long', () => {
+    const names = [...Array.from({ length: 11 }, (_, index) => `extra${index + 1}`), 'x'.repeat(200)]
+    const bar = { date: '2024-01-02', o: 1, h: 2, l: 0.5, c: 1.5, ...Object.fromEntries(names.map((name) => [name, 1])) }
+    expect(collect(JSON.stringify([bar]))).toEqual([names])
+
+    const calls: string[][] = []
+    parseOhlcvCsv(`date,open,high,low,close,${names.join(',')}\n2024-01-02,1,2,0.5,1.5,${names.map(() => 1).join(',')}`, {
+      onIgnoredColumns: (columns) => calls.push(columns),
+    })
+    expect(calls).toEqual([names])
+  })
+
   it('leave the parsed dataset unchanged', () => {
     const text = JSON.stringify([{ timestamp: '2024-01-02', open: 1, high: 2, low: 0.5, close: 1.5, vwap: 1.2 }])
     expect(parseMarketDataJson(text, { onIgnoredColumns: () => {} })).toEqual(parseMarketDataJson(text))

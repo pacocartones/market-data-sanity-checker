@@ -256,6 +256,149 @@ describe('ignored JSON bar keys', () => {
   }, CLI_TIMEOUT_MS * 2)
 })
 
+describe('ignored-columns note with many or long names', () => {
+  const days = Array.from({ length: 30 }, (_, index) => new Date(Date.UTC(2024, 0, 1 + index)).toISOString().slice(0, 10))
+  const extraNames = (count: number) => Array.from({ length: count }, (_, index) => `extra${index + 1}`)
+  const csvWith = (extra: string[]) =>
+    [['date', 'open', 'high', 'low', 'close', 'volume', ...extra].join(',')]
+      .concat(days.map((day, index) => [day, 100, 101, 99, 100 + (index % 3) * 0.1, 1000 + index, ...extra.map(() => 1)].join(',')))
+      .join('\n') + '\n'
+  const jsonWith = (extra: string[]) =>
+    JSON.stringify(
+      days.map((date, index) => ({
+        date,
+        open: 100,
+        high: 101,
+        low: 99,
+        close: 100 + (index % 3) * 0.1,
+        volume: 1000 + index,
+        ...Object.fromEntries(extra.map((name) => [name, 1])),
+      })),
+    )
+  const quoted = (names: string[]) => names.map((name) => JSON.stringify(name)).join(', ')
+
+  let dir: string
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'mdsc-ignored-note-'))
+  })
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  const noteFor = async (kind: 'csv' | 'json', extra: string[]) => {
+    const file = join(dir, `data.${kind}`)
+    await writeFile(file, kind === 'csv' ? csvWith(extra) : jsonWith(extra), 'utf8')
+    const result = await runCli(['check', '--file', file, '--symbol', 'DEMO', '--currency', 'USD', '--format', 'json'])
+    return { file, notes: result.stderr.split('\n').filter((line) => line.includes('mdsc: note — ignored')) }
+  }
+  const label = { csv: 'CSV column(s)', json: 'JSON bar key(s)' }
+
+  it.each(['csv', 'json'] as const)('%s: names all of 10 ignored names, as before', async (kind) => {
+    const names = extraNames(10)
+    const { file, notes } = await noteFor(kind, names)
+    expect(notes).toEqual([`mdsc: note — ignored ${label[kind]} in ${file}: ${quoted(names)}`])
+  }, CLI_TIMEOUT_MS)
+
+  it.each(['csv', 'json'] as const)('%s: names the first 10 of 11 ignored names, then "and 1 more"', async (kind) => {
+    const names = extraNames(11)
+    const { file, notes } = await noteFor(kind, names)
+    expect(notes).toEqual([`mdsc: note — ignored ${label[kind]} in ${file}: ${quoted(names.slice(0, 10))}, and 1 more`])
+  }, CLI_TIMEOUT_MS)
+
+  it.each(['csv', 'json'] as const)('%s: keeps a name of 80 characters and cuts a longer one with a visible mark', async (kind) => {
+    const exact = 'a'.repeat(80)
+    const long = 'b'.repeat(120)
+    const { file, notes } = await noteFor(kind, [exact, long])
+    expect(notes).toEqual([
+      `mdsc: note — ignored ${label[kind]} in ${file}: "${exact}", "${'b'.repeat(80)}"… (120 characters)`,
+    ])
+  }, CLI_TIMEOUT_MS)
+})
+
+describe('note when a JSON file\'s own currency wins over --currency', () => {
+  const bars = Array.from({ length: 30 }, (_, index) => ({
+    date: new Date(Date.UTC(2024, 0, 1 + index)).toISOString().slice(0, 10),
+    open: 100,
+    high: 101,
+    low: 99,
+    close: 100 + (index % 3) * 0.1,
+    volume: 1000 + index,
+  }))
+  const noteLines = (stderr: string) => stderr.split('\n').filter((line) => line.includes('own currency'))
+  const expected = (file: string, own: string, flag: string) =>
+    `mdsc: note — ${file} has its own currency "${own}": used it, not --currency "${flag}"`
+  const withoutTime = (stdout: string) => ({ ...(JSON.parse(stdout) as object), generated_at: undefined })
+
+  let dir: string
+  let gbpJson: string
+  let noCurrencyJson: string
+  let bareJson: string
+  let invalidJson: string
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'mdsc-file-currency-'))
+    gbpJson = join(dir, 'gbp.json')
+    noCurrencyJson = join(dir, 'no-currency.json')
+    bareJson = join(dir, 'bare.json')
+    invalidJson = join(dir, 'invalid-currency.json')
+    await writeFile(gbpJson, JSON.stringify({ symbol: 'DEMO', source: 'test', currency: 'GBP', bars }), 'utf8')
+    await writeFile(noCurrencyJson, JSON.stringify({ symbol: 'DEMO', source: 'test', bars }), 'utf8')
+    await writeFile(bareJson, JSON.stringify(bars), 'utf8')
+    await writeFile(invalidJson, JSON.stringify({ symbol: 'DEMO', source: 'test', currency: 'gbp', bars }), 'utf8')
+  })
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('check: one line when the file\'s currency differs from --currency; report, score and exit code unchanged', async () => {
+    const differs = await runCli(['check', '--file', gbpJson, '--currency', 'USD', '--format', 'json'])
+    expect(noteLines(differs.stderr)).toEqual([expected(gbpJson, 'GBP', 'USD')])
+    const plain = await runCli(['check', '--file', gbpJson, '--format', 'json'])
+    expect(noteLines(plain.stderr)).toEqual([])
+    expect(differs.code).toBe(plain.code)
+    expect(withoutTime(differs.stdout)).toEqual(withoutTime(plain.stdout))
+  }, CLI_TIMEOUT_MS)
+
+  it('check: no line when the codes are equal, the file has no valid currency, or a CSV is labelled', async () => {
+    for (const [file, flag] of [
+      [gbpJson, 'GBP'],
+      [noCurrencyJson, 'USD'],
+      [bareJson, 'USD'],
+      [invalidJson, 'USD'],
+      [AV_CSV, 'USD'],
+    ] as const) {
+      const result = await runCli(['check', '--file', file, '--symbol', 'DEMO', '--currency', flag, '--format', 'json'])
+      expect(noteLines(result.stderr)).toEqual([])
+    }
+  }, CLI_TIMEOUT_MS * 2)
+
+  it('compare: one line for the side whose file wins, first or second', async () => {
+    const first = await runCli(['compare', '--files', `${gbpJson},${AV_CSV}`, '--currency', 'USD', '--format', 'json'])
+    expect(noteLines(first.stderr)).toEqual([expected(gbpJson, 'GBP', 'USD')])
+    const second = await runCli(['compare', '--files', `${AV_CSV},${gbpJson}`, '--currency', 'USD', '--format', 'json'])
+    expect(noteLines(second.stderr)).toEqual([expected(gbpJson, 'GBP', 'USD')])
+    const both = await runCli(['compare', '--files', `${gbpJson},${gbpJson}`, '--currency', 'USD,EUR', '--format', 'json'])
+    expect(noteLines(both.stderr)).toEqual([expected(gbpJson, 'GBP', 'USD'), expected(gbpJson, 'GBP', 'EUR')])
+
+    // Same report, score and exit code as without the flag.
+    const plain = await runCli(['compare', '--files', `${AV_CSV},${gbpJson}`, '--currency', 'USD,GBP', '--format', 'json'])
+    expect(noteLines(plain.stderr)).toEqual([])
+    expect(second.code).toBe(plain.code)
+    expect(withoutTime(second.stdout)).toEqual(withoutTime(plain.stdout))
+  }, CLI_TIMEOUT_MS * 2)
+
+  it('compare: no line when the codes are equal, a file has no valid currency, or the flag is not given', async () => {
+    for (const args of [
+      ['--files', `${gbpJson},${noCurrencyJson}`, '--currency', 'GBP'],
+      ['--files', `${bareJson},${invalidJson}`, '--currency', 'USD'],
+      ['--files', `${noCurrencyJson},${gbpJson}`, '--currency', 'USD,GBP'],
+      ['--files', `${gbpJson},${gbpJson}`],
+    ]) {
+      const result = await runCli(['compare', ...args, '--format', 'json'])
+      expect(noteLines(result.stderr)).toEqual([])
+    }
+  }, CLI_TIMEOUT_MS * 2)
+})
+
 describe('--symbol help', () => {
   it('describes a fallback for files, not an override', async () => {
     const { stdout } = await runCli(['check', '--help'])

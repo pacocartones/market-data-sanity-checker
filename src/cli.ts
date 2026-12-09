@@ -348,19 +348,53 @@ function parseCompareCurrencyFlag(
   return { ok: true, currencies: [codes[0], codes[1]] }
 }
 
+/** The ignored-columns note names at most this many columns or keys, then says how many more. */
+const MAX_IGNORED_NAMES = 10
+/** A column or key name longer than this many characters is cut in the note. */
+const MAX_IGNORED_NAME_LENGTH = 80
+
+/**
+ * One name for the ignored-columns note, quoted and escaped. A name longer than
+ * MAX_IGNORED_NAME_LENGTH characters (code points, so a cut never splits one) keeps its start,
+ * followed by `…` and its full length outside the quotes, so the cut is visible.
+ */
+function formatIgnoredName(name: string): string {
+  const characters = [...name]
+  if (characters.length <= MAX_IGNORED_NAME_LENGTH) return escapeTerminalText(JSON.stringify(name))
+  const start = characters.slice(0, MAX_IGNORED_NAME_LENGTH).join('')
+  return `${escapeTerminalText(JSON.stringify(start))}… (${characters.length} characters)`
+}
+
 /**
  * Non-fatal input note: CSV columns or JSON bar keys the reader does not use are named once per
- * file on stderr, so they are not dropped silently. stdout (and so the JSON and Markdown reports)
- * is unchanged.
+ * file on stderr, so they are not dropped silently. The note names the first MAX_IGNORED_NAMES in
+ * the order the reader gives them and counts the rest; the library callback still gets them all.
+ * stdout (and so the JSON and Markdown reports) is unchanged.
  */
 function reportIgnoredColumns(path: string): (columns: string[]) => void {
   const what = extname(path).toLowerCase() === '.json' ? 'JSON bar key(s)' : 'CSV column(s)'
   return (columns) => {
+    const named = columns.slice(0, MAX_IGNORED_NAMES).map(formatIgnoredName).join(', ')
+    const more = columns.length - MAX_IGNORED_NAMES
     console.error(
-      `mdsc: note — ignored ${what} in ${escapeTerminalText(path)}: ` +
-        columns.map((column) => escapeTerminalText(JSON.stringify(column))).join(', '),
+      `mdsc: note — ignored ${what} in ${escapeTerminalText(path)}: ${named}${more > 0 ? `, and ${more} more` : ''}`,
     )
   }
+}
+
+/**
+ * Non-fatal input note: when --currency gives a code and the file (a JSON dataset) carries its own
+ * valid currency that differs from it, the file's currency is the one used. Says so once per file
+ * on stderr; nothing when the flag is absent, the codes are equal or the file has no valid currency.
+ */
+function reportFileCurrency(path: string, flag: string | undefined, raw: unknown): void {
+  if (flag === undefined || typeof raw !== 'object' || raw === null) return
+  const own = (raw as { currency?: unknown }).currency
+  if (own === flag || !currencySchema.safeParse(own).success) return
+  console.error(
+    `mdsc: note — ${escapeTerminalText(path)} has its own currency ${escapeTerminalText(JSON.stringify(own))}: ` +
+      `used it, not --currency ${escapeTerminalText(JSON.stringify(flag))}`,
+  )
 }
 
 /** True for Node's ENOENT ("no such file or directory") errors. */
@@ -382,6 +416,12 @@ program
       write(message)
       write(`${NOTE_USAGE_ERROR}\n`)
     },
+  })
+  // `mdsc help <unknown>` prints the help on stderr as an error (exit 1) without calling
+  // outputError, so the usage-error notice follows that help here. Help asked for on purpose
+  // (`mdsc help`, `--help`, bare `mdsc`) goes to stdout with error false and gets no notice.
+  .on('afterHelp', (context: { error: boolean; write: (text: string) => void }) => {
+    if (context.error) context.write(`${NOTE_USAGE_ERROR}\n`)
   })
 
 program
@@ -451,6 +491,7 @@ program
             currency: options.currency,
             onIgnoredColumns: reportIgnoredColumns(options.file),
           })
+          reportFileCurrency(options.file, options.currency, raw)
         } catch (error) {
           if (isFileNotFound(error)) throw new Error(`cannot read file '${options.file}': file not found`, { cause: error })
           throw error
@@ -577,8 +618,11 @@ program
       if (input.mode === 'files') {
         const [fileA, fileB] = input.values
         const [currencyA, currencyB] = currencyFlag.currencies
-        const read = (path: string, currency: string | undefined) =>
-          ingestFile(path, { source: basename(path), currency, onIgnoredColumns: reportIgnoredColumns(path) })
+        const read = async (path: string, currency: string | undefined) => {
+          const raw = await ingestFile(path, { source: basename(path), currency, onIgnoredColumns: reportIgnoredColumns(path) })
+          reportFileCurrency(path, currency, raw)
+          return raw
+        }
         const parsedA = marketDataSetSchema.safeParse(await read(fileA, currencyA))
         if (!parsedA.success) {
           printCompareSchemaError('a', fileA, parsedA.error.issues)

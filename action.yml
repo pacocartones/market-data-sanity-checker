@@ -26,7 +26,7 @@ inputs:
     required: false
     default: ""
   currency:
-    description: "Trading currency of the file, ISO 4217 three uppercase letters (e.g. USD, GBX for pence), for a file that has none, such as a CSV (optional; a JSON dataset's own currency wins). Needs a package version that has --currency (the one released with this input, or later) when the version input pins an older one."
+    description: "Trading currency of the file, ISO 4217 three uppercase letters (e.g. USD, GBX for pence), for a file that has none, such as a CSV (optional; a JSON dataset's own currency wins, and the step's log says so when they differ). Needs a package version that has --currency (the one released with this input, or later) when the version input pins an older one."
     required: false
     default: ""
   html:
