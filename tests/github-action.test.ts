@@ -388,6 +388,8 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
     async () => {
       const clean = fixture('ohlcv-valid.csv')
       expect((await runAction({ MDSC_FILE: clean, MDSC_FAIL_ON: 'warning' })).code).toBe(1)
+      // Any case, as the CLI takes it.
+      expect((await runAction({ MDSC_FILE: clean, MDSC_FAIL_ON: 'Warning' })).code).toBe(1)
       expect((await runAction({ MDSC_FILE: clean, MDSC_MIN_SCORE: '80' })).code).toBe(0)
       expect((await runAction({ MDSC_FILE: clean, MDSC_MIN_SCORE: '81' })).code).toBe(1)
     },
