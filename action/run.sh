@@ -32,9 +32,11 @@ fi
 [[ $version =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || die "'version' must be a major, major.minor or exact version, got: $version"
 
 args=(check --file "$file" --format json)
-case ${MDSC_FAIL_ON:-} in
+# Any case, as the CLI takes it (tr, not ${var,,}: macOS runners ship bash 3.2).
+fail_on=$(printf '%s' "${MDSC_FAIL_ON:-}" | tr '[:upper:]' '[:lower:]')
+case $fail_on in
   '') ;; # mdsc's default gate: fail on critical findings
-  critical | warning | info) args+=(--fail-on "$MDSC_FAIL_ON") ;;
+  critical | warning | info) args+=(--fail-on "$fail_on") ;;
   *) die "'fail-on' must be critical, warning or info, got: $MDSC_FAIL_ON" ;;
 esac
 if [ -n "${MDSC_MIN_SCORE:-}" ]; then
