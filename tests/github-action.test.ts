@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -40,12 +40,24 @@ let dir = ''
  */
 const PER_CALL_FILES = ['mdsc-diagnostics.log']
 
-/** The report file name run.sh creates in RUNNER_TEMP: mdsc-report-<8 random characters>.json. */
-const REPORT_NAME = /^mdsc-report-[A-Za-z0-9]{8}\.json$/
+/**
+ * Where run.sh writes its report in RUNNER_TEMP: a private directory
+ * mdsc-report-<8 random characters>, holding report.json.
+ */
+const REPORT_PATH = /^mdsc-report-[A-Za-z0-9]{8}\/report\.json$/
 
-/** The report files currently in the test's RUNNER_TEMP. */
+/**
+ * Every report directory and file currently in the test's RUNNER_TEMP, relative
+ * to it, so a directory left behind empty shows up too.
+ */
 async function reportFiles(): Promise<string[]> {
-  return (await readdir(dir)).filter((name) => REPORT_NAME.test(name)).sort()
+  return (await readdir(dir, { recursive: true })).filter((name) => name.startsWith('mdsc-report-')).sort()
+}
+
+/** What one run's report leaves in RUNNER_TEMP: its directory and the report in it. */
+function reportEntries(report: string): string[] {
+  const path = relative(dir, report)
+  return [dirname(path), path]
 }
 
 /**
@@ -111,7 +123,7 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       expect(result.outputs.score).toBe('80')
       expect(result.outputs.critical).toBe('0')
       expect(result.outputs.report!.startsWith(join(dir, 'mdsc-report-'))).toBe(true)
-      expect(REPORT_NAME.test(result.outputs.report!.slice(dir.length + 1))).toBe(true)
+      expect(REPORT_PATH.test(relative(dir, result.outputs.report!))).toBe(true)
       expect(result.summary).toContain(`Full report: \`${result.outputs.report}\` (JSON).`)
       expect(result.summary).toContain('market-data-sanity-checker: passed')
       expect(result.summary).toContain('| 80 | 0 |')
@@ -284,8 +296,8 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       expect(second.stdout).toContain('mdsc produced no report')
       expect(second.outputs).toEqual({})
       expect(second.summary).toBe('')
-      // The failed call removes its own unusable report file; the first call's report stays.
-      expect(await reportFiles()).toEqual([first.outputs.report!.slice(dir.length + 1)])
+      // The failed call removes its own unusable report file and its directory; the first call's report stays.
+      expect(await reportFiles()).toEqual(reportEntries(first.outputs.report!))
     },
     TIMEOUT_MS,
   )
@@ -301,7 +313,8 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       const firstPath = first.outputs.report!
       const secondPath = second.outputs.report!
       expect(firstPath).not.toBe(secondPath)
-      expect(await reportFiles()).toEqual([firstPath, secondPath].map((path) => path.slice(dir.length + 1)).sort())
+      expect(dirname(firstPath)).not.toBe(dirname(secondPath))
+      expect(await reportFiles()).toEqual([...reportEntries(firstPath), ...reportEntries(secondPath)].sort())
       expect(first.summary).toContain(`Full report: \`${firstPath}\` (JSON).`)
       expect(second.summary).toContain(`Full report: \`${secondPath}\` (JSON).`)
 
@@ -326,7 +339,7 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       expect(second.code).toBe(2)
       expect(second.stdout).toContain("'fail-on' must be")
       expect(second.outputs).toEqual({})
-      expect(await reportFiles()).toEqual([first.outputs.report!.slice(dir.length + 1)])
+      expect(await reportFiles()).toEqual(reportEntries(first.outputs.report!))
     },
     TIMEOUT_MS,
   )
@@ -364,6 +377,40 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       expect(injected.code).toBe(2)
       expect(injected.stderr).toContain('--currency')
       expect(injected.stdout).toContain('mdsc produced no report (exit 2)')
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    'leaves nothing behind when mdsc produces no report',
+    async () => {
+      const csv = join(dir, 'no-report.csv')
+      await writeFile(csv, 'when,open,high,low,close\n2024-01-02,100,101,99,100.5\n', 'utf8')
+      const result = await runAction({ MDSC_FILE: csv })
+      expect(result.code).toBe(2)
+      expect(result.outputs).toEqual({})
+      expect(await reportFiles()).toEqual([])
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    'shows in the log when a JSON file\'s own currency was used instead of the currency input',
+    async () => {
+      const prefix = 'mdsc: CLI diagnostics: '
+      const diagnostics = (result: ActionResult) =>
+        result.stderr.startsWith(prefix) ? (JSON.parse(result.stderr.slice(prefix.length).trimEnd()) as string) : ''
+      const file = fixture('ge-reverse-split.json') // carries "currency": "USD"
+
+      const differs = await runAction({ MDSC_FILE: file, MDSC_CURRENCY: 'EUR' })
+      expect(diagnostics(differs)).toBe(
+        `mdsc: note — ${file} has its own currency "USD": used it, not --currency "EUR"\n`,
+      )
+      const same = await runAction({ MDSC_FILE: file, MDSC_CURRENCY: 'USD' })
+      expect(diagnostics(same)).not.toContain('own currency')
+      // The report and the step's result do not change.
+      expect(differs.code).toBe(same.code)
+      expect(differs.outputs.score).toBe(same.outputs.score)
     },
     TIMEOUT_MS,
   )

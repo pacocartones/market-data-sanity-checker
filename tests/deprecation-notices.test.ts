@@ -134,8 +134,17 @@ describe('C2 — command-line usage errors', () => {
     }, CLI_TIMEOUT_MS)
   }
 
-  it('prints no notice for --help, --version or bare mdsc (exit 0)', async () => {
-    for (const args of [['--help'], ['--version'], [], ['check', '--help'], ['help', 'check']]) {
+  it('mdsc help <unknown>: the help on stderr, then the notice; exit 1, empty stdout', async () => {
+    const result = await runCli(['help', 'nosuch'])
+    const help = await runCli(['help'])
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toBe(`${help.stdout}${NOTE_USAGE}\n`)
+    expect(notes(result)).toEqual([NOTE_USAGE])
+  }, CLI_TIMEOUT_MS)
+
+  it('prints no notice for --help, --version, mdsc help or bare mdsc (exit 0)', async () => {
+    for (const args of [['--help'], ['--version'], [], ['check', '--help'], ['help'], ['help', 'check']]) {
       const result = await runCli(args)
       expect(result.code).toBe(0)
       expect(result.stderr).toBe('')
