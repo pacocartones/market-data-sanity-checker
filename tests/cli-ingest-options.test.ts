@@ -194,12 +194,12 @@ describe('compare --currency', () => {
     })
   }, CLI_TIMEOUT_MS)
 
-  it('says in the help that it takes one code or one per file', async () => {
+  it('says in the help that it takes one code or one per source, for files and providers, as a fallback', async () => {
     const { stdout } = await runCli(['compare', '--help'])
     const help = stdout.replace(/\s+/g, ' ')
     expect(help).toContain('--currency <code[,code]>')
-    expect(help).toContain('one code for both files, or two separated by a comma for the first and second file of --files')
-    expect(help).toContain('a currency already in a JSON file wins')
+    expect(help).toContain('one code for both, or two separated by a comma in the order of --files or --providers')
+    expect(help).toContain('a currency already in a JSON file, or sent by the provider, wins')
   }, CLI_TIMEOUT_MS)
 })
 

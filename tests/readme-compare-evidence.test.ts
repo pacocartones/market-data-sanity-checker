@@ -51,8 +51,9 @@ const PAIRS: Array<{ name: string; a: MarketDataSet; b: MarketDataSet }> = [
   { name: 'invalid label on a', a: dataset('x', { currency: 'usd' }), b: dataset('y', { currency: 'USD' }) },
   { name: 'invalid label on b', a: dataset('x', { currency: 'USD' }), b: dataset('y', { currency: 'usd' }) },
   { name: 'invalid labels on both', a: dataset('x', { currency: 'usd' }), b: dataset('y', { currency: 'eur' }) },
-  { name: 'no label on a', a: dataset('x'), b: dataset('y', { currency: 'USD' }) },
-  { name: 'no label on b', a: dataset('x', { currency: 'USD' }), b: dataset('y') },
+  // Closes 100x apart: with closes that agree, a missing label on one side reports nothing.
+  { name: 'no label on a', a: dataset('x'), b: dataset('y', { currency: 'USD', bars: bars(closes(15).map((c) => c * 100)) }) },
+  { name: 'no label on b', a: dataset('x', { currency: 'USD' }), b: dataset('y', { bars: bars(closes(15).map((c) => c * 100)) }) },
   { name: 'different currencies', a: dataset('x', { currency: 'USD' }), b: dataset('y', { currency: 'EUR' }) },
   {
     name: 'sub-unit pair with no shared date',

@@ -1431,3 +1431,99 @@ describe('check — provider error redaction', () => {
     CLI_TIMEOUT_MS,
   )
 })
+
+describe('compare --providers --currency (stubbed fetch, no network)', () => {
+  // tests/fixtures/stub-providers.mjs replaces fetch: Yahoo and Alpha Vantage send the same 20 closes
+  // (Alpha Vantage's times MDSC_TEST_ALPHA_SCALE), Yahoo with MDSC_TEST_YAHOO_CURRENCY as its currency.
+  interface CompareJson {
+    findings: Array<{ rule: string; severity: string; evidence?: Record<string, unknown> }>
+    consistency_score: number
+  }
+  const stubEnv = (extra: Record<string, string>): NodeJS.ProcessEnv => {
+    const preload = fixture('stub-providers.mjs')
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      ALPHA_VANTAGE_API_KEY: 'dummy',
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${pathToFileURL(preload).href}`].filter(Boolean).join(' '),
+      ...extra,
+    }
+    delete env.ALPHA_VANTAGE_PREMIUM
+    if (!('MDSC_TEST_YAHOO_CURRENCY' in extra)) delete env.MDSC_TEST_YAHOO_CURRENCY
+    if (!('MDSC_TEST_ALPHA_SCALE' in extra)) delete env.MDSC_TEST_ALPHA_SCALE
+    return env
+  }
+  const compare = (providers: string, extraArgs: string[], extra: Record<string, string>) =>
+    runCli(['compare', '--symbol', 'DEMO', '--providers', providers, '--format', 'json', ...extraArgs], { env: stubEnv(extra) })
+  const currencyFindings = (stdout: string) =>
+    (JSON.parse(stdout) as CompareJson).findings.filter((finding) => finding.rule === 'CURRENCY_MISMATCH')
+
+  it('no --currency, Yahoo in USD and Alpha Vantage unlabelled with the same closes: no finding, score 100', async () => {
+    const result = await compare('yahoo,alpha-vantage', [], { MDSC_TEST_YAHOO_CURRENCY: 'USD' })
+    expect(result.code, result.stderr).toBe(0)
+    expect(result.stderr).toBe('')
+    const report = JSON.parse(result.stdout) as CompareJson
+    expect(report.findings).toEqual([])
+    expect(report.consistency_score).toBe(100)
+  }, CLI_TIMEOUT_MS)
+
+  it('no --currency, closes 100x apart: the currency_missing_b info is still reported', async () => {
+    const result = await compare('yahoo,alpha-vantage', [], { MDSC_TEST_YAHOO_CURRENCY: 'USD', MDSC_TEST_ALPHA_SCALE: '100' })
+    expect(currencyFindings(result.stdout)).toEqual([
+      expect.objectContaining({ severity: 'info', evidence: expect.objectContaining({ reason: 'currency_missing_b', currency_b: null }) }),
+    ])
+  }, CLI_TIMEOUT_MS)
+
+  it('one code fills the side that has none: no CURRENCY_MISMATCH, no note', async () => {
+    const result = await compare('yahoo,alpha-vantage', ['--currency', 'USD'], { MDSC_TEST_YAHOO_CURRENCY: 'USD', MDSC_TEST_ALPHA_SCALE: '100' })
+    expect(result.stderr).toBe('')
+    expect(currencyFindings(result.stdout)).toEqual([])
+    // Both labelled USD, so the price rules see the 100x gap as it is.
+    expect((JSON.parse(result.stdout) as CompareJson).findings.map((finding) => finding.rule)).toContain('CLOSE_DIVERGENCE')
+  }, CLI_TIMEOUT_MS)
+
+  it('two codes label the first and the second provider, in --providers order', async () => {
+    const pence = { MDSC_TEST_ALPHA_SCALE: '0.01' } // Yahoo sends no currency; Alpha Vantage's closes are /100.
+    const forward = await compare('yahoo,alpha-vantage', ['--currency', 'GBX,GBP'], pence)
+    expect(forward.stderr).toBe('')
+    expect(currencyFindings(forward.stdout)).toEqual([
+      expect.objectContaining({
+        severity: 'info',
+        evidence: expect.objectContaining({ reason: 'sub_unit_pair', currency_a: 'GBX', currency_b: 'GBP', expected_factor: 100 }),
+      }),
+    ])
+    const backward = await compare('alpha-vantage,yahoo', ['--currency', 'GBP,GBX'], pence)
+    expect(currencyFindings(backward.stdout)).toEqual([
+      expect.objectContaining({ evidence: expect.objectContaining({ reason: 'sub_unit_pair', currency_a: 'GBP', currency_b: 'GBX' }) }),
+    ])
+  }, CLI_TIMEOUT_MS * 2)
+
+  it('a currency the provider sent wins on its side, with a note; the code still fills the other side', async () => {
+    const result = await compare('yahoo,alpha-vantage', ['--currency', 'GBP'], { MDSC_TEST_YAHOO_CURRENCY: 'GBp', MDSC_TEST_ALPHA_SCALE: '0.01' })
+    expect(result.stderr.replace(/\r\n/g, '\n')).toBe('mdsc: note — provider yahoo sent its own currency "GBX": used it, not --currency "GBP"\n')
+    expect(currencyFindings(result.stdout)).toEqual([
+      expect.objectContaining({ evidence: expect.objectContaining({ reason: 'sub_unit_pair', currency_a: 'GBX', currency_b: 'GBP' }) }),
+    ])
+  }, CLI_TIMEOUT_MS)
+
+  it.each([
+    ['eur', 'mdsc: --currency "eur": currency must be a 3-letter uppercase code (e.g. USD, EUR, GBX)'],
+    ['USD,eur', 'mdsc: --currency "USD,eur": second code "eur": currency must be a 3-letter uppercase code (e.g. USD, EUR, GBX)'],
+  ])('rejects --currency %s with exit 2 before any fetch, as with --files', async (codes, message) => {
+    await withTempDir(async (dir) => {
+      const log = join(dir, 'fetches.log')
+      const result = await compare('yahoo,alpha-vantage', ['--currency', codes], { MDSC_TEST_FETCH_LOG: log })
+      expect(result.code).toBe(2)
+      expect(result.stdout).toBe('')
+      expect(result.stderr.trim()).toBe(message)
+      await expect(access(log)).rejects.toThrow()
+    })
+  }, CLI_TIMEOUT_MS)
+
+  it.each([
+    [['--fail-on', 'info']],
+    [['--min-score', '96']],
+  ])('gates %j pass on Yahoo in USD against unlabelled Alpha Vantage with the same closes', async (gate) => {
+    const result = await compare('yahoo,alpha-vantage', gate, { MDSC_TEST_YAHOO_CURRENCY: 'USD' })
+    expect(result.code, result.stdout).toBe(0)
+  }, CLI_TIMEOUT_MS)
+})

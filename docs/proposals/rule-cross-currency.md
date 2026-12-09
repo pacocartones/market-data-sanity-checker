@@ -14,6 +14,8 @@ those symbols. The table of spellings is in [`src/schema/vendor-currency.ts`](..
 the compare rules still normalise a hand-built `GBp`, and the schema and user files are unchanged.
 The line citations below are to the base commit and describe the code before that change.
 
+Later change to the one-absent case: when one side has no currency and the median close gap over at least `minSharedDates` shared dates is within `residualTolerance`, the rule now reports nothing, so the "One present, one absent" row of *What fires it* and the proposed golden whose `observed_ratio` is about 1.0 (*Proposed real-case fixture*) are out of date; both are kept as written.
+
 Base: `origin/main` at `f3836c8` (2026-11-29). File and line citations are to that commit. Web
 sources were opened on **2026-11-29 (UTC)**.
 

@@ -24,6 +24,11 @@ import { normaliseCurrency, SUB_UNIT_PAIRS } from '../currency'
  * as invalid: it counts as no usable currency and gives one info finding with `invalid` in place
  * of the label, which never reaches the finding.
  *
+ * When one side carries no currency and the closes already agree (median divergence within
+ * residualTolerance over at least minSharedDates dates), nothing is reported: the numbers show one unit,
+ * which is what the label would have told. That cannot tell apart two currencies close to parity, so such
+ * a pair goes unreported here; the price rules keep running on it, as on every pair with a missing label.
+ *
  * Severity is `warning`, not `critical`: a label can be wrong on otherwise correct
  * data, so the comparison is suspect, not proven meaningless.
  */
@@ -45,6 +50,10 @@ export const currencyMismatch: CompareRule = {
        * Median divergence (fraction) left after rescaling a sub-unit pair whose ratio is within scaleTolerance,
        * above which the pair is reported as sub_unit_residual: CLOSE_DIVERGENCE's medianTolerancePct (0.005)
        * and its formula, |a − b| / max(a, b), over the same shared dates as the ratio.
+       * Also used, with a factor of 1, when one side carries no currency: at or below it the closes already show
+       * one unit and nothing is reported. Equal closes cannot tell apart two currencies close to parity (for
+       * example USD and a currency pegged near 1:1), so such a pair stays silent here; the price rules keep
+       * running on it, as on every pair with a missing label.
        */
       residualTolerance: 0.005,
     },
@@ -116,6 +125,13 @@ export const currencyMismatch: CompareRule = {
     }
 
     if (currencyA === undefined || currencyB === undefined) {
+      // Closes that already agree show one unit: when the ratio was measured (at least minSharedDates usable
+      // dates) and the median of |a − b| / max(a, b) over those dates is within residualTolerance, the missing
+      // label changes nothing a comparison can see, so nothing is reported (the usual case for Yahoo against
+      // Alpha Vantage, which sends no currency). Equal closes cannot rule out two currencies close to parity;
+      // the price rules keep running on this pair (`currenciesDiffer` is false), so any gap between the closes
+      // still surfaces as CLOSE_DIVERGENCE. With fewer dates, or closes further apart, the note below stands.
+      if (ratio !== undefined && medianResidual(ratio.logs, false, 1) <= residualTolerance) return []
       // Deliberate downgrade to info: one side has no currency, a completeness gap (the same reasoning as
       // CURRENCY_SUSPECT's currency_missing case), not proof that the units differ. The price rules keep
       // running on this pair, so a 100× gap still surfaces as CLOSE_DIVERGENCE next to this note.
@@ -265,7 +281,8 @@ function closeRatio(context: CompareContext, minSharedDates: number): CloseRatio
 
 /**
  * Median over the usable shared dates of |s − m| / max(s, m), with s the sub-unit close divided by the
- * factor and m the major-unit close (CLOSE_DIVERGENCE's formula). Computed in log space, as
+ * factor and m the major-unit close (CLOSE_DIVERGENCE's formula). With a factor of 1 it is the plain median
+ * divergence of the two sides' closes, whichever side is a. Computed in log space, as
  * 1 − exp(−|ln s − ln m|), so it stays finite and in [0, 1] for extreme closes. Swapping a and b negates
  * every log exactly, so the value is the same whichever side is a.
  */

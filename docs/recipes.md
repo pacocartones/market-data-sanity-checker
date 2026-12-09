@@ -32,7 +32,9 @@ How `mdsc` reads a file, in short (the full contract is in [`src/ingest/csv.ts`]
   `mdsc compare --files a,b` takes one `--currency` for both files, or two separated by a comma,
   one per file in the same order as `--files` (`--currency GBX,GBP` labels `a` in pence and `b` in
   pounds), so a pair in different units can be compared as such. A JSON file's own `currency`
-  still wins on its side only.
+  still wins on its side only. `mdsc compare --providers a,b` takes `--currency` the same way, in
+  the order of `--providers`: it fills a side whose provider sent no currency (Alpha Vantage sends
+  none), and a currency the provider sent wins on its side, with the same kind of note on stderr.
 - **Timestamps:** an ISO date or datetime (`2025-03-03`, `2025-03-03 00:00:00-05:00`). Compact
   `YYYYMMDD` dates and 10-digit epoch seconds are turned into ISO dates.
 

@@ -549,12 +549,14 @@ const COMPARE_DEFECTS: CompareDefect[] = [
     },
   },
   {
-    // CURRENCY_MISMATCH, currency_missing_b (info): a labelled, b without a currency.
+    // CURRENCY_MISMATCH, currency_missing_b (info): a labelled, b without a currency and every price x 100
+    // (scaleBar, as the pence entry below). Since closes that already agree (median gap within
+    // residualTolerance) report nothing when one label is missing, b's bars are scaled so the finding still fires.
     rule: 'CURRENCY_MISMATCH',
     label: 'b carries no currency',
     inject: (a, b) => {
       const { currency: _dropped, ...unlabelled } = b
-      return { a, b: unlabelled, reason: 'currency_missing_b', severity: 'info' }
+      return { a, b: { ...unlabelled, bars: unlabelled.bars.map((bar) => scaleBar(bar, 100)) }, reason: 'currency_missing_b', severity: 'info' }
     },
   },
   {
