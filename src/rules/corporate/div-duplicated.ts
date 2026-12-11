@@ -1,7 +1,6 @@
 import { actionForSeverity, type Finding } from '../../report/types'
+import { DAY_MS } from '../helpers'
 import type { Rule } from '../types'
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * DIV_DUPLICATED — the same dividend recorded twice within a few days.

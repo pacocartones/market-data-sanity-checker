@@ -1,4 +1,4 @@
-const MS_PER_DAY = 24 * 60 * 60 * 1000
+import { DAY_MS } from '../rules/helpers'
 
 interface DatedValue {
   exDate: string
@@ -103,9 +103,9 @@ class CandidateHeap {
  *    compare equal are interchangeable).
  *
  * The window keeps the quotient comparison of the original Array.find
- * predicate, `|t_a - t_b| / MS_PER_DAY <= windowDays`: multiplying a
+ * predicate, `|t_a - t_b| / DAY_MS <= windowDays`: multiplying a
  * fractional day window can round a boundary below the millisecond that should
- * match (31 / MS_PER_DAY is one example).
+ * match (31 / DAY_MS is one example).
  *
  * Complexity: O((n + m) log(n + m)) time and O(n + m) memory for n and m
  * events. The nearest unmatched pair is always adjacent in date order once
@@ -183,7 +183,7 @@ export function matchCorporateActions<T extends DatedValue>(
   const heap = new CandidateHeap()
   const offer = (left: Node | undefined, right: Node | undefined) => {
     if (left === undefined || right === undefined || left.side === right.side) return
-    if ((right.time - left.time) / MS_PER_DAY > windowDays) return
+    if ((right.time - left.time) / DAY_MS > windowDays) return
     heap.push({ left, right, distance: right.time - left.time, position: position.get(left)! })
   }
   for (let index = 0; index + 1 < open.length; index += 1) offer(open[index], open[index + 1])

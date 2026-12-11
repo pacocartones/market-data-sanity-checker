@@ -6,17 +6,18 @@
  * by a weekend plus a couple of holidays.
  */
 
+import { DAY_MS } from './helpers'
+
 /** Number of Mon–Fri days strictly between two timestamps. */
 export function weekdaysBetween(fromIso: string, toIso: string): number {
   const from = Date.parse(fromIso)
   const to = Date.parse(toIso)
   if (Number.isNaN(from) || Number.isNaN(to) || to <= from) return 0
 
-  const millisecondsPerDay = 86_400_000
-  const fromDay = Math.floor(from / millisecondsPerDay)
-  const toDay = Math.floor(to / millisecondsPerDay)
-  const fromTime = from - fromDay * millisecondsPerDay
-  const toTime = to - toDay * millisecondsPerDay
+  const fromDay = Math.floor(from / DAY_MS)
+  const toDay = Math.floor(to / DAY_MS)
+  const fromTime = from - fromDay * DAY_MS
+  const toTime = to - toDay * DAY_MS
 
   // Count the UTC calendar-day steps the previous loop would have visited.
   // Splitting day and time avoids subtracting endpoint timestamps beyond the
