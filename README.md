@@ -311,6 +311,10 @@ const report = checkMarketData(dataset, {
 })
 ```
 
+A param key the rule does not have is ignored and the default is used; the SDK emits a Node.js
+warning with code `MDSC_UNKNOWN_PARAM`, once per rule and key. A config file rejects such a key,
+and from 2.0 the SDK rejects it too ([2.0 plan](docs/proposals/v2.0.md)).
+
 ### Report shape
 
 ```json
