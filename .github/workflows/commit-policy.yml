@@ -28,15 +28,8 @@ jobs:
   commit-policy:
     permissions:
       contents: read
-    uses: pacocartones/.github/.github/workflows/commit-policy.yml@2d4f7cd28c3b2804e742c5f6b9db10a8c9bc0a95 # v2.3.0
+    uses: pacocartones/.github/.github/workflows/commit-policy.yml@369819b816d0ad6f497bb1066cd58f4024238133 # v3.0.0
     with:
-      # The second maintainer's verified commit identity (GitHub noreply), so their commits are checked as maintainer commits.
-      extra-identities: |
-        Leon Marcos <261010486+LeonMAG@users.noreply.github.com>
-      # The reusable's default, plus the second maintainer's login and its noreply without the account number.
-      maintainer-patterns: '^(maintainer|agent:.*)$|@hq\.local$|^leonmag$|(^|\+)leonmag@users\.noreply\.github\.com$'
-      # The second maintainer's login and numeric account id, so the titles of their pull requests are checked too (rule 4).
-      extra-logins: LeonMAG
-      extra-ids: '261010486'
+      # Since v3.0.0 the second maintainer's identity, patterns, login and account id are the reusable's defaults.
       # Every maintainer commit except docs:, chore: and merge commits says why in a body (rule 5).
       require-body: 'true'
