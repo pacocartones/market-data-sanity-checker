@@ -1,8 +1,6 @@
 import { actionForSeverity, type Finding } from '../../report/types'
-import { matchSplitRatio } from '../helpers'
+import { DAY_MS, matchSplitRatio } from '../helpers'
 import type { Rule } from '../types'
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * SPLIT_NOT_ADJUSTED — the flagship check.

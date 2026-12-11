@@ -1,8 +1,12 @@
 /**
- * Shared helpers for rules: split-ratio matching and severity downgrades.
+ * Shared helpers for rules: the day length in milliseconds, split-ratio
+ * matching and severity downgrades.
  */
 
 import { SEVERITY_ORDER, type Severity } from '../report/types'
+
+/** Milliseconds in one 24-hour day: the unit for day windows in rules and comparisons. */
+export const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * The less severe of a rule's configured severity and a deliberate downgrade

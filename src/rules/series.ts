@@ -1,4 +1,5 @@
 import type { Bar, Dividend } from '../schema/market-data'
+import { DAY_MS } from './helpers'
 
 /**
  * Time-series helpers shared by corporate-action rules.
@@ -67,7 +68,7 @@ export function trailingDividends(
 ): number {
   const reference = Date.parse(referenceIso)
   if (Number.isNaN(reference)) return 0
-  const windowStart = reference - days * 24 * 60 * 60 * 1000
+  const windowStart = reference - days * DAY_MS
   return dividends
     .filter((dividend) => {
       const exDate = Date.parse(dividend.exDate)

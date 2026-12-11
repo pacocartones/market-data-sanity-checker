@@ -1,9 +1,8 @@
 import type { Finding } from '../../report/types'
 import type { MarketDataSet } from '../../schema/market-data'
+import { DAY_MS } from '../helpers'
 import type { RuleContext } from '../types'
 import { divDuplicated } from './div-duplicated'
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 interface TimedDividend {
   index: number
