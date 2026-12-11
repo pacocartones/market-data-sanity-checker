@@ -25,7 +25,7 @@ to write the self-contained HTML dashboard directly:
 
 ```bash
 mdsc check --file tests/fixtures/mob-st-unadjusted-split.json --format json > report.json
-msdc check --file tests/fixtures/mob-st-unadjusted-split.json --format markdown > report.md
+mdsc check --file tests/fixtures/mob-st-unadjusted-split.json --format markdown > report.md
 mdsc check --file tests/fixtures/mob-st-unadjusted-split.json --html report.html
 ```
 
@@ -35,11 +35,11 @@ parseable JSON, and `report.md` is standard markdown. `report.html` is a non-emp
 server.
 
 ### Working with Markdown Output
-Markdown output can be generated when running the `msdc check` and `msdc compare` commands by including `--format markdown` flag.
+Markdown output can be generated when running the `mdsc check` and `mdsc compare` commands by including `--format markdown` flag.
 
-Example Commmand:
+Example Command:
 ```bash
-msdc check --file tests/fixtures/berkshire-bad-tick.json --format markdown
+mdsc check --file tests/fixtures/berkshire-bad-tick.json --format markdown
 ```
 Output:
 ```markdown
@@ -289,9 +289,9 @@ For the HTML variant, change the artifact step's `path:` to `report.html`.
 Similarly if you prefer Markdown format, replace the JSON redirection and artifact path with:
 ```bash
 npx --yes market-data-sanity-checker check \
-	--file data/prices.csv \ 
-	--fail-on critical \ 
-	--min-score 80 \ 
+	--file data/prices.csv \
+	--fail-on critical \
+	--min-score 80 \
 	--format markdown > report.md
 ```
 For the Markdown variant, change the artifact step's `path:` to `report.md`.
