@@ -4,7 +4,7 @@ Every example below is reproducible: the inputs ship in [`tests/fixtures/`](../t
 and [`examples/`](../examples/) (documented in [fixtures.md](fixtures.md)) and the outputs are
 the actual CLI text. No API key needed for any of them.
 
-## Golden path: local files to JSON and HTML
+## Golden path: local files to JSON, Markdown, and HTML
 
 This path stays entirely local: both inputs ship with the repository, and none of the commands
 needs an API key or network access. Start with the clean CSV; a successful gate prints the report
@@ -20,18 +20,38 @@ Then check the anomalous JSON fixture. Its critical finding makes the gate exit 
 mdsc check --file tests/fixtures/mob-st-unadjusted-split.json
 ```
 
-The report is still produced before the gate exits. Redirect JSON output to a file, or ask the CLI
+The report is still produced before the gate exits. Redirect JSON (or Markdown) output to a file, or ask the CLI
 to write the self-contained HTML dashboard directly:
 
 ```bash
 mdsc check --file tests/fixtures/mob-st-unadjusted-split.json --format json > report.json
+mdsc check --file tests/fixtures/mob-st-unadjusted-split.json --format markdown > report.md
 mdsc check --file tests/fixtures/mob-st-unadjusted-split.json --html report.html
 ```
 
-Both commands above intentionally exit `1` because the fixture contains a critical anomaly; that
+All three commands above intentionally exit `1` because the fixture contains a critical anomaly; that
 status means the data gate worked, not that report generation failed. `report.json` is ordinary
-parseable JSON. `report.html` is a non-empty, self-contained file that opens locally without a
+parseable JSON, and `report.md` is standard markdown. `report.html` is a non-empty, self-contained file that opens locally without a
 server.
+
+### Working with Markdown Output
+Markdown output can be generated when running the `mdsc check` and `mdsc compare` commands by including `--format markdown` flag.
+
+Example Command:
+```bash
+mdsc check --file tests/fixtures/berkshire-bad-tick.json --format markdown
+```
+Output:
+```markdown
+## BRK.A (sip-cta) — sanity_score: 45/100
+| Rule | Severity | Date | Explanation |
+|---|---|---|---|
+| PRICE_SPIKE_INTRADAY | critical | 2024-06-03 | Close of 185.15 sits far outside its neighbourhood (median 621000) and reverted to 621000 the next session — the classic signature of a bad tick / feed error (e.g. Berkshire BRK.A on 3-Jun-2024, printed at ＄185.15 by an NYSE glitch, back at \~$621,000 the next day). Block the datum and verify it against a second source before consuming it. |
+| RETURN_SPIKE ×2 | warning | 2024-06-03 | Daily return of -100.0% is a statistical outlier (modified z-score -697.2, threshold 3.5) with no corporate action registered. It may be a real market move or a bad tick — verify against a second source before consuming it. |
+mdsc: gate failed — 1 critical finding(s)
+```
+
+Note that the final line `mdsc: gate failed — 1 critical finding(s)` is stderr output and will not get included when redirecting the markdown output to a file using the `>` operator.
 
 ## 1. The phantom −50% crash (unadjusted split)
 
@@ -252,6 +272,7 @@ jobs:
 
 `--fail-on critical` makes critical findings fail the data gate, while `--min-score 80` also fails it when the overall score is below 80. Exit code `1` means the data gate rejected the input; exit code `2` means the command could not perform the check. The `always()` condition lets the artifact upload run after exit code `1`, so the report is available for inspection.
 
+### HTML Variation
 If you prefer a self-contained visual report, replace the JSON redirection and artifact path with:
 
 ```bash
@@ -264,6 +285,18 @@ npx --yes market-data-sanity-checker check \
 
 For the HTML variant, change the artifact step's `path:` to `report.html`.
 
+### Markdown Variation
+Similarly if you prefer Markdown format, replace the JSON redirection and artifact path with:
+```bash
+npx --yes market-data-sanity-checker check \
+	--file data/prices.csv \
+	--fail-on critical \
+	--min-score 80 \
+	--format markdown > report.md
+```
+For the Markdown variant, change the artifact step's `path:` to `report.md`.
+
+### Local Smoke Test
 For a local smoke test, use the shipped anomalous fixture; it intentionally exits `1` while still producing a report:
 
 ```bash
