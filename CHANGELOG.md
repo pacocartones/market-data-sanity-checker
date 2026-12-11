@@ -1,5 +1,38 @@
 # market-data-sanity-checker
 
+## 1.13.0
+
+Released 2026-12-11.
+
+A rule override passed to the SDK (`CheckerConfig` or `CompareConfig`) that names a param the rule does not have now emits a Node.js warning (code `MDSC_UNKNOWN_PARAM`), once per rule and param, instead of being ignored silently.
+
+No breaking changes.
+
+### Added
+
+- A rule override passed to the SDK (`CheckerConfig` or `CompareConfig`) that names a param the rule does not have now emits a Node.js warning (code `MDSC_UNKNOWN_PARAM`), once per rule and param, instead of being ignored silently. Nothing else changes: the key is still ignored and the default used. From 2.0 such a key is rejected, as a config file already does. ([#424](https://github.com/pacocartones/market-data-sanity-checker/pull/424))
+
+**Also merged**
+
+- Add Markdown Examples to docs/examples.md (#420) by @david-oofolous
+
+**Contributors**
+
+Thank you @david-oofolous.
+
+**New Contributors**
+
+- @david-oofolous made their first contribution in #420
+
+**Verify**
+
+Releases published from CI carry npm provenance (trusted publishing). To check this one:
+
+```bash
+npm view market-data-sanity-checker@1.13.0 dist.attestations
+npm install market-data-sanity-checker@1.13.0 && npm audit signatures
+```
+
 ## 1.12.1
 
 Released 2026-12-09.
