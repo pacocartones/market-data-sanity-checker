@@ -3,6 +3,7 @@ import type { Finding, Severity } from '../report/types'
 import { ACTION_FOR_SEVERITY, SEVERITY_ORDER } from '../report/types'
 import { simpleReturns, mad, median } from './stats'
 import { registry } from './registry'
+import { warnUnknownParams } from './helpers'
 import { divDuplicated } from './corporate/div-duplicated'
 import { summarizeDuplicateDividends } from './corporate/div-duplicated-summary'
 import type { CheckerConfig, DataProfile, Rule, RuleContext } from './types'
@@ -28,6 +29,7 @@ export function buildDataProfile(data: MarketDataSet): DataProfile {
 function resolveContext(rule: Rule, config: CheckerConfig, profile: DataProfile): RuleContext | null {
   const override = config.rules?.[rule.meta.id]
   if (override?.enabled === false) return null
+  warnUnknownParams(rule.meta.id, override?.params, rule.meta.defaultParams)
   return {
     config: {
       severity: override?.severity ?? rule.meta.severity,

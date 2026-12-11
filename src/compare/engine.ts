@@ -3,6 +3,7 @@ import type { Finding, Severity } from '../report/types'
 import { ACTION_FOR_SEVERITY, SEVERITY_ORDER } from '../report/types'
 import type { CompareConfig, CompareContext, CompareRule } from './types'
 import { compareRegistry } from './registry'
+import { warnUnknownParams } from '../rules/helpers'
 
 /**
  * The comparison engine: aligns two datasets by date and runs the compare
@@ -80,6 +81,7 @@ export function runCompareRules(a: MarketDataSet, b: MarketDataSet, config: Comp
   for (const rule of compareRegistry) {
     const override = config.rules?.[rule.meta.id]
     if (override?.enabled === false) continue
+    warnUnknownParams(rule.meta.id, override?.params, rule.meta.defaultParams)
     const context: CompareContext = {
       config: {
         severity: override?.severity ?? rule.meta.severity,

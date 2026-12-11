@@ -1,6 +1,6 @@
 /**
- * Shared helpers for rules: the day length in milliseconds, split-ratio
- * matching and severity downgrades.
+ * Shared helpers for rules and the engines: the day length in milliseconds,
+ * split-ratio matching, severity downgrades and the unknown-param warning.
  */
 
 import { SEVERITY_ORDER, type Severity } from '../report/types'
@@ -62,4 +62,39 @@ export function matchSplitRatio(actualReturn: number, tolerance: number): string
     ({ impliedReturn }) =>
       Math.abs(actualReturn - impliedReturn) <= tolerance * Math.abs(impliedReturn) * (1 + 1e-9),
   )?.ratio
+}
+
+/** (rule id, key) pairs already warned about in this process, so a loop over many datasets warns once. */
+const warnedUnknownParams = new Set<string>()
+
+/**
+ * Warns, through `process.emitWarning` (code `MDSC_UNKNOWN_PARAM`), about each
+ * override param key the rule's `defaultParams` does not have, once per
+ * (rule id, key) per process. A config file already rejects such keys
+ * (`loadConfig`); a config passed to the SDK directly has ignored them silently
+ * and still does, so a misspelled key keeps the default. From 2.0 it is rejected
+ * like in the config file (docs/proposals/v2.0.md).
+ */
+export function warnUnknownParams(
+  ruleId: string,
+  params: Record<string, number> | undefined,
+  defaults: Record<string, number>,
+): void {
+  if (!params) return
+  const validKeys = Object.keys(defaults)
+  for (const key of Object.keys(params)) {
+    if (validKeys.includes(key)) continue
+    const seen = JSON.stringify([ruleId, key])
+    if (warnedUnknownParams.has(seen)) continue
+    warnedUnknownParams.add(seen)
+    const catalog =
+      validKeys.length > 0
+        ? `Valid params: ${validKeys.join(', ')}`
+        : `Rule "${ruleId}" has no configurable params`
+    process.emitWarning(
+      `Unknown param "${key}" for rule "${ruleId}" in the config passed to the SDK. ${catalog}. ` +
+        'It is ignored for now and the default is used; from 2.0 it is rejected, as in a config file.',
+      { code: 'MDSC_UNKNOWN_PARAM' },
+    )
+  }
 }
