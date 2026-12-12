@@ -2,7 +2,7 @@ name: Issue assignment
 
 # "/take" in an issue comment assigns the commenter, "/release" unassigns them. Every
 # issue is claimed the same way, whatever its type (maintainer decision, 27-11-2026). /take is
-# this repository's documented exception to the shared standard's manual claims (AGENTS.md).
+# one of the two ways to claim an issue that the shared standard allows (AGENTS.md).
 # issue_comment always runs the workflow and code of the default branch: the job checks out main
 # only (never a pull request's head), without persisted credentials, installs no dependency and
 # runs scripts/issue-assign.mjs, which reads the comment from the event file, never the shell.
