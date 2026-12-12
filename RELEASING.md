@@ -12,7 +12,7 @@ standard applies to the pacocartones account's other public repositories.
    tests, CI, refactors with no visible effect, Marketplace or README metadata, and crediting a
    contributor are **not** a reason for a version: they merge without a changeset (or with an
    empty one), and the thanks ship with the next real release.
-2. **Tags:** `vX.Y.Z`, never moved. They are the lightweight tags that changesets creates, an accepted exception to the shared standard's annotated-tag rule. The GitHub Action also has a moving major tag (`v1`)
+2. **Tags:** `vX.Y.Z`, never moved. They are the lightweight tags that changesets creates; the shared standard asks for annotated ones, which this release setup does not give yet. The GitHub Action also has a moving major tag (`v1`)
    that follows the latest compatible release; users who want certainty pin a commit SHA. The
    README's Action example pins the commit of the latest release, with its version in the
    comment; update it in the same change that moves `v1`.
