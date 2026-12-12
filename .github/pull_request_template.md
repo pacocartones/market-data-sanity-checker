@@ -6,7 +6,7 @@
 
 ## How I tested it
 
-<!-- The exact commands you ran and their results, plus any manual checks. Sources (link and UTC day read) for rule references and incident facts. If a check could not run, give the error. -->
+<!-- The exact commands you ran and their results, plus any manual checks. Sources (link and UTC day read) for factual changes. If a check could not run, give the error. -->
 
 ## Follow-ups noticed
 
@@ -14,8 +14,8 @@
 
 ## Checklist
 
-- [ ] `pnpm test && pnpm typecheck && pnpm lint` are green locally, and I recorded the commands and results above.
-- [ ] **New rule:** the full [rule contract](https://github.com/pacocartones/market-data-sanity-checker/blob/main/CONTRIBUTING.md#the-rule-contract): stable ID, severity, reference URL, fixture, and a hand-reviewed golden in `tests/golden/` (never updated blindly).
-- [ ] **User-visible change:** I added a changeset (`pnpm changeset`) and updated the docs it affects (`README.md` rule catalog, `docs/fixtures.md`).
+- [ ] I ran the checks that the repository's CONTRIBUTING or README and the issue ask for, and recorded the commands and results above.
+- [ ] **User-visible change:** I updated the changelog the way the repository's CONTRIBUTING or README says, if it keeps one.
 - [ ] **Factual change:** every fact comes from a primary source I opened myself, linked above with the day I read it.
-- [ ] **Outside contributors, if an AI tool helped:** I disclosed it with an `Assisted-by: <tool>/<model>` line (see the [AI policy](https://github.com/pacocartones/market-data-sanity-checker/blob/main/AI_POLICY.md)), and I have read and tested every line.
+- [ ] **Outside contributors, if an AI tool helped:** I disclosed it with an `Assisted-by: <tool>/<model>` line (see the [AI policy](https://github.com/pacocartones/.github/blob/main/AI_POLICY.md)), and I have read and tested every line.
+- [ ] **New rule:** the full [rule contract](https://github.com/pacocartones/market-data-sanity-checker/blob/main/CONTRIBUTING.md#the-rule-contract): stable ID, severity, reference URL, fixture, and a hand-reviewed golden in `tests/golden/` (never updated blindly).
