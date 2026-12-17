@@ -306,6 +306,68 @@ pnpm exec mdsc check --file tests/fixtures/mob-st-unadjusted-split.json --fail-o
 This smoke test prints `SPLIT_NOT_ADJUSTED`, scores 60/100, exits `1`, and leaves a parseable
 `report.json` for inspection.
 
+# 7. Check Provider Statuses
+`mdsc providers` checks the status of all the providers configured in `/src/connectors/`. Each provider is a plugin. New providers plug in by implementing the `Connector` contract (`src/connectors/types.ts`) and by being included in the Connector Registry (`src/connectors/index.ts`).
+
+```bash
+mdsc providers --format json
+```
+
+```json
+[
+  {
+    "name": "yahoo",
+    "available": true,
+    "requires": "nothing (keyless)",
+    "daily_request_limit": null
+  },
+  {
+    "name": "alpha-vantage",
+    "available": false,
+    "requires": "ALPHA_VANTAGE_API_KEY environment variable (a free key returns the latest 100 daily bars without dividends or splits; with a premium key, also set ALPHA_VANTAGE_PREMIUM=true for full adjusted history)",
+    "daily_request_limit": 25
+  }
+]
+```
+
+In the output above, alpha-vantage reports the property `available` as `false` due to the `ALPHA_VANTAGE_API_KEY` environment variable not being defined. After setting the `ALPHA_VANTAGE_API_KEY` and rerunning the previous command, the `available` property now reports as `true` as seen in the output below. 
+
+```json
+[
+  {
+    "name": "yahoo",
+    "available": true,
+    "requires": "nothing (keyless)",
+    "daily_request_limit": null
+  },
+  {
+    "name": "alpha-vantage",
+    "available": true,
+    "requires": "ALPHA_VANTAGE_API_KEY environment variable (a free key returns the latest 100 daily bars without dividends or splits; with a premium key, also set ALPHA_VANTAGE_PREMIUM=true for full adjusted history)",
+    "daily_request_limit": 25
+  }
+]
+```
+
+For alpha-vantage, the `daily_request_limit` property is also updatable using the `ALPHA_VANTAGE_DAILY_LIMIT` environment variable. In the output above, the `daily_request_limit` property reports as the default value `25`. After setting the `ALPHA_VANTAGE_DAILY_LIMIT` environment variable and rerunning the previous command, the `daily_request_limit` property now reports as `100` as seen in the output below. 
+
+```json
+[
+  {
+    "name": "yahoo",
+    "available": true,
+    "requires": "nothing (keyless)",
+    "daily_request_limit": null
+  },
+  {
+    "name": "alpha-vantage",
+    "available": true,
+    "requires": "ALPHA_VANTAGE_API_KEY environment variable (a free key returns the latest 100 daily bars without dividends or splits; with a premium key, also set ALPHA_VANTAGE_PREMIUM=true for full adjusted history)",
+    "daily_request_limit": 100
+  }
+]
+```
+
 ## Exit codes for CI
 
 Every example above exits `1` when the gate fails (critical findings, or your
