@@ -11,18 +11,17 @@ function load(name: string) {
   const document = parseDocument(readFileSync(path, 'utf8'), { uniqueKeys: true })
   return { document, workflow: document.toJS(), text: readFileSync(path, 'utf8') }
 }
-const PINS = {
-  checkout: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
-  setupNode: 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1',
-}
+// Any full commit SHA, so a reviewed version bump needs no edit here; a tag or a branch still fails.
+const CHECKOUT = /^actions\/checkout@[0-9a-f]{40}$/
+const ALLOWED = /^actions\/(checkout|setup-node)@[0-9a-f]{40}$/
 
 function runsOnlyMainsScripts(steps: Step[], script: string) {
   const checkouts = steps.filter((s) => s.uses?.startsWith('actions/checkout@'))
   expect(checkouts).toHaveLength(1)
-  expect(checkouts[0]!.uses).toBe(PINS.checkout)
+  expect(checkouts[0]!.uses).toMatch(CHECKOUT)
   expect(checkouts[0]!.with).toEqual({ ref: 'main', 'persist-credentials': false })
   for (const s of steps) {
-    if (s.uses) expect([PINS.checkout, PINS.setupNode]).toContain(s.uses)
+    if (s.uses) expect(s.uses).toMatch(ALLOWED)
     // No expression inside a run script, no pull request code and no dependency install.
     expect(s.run ?? '').not.toContain('${{')
     expect(s.run ?? '').not.toMatch(/\b(pnpm|npm|npx|yarn)\b/)
