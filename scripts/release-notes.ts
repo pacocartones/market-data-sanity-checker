@@ -1,6 +1,6 @@
 /**
- * Release notes written into the version's CHANGELOG.md section, which changesets/action then
- * publishes word for word as the GitHub release body (RELEASING.md, "What a release looks like").
+ * Release notes written into the version's CHANGELOG.md section, which scripts/release-tag.ts
+ * then publishes word for word as the GitHub release body (RELEASING.md, "What a release looks like").
  *
  *   tsx scripts/release-notes.ts section [<version>] [--github-notes <file>] [--summary <file>]
  *     rewrites the section of <version> (default: package.json's) in place; run last by
