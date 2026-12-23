@@ -470,12 +470,14 @@ Rules that compare a dividend amount with prices read it in the unit of the pric
 | `CURRENCY_MISMATCH` | warning / info | The two sources carry different currencies, or one has none; GBX/GBP, ZAC/ZAR and ILA/ILS recognised with their ×100 factor (info when the close ratio is within `scaleTolerance` of the factor and the median gap after rescaling within `residualTolerance`, 0.5%, or one side is unlabelled, or a sub-unit pair shares no date; warning `sub_unit_residual` above it; nothing when one side is unlabelled and the median close gap over at least `minSharedDates` dates is within `residualTolerance`; a label the schema rejects counts as none, shown as `invalid`) |
 | `SERIES_TAIL_TRUNCATED` | warning | One source ends sessions before the other — its most recent bars are missing |
 | `CLOSE_DIVERGENCE` | warning | Systematic close disagreement between two sources |
-| `DIVIDEND_MISMATCH` | warning / info | Dividend missing or amount different in the other source (info for differing valid explicit dividend currencies when no series currency difference is known) |
-| `SPLIT_MISMATCH` | warning | Split missing or with a different ratio in the other source (phantom-crash factory) |
+| `DIVIDEND_MISMATCH` | warning / info | Dividend missing from the other source within the days both cover, or with a different amount (info for differing valid explicit dividend currencies when no series currency difference is known) |
+| `SPLIT_MISMATCH` | warning | Split missing from the other source within the days both cover, or with a different ratio (phantom-crash factory) |
 | `PRICE_DATE_MISMATCH` | info | Specific dates where the sources disagree beyond tolerance |
 | `VOLUME_DIVERGENCE` | info | Systematic volume disagreement (volumes are not cross-comparable) |
 
 When both sources carry valid currencies and the two differ after normalisation, `CLOSE_DIVERGENCE` and `PRICE_DATE_MISMATCH` stand down and `CURRENCY_MISMATCH` reports the series difference once. For matched dividends, equal valid explicit currencies take precedence over series labels and amounts are compared with the usual tolerance; differing valid explicit currencies are not compared, and yield an info finding only when no series currency difference is known. Missing or invalid dividend labels keep the series-level fallback; missing events are still reported. No amount is converted or rescaled.
+
+A dividend or split that only one source has counts only within the days the bars of both cover: from the later first bar to the earlier last bar, both included. Outside them the other source may just be shorter, so nothing is reported. If a source has no bars, or the two ranges do not overlap, every missing event is reported.
 
 #### Evidence keys of the compare findings
 

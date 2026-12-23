@@ -90,7 +90,7 @@ const PAIRS: Array<{ name: string; a: MarketDataSet; b: MarketDataSet }> = [
   {
     name: 'dividends missing on each side and one amount apart, ex-dates two days apart',
     a: dataset('x', { dividends: [dividend('2026-01-06', 0.5), dividend('2026-01-08', 0.2)] }),
-    b: dataset('y', { dividends: [dividend('2026-01-10', 0.6), dividend('2026-03-02', 0.3)] }),
+    b: dataset('y', { dividends: [dividend('2026-01-10', 0.6), dividend('2026-01-19', 0.3)] }),
   },
   {
     name: 'dividends one amount apart on the same ex-date',
@@ -105,7 +105,7 @@ const PAIRS: Array<{ name: string; a: MarketDataSet; b: MarketDataSet }> = [
   {
     name: 'splits missing on each side and one ratio apart, ex-dates two days apart',
     a: dataset('x', { splits: [split('2026-01-06', 2, 1), split('2026-01-08', 3, 1)] }),
-    b: dataset('y', { splits: [split('2026-01-10', 4, 1), split('2026-03-02', 1, 2)] }),
+    b: dataset('y', { splits: [split('2026-01-10', 4, 1), split('2026-01-19', 1, 2)] }),
   },
   {
     name: 'splits one ratio apart on the same ex-date',

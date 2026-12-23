@@ -1,6 +1,7 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import type { Dividend } from '../../schema/market-data'
 import type { CompareRule } from '../types'
+import { outsideCommonSpan } from '../common-span'
 import { compareNumbers, compareText, matchCorporateActions } from '../match-corporate-actions'
 import { currenciesDiffer, normaliseCurrency } from '../currency'
 
@@ -30,7 +31,8 @@ function compareDividends(x: Dividend, y: Dividend): number {
  * window — vendors occasionally disagree on the ex-date by a few days even
  * when they agree on the event itself. Dividends are matched one-to-one: the
  * same date first, otherwise the nearest unmatched dividend in the window
- * (see ../match-corporate-actions.ts).
+ * (see ../match-corporate-actions.ts). A dividend only one source has is
+ * reported only within the days both cover (see ../common-span.ts).
  */
 export const dividendMismatch: CompareRule = {
   meta: {
@@ -55,6 +57,7 @@ export const dividendMismatch: CompareRule = {
     const dividendsA = a.dividends ?? []
     const dividendsB = b.dividends ?? []
     const { matchOfA, matchOfB } = matchCorporateActions(dividendsA, dividendsB, matchWindowDays, compareDividends, compareDividendAmounts)
+    const outside = outsideCommonSpan(context)
 
     const seriesCurrenciesDiffer = currenciesDiffer(a, b)
     const findings: Finding[] = []
@@ -66,6 +69,7 @@ export const dividendMismatch: CompareRule = {
       const matchIndex = matchOfA[indexA]!
       const match = matchIndex >= 0 ? dividendsB[matchIndex] : undefined
       if (!match) {
+        if (outside(dividend.exDate)) continue
         findings.push({
           rule: 'DIVIDEND_MISMATCH',
           severity: context.config.severity,
@@ -144,7 +148,7 @@ export const dividendMismatch: CompareRule = {
     }
 
     for (const [indexB, dividend] of dividendsB.entries()) {
-      if (matchOfB[indexB]! >= 0) continue
+      if (matchOfB[indexB]! >= 0 || outside(dividend.exDate)) continue
       findings.push({
         rule: 'DIVIDEND_MISMATCH',
         severity: context.config.severity,
