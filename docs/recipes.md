@@ -24,7 +24,7 @@ How `mdsc` reads a file, in short (the full contract is in [`src/ingest/csv.ts`]
   in <file>: ...`; the first 10, then how many more, and a name over 80 characters is cut); stdout and the JSON report are unchanged. A CSV has no currency column:
   pass `--currency <code>`.
 - **One series per file:** a CSV with several tickers in its header (recipe 4), or with two values of a
-  `Symbol` or `Ticker` column on the same date, is an error that says how to split it.
+  `Symbol` or `Ticker` column that share more than one date, is an error that says how to split it.
 - **JSON:** either a bare array of bars, or an object with `symbol`, `source`, `bars` and the optional
   `exchange`, `currency`, `dividends`, `splits`, `identifiers` and `fundamentals`. Bars accept the same aliases as
   CSV headers (`date`, `o`, `c`, ...); a canonical key wins when both are present. Any other bar key

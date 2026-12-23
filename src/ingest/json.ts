@@ -1,11 +1,11 @@
-import { canonicalBarField, isKnownBarKey } from './columns'
+import { canonicalBarField, isKnownBarKey, isNumberedBarField } from './columns'
 import { IngestError, type IngestOptions } from './csv'
 import { normalizeTimestamp } from './timestamps'
 
 /**
  * Renames alias keys (`date`, `o`, `Close`, ...; the map the CSV reader uses) to the canonical
  * bar fields. A canonical key already present wins over any alias for it, and the first alias in
- * key order wins over later ones. Keys that are not aliases (`adjustmentFactor`, unknown keys)
+ * key order wins over later ones, with the numbered names (`4. close`) last. Keys that are not aliases (`adjustmentFactor`, unknown keys)
  * pass through. A bar with only canonical keys is returned as it is.
  */
 function canonicalizeBarKeys(record: Record<string, unknown>): Record<string, unknown> {
@@ -22,7 +22,7 @@ function canonicalizeBarKeys(record: Record<string, unknown>): Record<string, un
   for (const key of keys) {
     if (!isAlias(key)) set(key, record[key])
   }
-  for (const key of keys) {
+  for (const key of [...keys.filter((key) => !isNumberedBarField(key)), ...keys.filter(isNumberedBarField)]) {
     if (!isAlias(key)) continue
     const canonical = canonicalBarField(key)!
     if (!Object.hasOwn(result, canonical)) set(canonical, record[key])

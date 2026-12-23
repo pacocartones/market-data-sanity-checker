@@ -157,13 +157,18 @@ describe('numbered Alpha Vantage column names', () => {
     const bar = { date: '2025-03-03', '1. open': 50.1, '2. high': 50.9, '3. low': 49.8, '4. close': 50.6, '5. volume': 1204300 }
     expect(marketDataSetSchema.parse(parseMarketDataJson(JSON.stringify([bar]))).bars).toEqual([FIRST_BAR])
   })
+
+  it('a plain or short name in a JSON bar wins over a numbered one, whatever the order', () => {
+    const bar = { date: '2025-03-03', '4. close': 9, o: 50.1, h: 50.9, l: 49.8, c: 50.6, volume: 1204300 }
+    expect(marketDataSetSchema.parse(parseMarketDataJson(JSON.stringify([bar]))).bars).toEqual([FIRST_BAR])
+  })
 })
 
 describe('CSV with a Symbol or Ticker column', () => {
-  it.each(['Symbol', 'ticker'])('rejects two symbols that share a date (%s) and says how to split them', (column) => {
-    const text = csv(`Date,${column},Open,High,Low,Close`, '2025-03-03,AAA,1,2,1,2', '2025-03-04,AAA,1,2,1,2', '2025-03-03,BBB,5,6,5,6')
+  it.each(['Symbol', 'ticker'])('rejects two symbols that share dates (%s) and says how to split them', (column) => {
+    const text = csv(`Date,${column},Open,High,Low,Close`, '2025-03-03,AAA,1,2,1,2', '2025-03-04,AAA,1,2,1,2', '2025-03-03,BBB,5,6,5,6', '2025-03-04,BBB,5,6,5,6')
     expect(() => parseOhlcvCsv(text)).toThrow(IngestError)
-    expect(() => parseOhlcvCsv(text)).toThrow(new RegExp(`several symbols.*AAA and BBB.*2025-03-03.*groupby\\("${column}"\\)`))
+    expect(() => parseOhlcvCsv(text)).toThrow(new RegExp(`several symbols.*AAA and BBB.*2025-03-03 and 2025-03-04.*groupby\\("${column}"\\)`))
   })
 
   it('reads one symbol as before', () => {
@@ -175,6 +180,11 @@ describe('CSV with a Symbol or Ticker column', () => {
   it('reads a series whose symbol changed on a date (a renamed company) as before', () => {
     const parsed = read(csv('Date,Symbol,Open,High,Low,Close', '2022-06-08,FB,1,2,1,2', '2022-06-09,META,1,2,1,2'))
     expect(parsed.bars).toHaveLength(2)
+  })
+
+  it('reads it also when both names have a row for the day of the change', () => {
+    const parsed = read(csv('Date,Symbol,Open,High,Low,Close', '2022-06-08,FB,1,2,1,2', '2022-06-09,FB,1,2,1,2', '2022-06-09,META,1,2,1,2', '2022-06-10,META,1,2,1,2'))
+    expect(parsed.bars).toHaveLength(4)
   })
 
   it('leaves a date repeated within one symbol to TS_DUPLICATED', () => {

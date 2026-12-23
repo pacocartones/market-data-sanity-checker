@@ -211,6 +211,7 @@ export function parseOhlcvCsv(csvText: string, options: IngestOptions = {}): unk
 
   const symbolColumn = fields.find((field) => SYMBOL_COLUMNS.includes(field))
   const symbolByDate = new Map<unknown, string>()
+  let sharedDate: unknown
 
   const bars = rows.map((row) => {
     const bar: Record<string, unknown> = {}
@@ -225,15 +226,16 @@ export function parseOhlcvCsv(csvText: string, options: IngestOptions = {}): unk
     if (bar.timestamp !== undefined && bar.timestamp !== null) {
       bar.timestamp = normalizeTimestamp(bar.timestamp)
     }
-    // Two symbols on one date are two series. A symbol that changes from one date to the next is
-    // not an error: it is how a renamed company looks.
+    // Two symbols that share dates are two series. A symbol that changes from one date to the next is
+    // not an error: it is how a renamed company looks. If both have a row for the day of the change,
+    // that one date is left to TS_DUPLICATED.
     const symbol = symbolColumn === undefined ? '' : String(row[symbolColumn] ?? '').trim()
     if (symbolColumn !== undefined && symbol !== '' && bar.timestamp !== undefined) {
       const other = symbolByDate.get(bar.timestamp)
-      if (other !== undefined && other !== symbol) {
+      if (other !== undefined && other !== symbol && (sharedDate ??= bar.timestamp) !== bar.timestamp) {
         const column = originalHeaders[fields.indexOf(symbolColumn)]
         throw new IngestError(
-          `CSV has several symbols: ${other} and ${symbol} both have a row for ${String(bar.timestamp)}, and mdsc checks` +
+          `CSV has several symbols: ${other} and ${symbol} both have a row for ${String(sharedDate)} and ${String(bar.timestamp)}, and mdsc checks` +
             ` one series per file. Write one CSV per symbol, for example in pandas:` +
             ` for symbol, bars in df.groupby("${column}"): bars.to_csv(f"{symbol}.csv")`,
         )
