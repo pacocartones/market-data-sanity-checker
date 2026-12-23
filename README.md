@@ -101,6 +101,7 @@ in between: checks that know about splits, dividends, currencies and exchange ca
 
 ```bash
 npm install market-data-sanity-checker   # or: pnpm add market-data-sanity-checker
+# run the CLI from that project with npx: npx mdsc check --file aapl.csv
 ```
 
 Requires Node.js 22.12 or newer. Planned for 2.0 (around April 2027, when Node.js 22 leaves
@@ -201,7 +202,7 @@ with the valid catalog:
 # gate your pipeline: exit 1 on warnings too, or when the score drops
 mdsc check --provider yahoo --symbol AAPL --fail-on warning --min-score 80
 mdsc compare --files yahoo-aapl.json,stooq-aapl.csv --fail-on warning --min-score 80
-# (on compare the score is the consistency score, and exit codes are the same as for check)
+# (on compare the score is the consistency score)
 
 # keep an audit trail and see the trend
 mdsc check --provider yahoo --symbol AAPL --save
@@ -331,7 +332,7 @@ and from 2.0 the SDK rejects it too ([2.0 plan](docs/proposals/v2.0.md)).
       "where": { "date": "2023-04-14" },
       "explanation": "Price moved -50.0% in one session, matching an unadjusted 2:1 split, but no split is registered near this date. Hypothesis: the vendor recorded the split without adjusting historical prices. Supporting evidence: volume moved 2.0× in the opposite direction, as unadjusted feeds typically do.",
       "evidence": { "return": -0.5, "hypothesized_ratio": "2:1", "previous_close": 99.4, "close": 49.7, "volume_ratio": 2 },
-      "references": ["https://ranaroussi.github.io/yfinance/advanced/price_repair.html"],
+      "references": ["https://ranaroussi.github.io/yfinance/advanced/price_repair.html", "https://github.com/ranaroussi/yfinance/issues/2002"],
       "occurrences": 1
     }
   ],
@@ -450,7 +451,7 @@ Rules that compare a dividend amount with prices read it in the unit of the pric
 | `FUNDAMENTALS_SIGN_VALIDITY` | critical | marketCap or sharesOutstanding non-positive or non-finite |
 | `MARKETCAP_MISMATCH` | warning | marketCap ≠ sharesOutstanding × price (Alphabet case) |
 | `PE_EPS_INCOMPATIBLE` | warning | P/E incompatible with EPS and price |
-| `PAYOUT_IMPOSSIBLE` | warning | Payout ratio negative or far above 300% of EPS (REIT-aware) |
+| `PAYOUT_IMPOSSIBLE` | warning | Payout ratio negative or above 300% of EPS (REIT-aware) |
 
 ### Metadata (3)
 
@@ -595,11 +596,8 @@ symbols, findings), reproducible by anyone with `pnpm scoreboard`. The weekly Mo
 run is parked: the workflow runs only manually until the activation prerequisites in
 [`docs/automation-scoreboard.md`](docs/automation-scoreboard.md) are met.
 [`calibration/`](https://github.com/pacocartones/market-data-sanity-checker/tree/main/calibration) holds the latest 50-symbol calibration run — the corpus's honesty loop against real Yahoo data.
-A second mode, `pnpm calibrate --two-source`, checks 24 of those symbols against Alpha Vantage too and
-classifies every Yahoo finding as corroborated, contradicted or not comparable; it runs only in the
-manually dispatched calibration workflow, whose output is a workflow artifact rather than a committed
-file. The Alpha Vantage free tier has no dividends, splits or adjustment factors, so corporate-action
-rules are "not comparable" by design. How to read both files: [`calibration/README.md`](https://github.com/pacocartones/market-data-sanity-checker/blob/main/calibration/README.md).
+A second mode, `pnpm calibrate --two-source`, checks 24 of those symbols against Alpha Vantage too; its
+output is not committed. How to run it and read both files: [`calibration/README.md`](https://github.com/pacocartones/market-data-sanity-checker/blob/main/calibration/README.md).
 
 ## Development
 

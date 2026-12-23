@@ -261,7 +261,7 @@ mdsc providers --format json
 ]
 ```
 
-In the output above, alpha-vantage reports as unavialable (json property `available` as `false`) due to the `ALPHA_VANTAGE_API_KEY` environment variable not being defined.
+In the output above, alpha-vantage reports as unavailable (json property `available` as `false`) due to the `ALPHA_VANTAGE_API_KEY` environment variable not being defined.
 
 ```bash
 # ALPHA_VANTAGE_API_KEY=API_KEY
