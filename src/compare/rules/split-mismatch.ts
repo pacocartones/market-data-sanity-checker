@@ -1,6 +1,7 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import type { Split } from '../../schema/market-data'
 import type { CompareRule } from '../types'
+import { outsideCommonSpan } from '../common-span'
 import { compareNumbers, compareText, matchCorporateActions } from '../match-corporate-actions'
 
 /** Split ratio as a single number: 2 for a 2:1 split, 0.5 for a 1:2 reverse split. */
@@ -32,7 +33,8 @@ function compareSplits(x: Split, y: Split): number {
  * A mismatched ratio is subtler but just as corrupting for back-adjusted
  * series. Each mismatch is reported per ex-date with both ratios. Splits are
  * matched one-to-one: the same date first, otherwise the nearest unmatched
- * split in the window (see ../match-corporate-actions.ts).
+ * split in the window (see ../match-corporate-actions.ts). A split only one
+ * source has is reported only within the days both cover (see ../common-span.ts).
  */
 export const splitMismatch: CompareRule = {
   meta: {
@@ -57,6 +59,7 @@ export const splitMismatch: CompareRule = {
     const splitsA = a.splits ?? []
     const splitsB = b.splits ?? []
     const { matchOfA, matchOfB } = matchCorporateActions(splitsA, splitsB, matchWindowDays, compareSplits, compareSplitRatios)
+    const outside = outsideCommonSpan(context)
 
     const findings: Finding[] = []
 
@@ -67,6 +70,7 @@ export const splitMismatch: CompareRule = {
       const matchIndex = matchOfA[indexA]!
       const match = matchIndex >= 0 ? splitsB[matchIndex] : undefined
       if (!match) {
+        if (outside(split.exDate)) continue
         findings.push({
           rule: 'SPLIT_MISMATCH',
           severity: context.config.severity,
@@ -115,7 +119,7 @@ export const splitMismatch: CompareRule = {
     }
 
     for (const [indexB, split] of splitsB.entries()) {
-      if (matchOfB[indexB]! >= 0) continue
+      if (matchOfB[indexB]! >= 0 || outside(split.exDate)) continue
       findings.push({
         rule: 'SPLIT_MISMATCH',
         severity: context.config.severity,

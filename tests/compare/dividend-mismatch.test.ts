@@ -193,8 +193,8 @@ describe('explicit dividend currencies (#432)', () => {
   })
 
   it('keeps unmatched events before currency notes, including an absence on b’s side of the loop', () => {
-    const a = feed('a', 'USD', [d(aDate, 1, 'GBP'), d('2024-06-15', 1, 'USD')])
-    const b = feed('b', 'USD', [d(bDate, 100, 'GBX'), d('2024-08-15', 2, 'USD')])
+    const a = feed('a', 'USD', [d(aDate, 1, 'GBP'), d('2024-03-01', 1, 'USD')])
+    const b = feed('b', 'USD', [d(bDate, 100, 'GBX'), d('2024-03-10', 2, 'USD')])
     for (const [x, y] of bothOrders(a, b)) {
       expect(occurrences(x, y).map(f => f.evidence?.reason)).toEqual(['missing_in_b', 'missing_in_a', 'currency_differs'])
       expect(report(x, y)).toMatchObject({ severity: 'warning', action: 'flag', occurrences: 3, evidence: { reason: 'missing_in_b' } })
