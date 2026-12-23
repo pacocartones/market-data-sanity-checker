@@ -24,17 +24,18 @@ import type { Rule } from '../types'
  * A registered split does not excuse the jump by itself: recording the split
  * and leaving the prices as they were is exactly what MOB.ST looked like. With
  * a split registered near the jump, the verdict depends on what the data says:
- *   - the jump matches that split and `adjustmentFactor` changes by its ratio:
- *     a correct raw series (Alpha Vantage's adjusted endpoint has this shape),
- *     so silence;
- *   - it matches, and the factor is there but does not carry the split: neither
+ *   - `adjustmentFactor` changes by the ratio of that split: a correct raw
+ *     series (Alpha Vantage's adjusted endpoint has this shape), so silence,
+ *     whatever else moved the price that day;
+ *   - the jump matches the split, and the factor is there but does not carry it: neither
  *     the price nor the factor is adjusted, so the configured severity;
  *   - it matches, and there is no factor: a raw series and an unadjusted one
  *     look the same. 'warning' on purpose, because raw prices with their split
  *     recorded are legitimate and must not be blocked;
  *   - it has the shape of another common split: the registered ratio is wrong,
  *     or a real move fell on the split day. One source cannot tell, so 'warning'.
- * An adjusted series has no jump, so it never gets here.
+ * An adjusted series has no jump, unless a real move of that size falls within
+ * the window; the explanation cannot rule that out.
  */
 export const splitNotAdjusted: Rule = {
   meta: {
@@ -78,7 +79,9 @@ export const splitNotAdjusted: Rule = {
       const ratio = matchSplitRatio(observedReturn, tolerance)
       const jump = readRegisteredSplitJump(previous, current, splits, tolerance, splitWindowDays)
       if (jump.nearbyRatios.length > 0) {
-        const finding = judgeRegisteredSplit(jump, ratio, tolerance, context.config.severity)
+        // In date order, like the rest of the jump: a newest-first file would turn a 2:1 into a 1:2.
+        const commonRatio = matchSplitRatio(jump.jumpReturn, tolerance)
+        const finding = judgeRegisteredSplit(jump, commonRatio, tolerance, context.config.severity)
         if (finding) findings.push(finding)
         continue
       }
@@ -123,7 +126,15 @@ function judgeRegisteredSplit(
   tolerance: number,
   configured: Severity,
 ): Finding | undefined {
-  const { before, after, jumpReturn, nearbyRatios, matchedRatio } = jump
+  const { before, after, jumpReturn, nearbyRatios, recognisableRatios, matchedRatio } = jump
+  const factorChange =
+    before.adjustmentFactor === undefined || after.adjustmentFactor === undefined
+      ? undefined
+      : after.adjustmentFactor / before.adjustmentFactor
+  if (factorChange !== undefined && recognisableRatios.some((ratio) => Math.abs(factorChange / ratio - 1) <= tolerance)) {
+    return undefined
+  }
+
   const moved = `Price moved ${(jumpReturn * 100).toFixed(1)}% in one session`
   const prices = {
     return: Number(jumpReturn.toFixed(4)),
@@ -153,7 +164,7 @@ function judgeRegisteredSplit(
   }
 
   const label = splitRatioLabel(matchedRatio)
-  if (before.adjustmentFactor === undefined || after.adjustmentFactor === undefined) {
+  if (factorChange === undefined) {
     return finding(
       downgradeSeverity(configured, 'warning'),
       `${moved}, which is the ${label} split registered near this date: the prices before it are not adjusted. ` +
@@ -163,8 +174,6 @@ function judgeRegisteredSplit(
     )
   }
 
-  const factorChange = after.adjustmentFactor / before.adjustmentFactor
-  if (Math.abs(factorChange / matchedRatio - 1) <= tolerance) return undefined
   return finding(
     configured,
     `${moved}, which is the ${label} split registered near this date, but adjustmentFactor changes by ` +

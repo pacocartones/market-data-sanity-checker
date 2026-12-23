@@ -127,7 +127,28 @@ describe('SPLIT_NOT_ADJUSTED — registered split, with adjustment factor', () =
   )
 })
 
+describe('SPLIT_NOT_ADJUSTED — factor that carries the split, and a large real move on the same day', () => {
+  it.each<[string, Split[], number, number]>([
+    ['1:10 and −20%, the size of a 1:8', [split(1, 10)], 8, 10],
+    ['1:4 and +25%, the size of a 1:5', [split(1, 4)], 5, 4],
+    ['2:1 and −33%, the size of a 3:1', [split(2)], 1 / 3, 1 / 2],
+    ['3:1 and 2:1 on one day and −17%, the size of a 7:1', [split(3), split(2)], 1 / 7, 1 / 6],
+  ])('%s: no split finding', (_, splits, jump, factor) => {
+    expect(verdicts(series({ jump, splits, factors: [factor, 1] }))).not.toContain('warning SPLIT_NOT_ADJUSTED')
+    expect(verdicts(series({ jump, splits }))).toEqual(['warning SPLIT_NOT_ADJUSTED'])
+  })
+})
+
 describe('SPLIT_NOT_ADJUSTED — dates and several splits', () => {
+  it('a newest-first series gives the ratio of the jump in date order, in one rule only', () => {
+    for (const [jump, ratio] of [[0.5, '2:1'], [1 / 3, '3:1']] as const) {
+      const data = series({ jump, splits: [split(4)] })
+      const findings = priceFindings({ ...data, bars: [...data.bars].reverse() })
+      expect(findings.map((finding) => finding.rule)).toEqual(['SPLIT_NOT_ADJUSTED'])
+      expect(findings[0]!.evidence).toMatchObject({ hypothesized_ratio: ratio, registered_ratio: '4:1' })
+    }
+  })
+
   it('raw series with the split registered up to three days away: warning; farther: critical, as before', () => {
     for (const exDate of ['2024-01-14', '2024-01-18', '2024-01-20']) {
       expect(verdicts(series({ jump: 0.5, splits: [split(2, 1, exDate)] }))).toEqual(['warning SPLIT_NOT_ADJUSTED'])

@@ -87,7 +87,9 @@ export interface RegisteredSplitJump {
   jumpReturn: number
   /** Ratios (new shares per old share) registered near `after`; empty when there is none. */
   nearbyRatios: number[]
-  /** The nearby ratio that the jump matches, if any. */
+  /** The ratios a jump or a factor can be recognised by: 5:4 or more, and the splits of one day together. */
+  recognisableRatios: number[]
+  /** The recognisable ratio that the jump matches, if any. */
   matchedRatio?: number
 }
 
@@ -120,12 +122,18 @@ export function readRegisteredSplitJump(
     const day = exDate.slice(0, 10)
     ratioOfDay.set(day, (ratioOfDay.get(day) ?? 1) * ratio)
   }
-  const matchedRatio = [...nearbyRatios, ...ratioOfDay.values()].find(
-    (ratio) =>
-      (ratio >= MIN_RECOGNISABLE_RATIO || ratio <= 1 / MIN_RECOGNISABLE_RATIO) &&
-      isImpliedReturn(jumpReturn, 1 / ratio - 1, tolerance),
+  const recognisableRatios = [...nearbyRatios, ...ratioOfDay.values()].filter(
+    (ratio) => ratio >= MIN_RECOGNISABLE_RATIO || ratio <= 1 / MIN_RECOGNISABLE_RATIO,
   )
-  return { before, after, jumpReturn, nearbyRatios, ...(matchedRatio === undefined ? {} : { matchedRatio }) }
+  const matchedRatio = recognisableRatios.find((ratio) => isImpliedReturn(jumpReturn, 1 / ratio - 1, tolerance))
+  return {
+    before,
+    after,
+    jumpReturn,
+    nearbyRatios,
+    recognisableRatios,
+    ...(matchedRatio === undefined ? {} : { matchedRatio }),
+  }
 }
 
 /** `2:1`, `1.5:1` or `1:8 (reverse)`, for a ratio given as new shares per old share. */

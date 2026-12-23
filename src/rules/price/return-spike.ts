@@ -94,14 +94,15 @@ export const returnSpike: Rule = {
       if (Math.abs(observedReturn) < minReturnPct) continue
       const zScore = modifiedZScore(observedReturn, medianReturn, madReturn)
       if (Math.abs(zScore) <= zscoreThreshold) continue
-      if (matchSplitRatio(observedReturn, splitTolerance)) continue
-      const { matchedRatio, nearbyRatios } = readRegisteredSplitJump(
+      const { matchedRatio, nearbyRatios, jumpReturn } = readRegisteredSplitJump(
         previous,
         current,
         data.splits ?? [],
         splitTolerance,
         REGISTERED_SPLIT_WINDOW_DAYS,
       )
+      // Near a registered split the ratio is read in date order, as SPLIT_NOT_ADJUSTED does.
+      if (matchSplitRatio(nearbyRatios.length > 0 ? jumpReturn : observedReturn, splitTolerance)) continue
       if (matchedRatio !== undefined) continue
 
       // Anti-cry-wolf tiering: past the gates but below BOTH full-severity
