@@ -21,7 +21,7 @@ pnpm install
 pnpm test && pnpm typecheck && pnpm lint
 ```
 
-All three should pass before you change anything. Developing here requires Node.js 22.13 or newer, because pnpm 11 needs it (see `packageManager` in `package.json`); the published package itself supports Node.js 22.12 (see `engines`).
+All three should pass before you change anything. The Node.js and pnpm versions you need are in [CONTRIBUTING.md](../CONTRIBUTING.md#setup).
 
 ## 2. Write the fixture first
 
@@ -121,7 +121,7 @@ export const registry: Rule[] = [
 ]
 ```
 
-[`tests/rule-references.test.ts`](../tests/rule-references.test.ts) checks that every rule in the catalog cites at least one http(s) reference. It also pins the catalog size: raise the expected count by one. [`tests/rule-actions.test.ts`](../tests/rule-actions.test.ts) runs every registered rule on cases that make it fire and checks that each finding's action matches its severity; add a case that makes your rule fire.
+[`tests/rule-references.test.ts`](../tests/rule-references.test.ts) checks that every rule in the catalog cites at least one http(s) reference. [`tests/robustness.test.ts`](../tests/robustness.test.ts) pins the number of single-source rules: raise it by one. [`tests/rule-actions.test.ts`](../tests/rule-actions.test.ts) runs every registered rule on cases that make it fire and checks that each finding's action matches its severity; add a case that makes your rule fire.
 
 ## 6. Golden report (real-case fixtures only)
 
@@ -131,7 +131,7 @@ Goldens are **never updated blindly**. If your rule changes another fixture's go
 
 ## 7. Document it
 
-- Add a row to the rule catalog in the [README](../README.md#rule-catalog): ID, severity and a one-line description.
+- Add a row to the rule catalog in the [README](../README.md#rule-catalog): ID, severity and a one-line description. Raise the rule counts too; [`tests/readme-catalog.test.ts`](../tests/readme-catalog.test.ts) names each place that has one.
 - If you added a real-case fixture, add it to [`docs/fixtures.md`](fixtures.md) with its source.
 
 ## 8. Changeset and pull request

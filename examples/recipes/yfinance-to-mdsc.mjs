@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Turns a yfinance `Ticker.history(auto_adjust=False, actions=True).to_csv()` export into
-// the mdsc JSON input, so the Dividends and Stock Splits columns (which the CSV ingester
-// ignores) reach the dividend and split rules, and the currency is recorded.
+// the mdsc JSON input, so Adj Close (which the CSV reader ignores) becomes each bar's adjustmentFactor.
 //
 // Usage: node yfinance-to-mdsc.mjs <history.csv> <SYMBOL> [CURRENCY] > dataset.json
 //
