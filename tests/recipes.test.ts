@@ -24,6 +24,8 @@ describe('examples/recipes samples', () => {
       'alphavantage-daily-sorted.csv',
       'alphavantage-daily.csv',
       'bars-array.json',
+      'pandas-alphavantage.csv',
+      'yfinance-download.csv',
       'yfinance-history.csv',
       'yfinance-history.json',
     ])
@@ -57,6 +59,19 @@ describe('examples/recipes samples', () => {
     expect(parsed.splits).toEqual([])
     expect(ignored).toEqual([['Adj Close']])
     expect(checkMarketData(parsed).findings).toEqual([])
+  })
+
+  it('the yf.download() CSV names its own symbol and holds the same bars as the history() CSV', async () => {
+    const download = marketDataSetSchema.parse(await ingestFile(recipe('yfinance-download.csv')))
+    const history = marketDataSetSchema.parse(await ingestFile(recipe('yfinance-history.csv')))
+    expect(download.symbol).toBe('DEMO')
+    expect(download.bars).toEqual(history.bars.map((bar) => ({ ...bar, timestamp: bar.timestamp.slice(0, 10) })))
+  })
+
+  it('the pandas export of the Alpha Vantage JSON holds the same bars as its CSV', async () => {
+    const pandas = marketDataSetSchema.parse(await ingestFile(recipe('pandas-alphavantage.csv')))
+    const direct = marketDataSetSchema.parse(await ingestFile(recipe('alphavantage-daily.csv')))
+    expect(pandas.bars).toEqual(direct.bars)
   })
 
   it('the bars array is read with --currency as recipe 3 shows, without wrapping it', async () => {

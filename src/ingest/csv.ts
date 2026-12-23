@@ -1,5 +1,5 @@
 import Papa from 'papaparse'
-import { canonicalBarField } from './columns'
+import { canonicalBarField, isNumberedBarField } from './columns'
 import { normalizeTimestamp } from './timestamps'
 
 export { normalizeTimestamp }
@@ -9,7 +9,10 @@ export class IngestError extends Error {
 }
 
 export interface IngestOptions {
-  /** Fallback symbol for input without one (a CSV, a JSON array of bars, a JSON dataset without `symbol`). */
+  /**
+   * Fallback symbol for input without one (a CSV, a JSON array of bars, a JSON dataset without
+   * `symbol`). The ticker that a `yf.download()` CSV names in its header wins over it.
+   */
   symbol?: string
   /** Fallback source name, used the same way as `symbol`. */
   source?: string
@@ -56,6 +59,57 @@ function isNoEvent(value: unknown): boolean {
 
 const REQUIRED_FIELDS = ['timestamp', 'open', 'high', 'low', 'close'] as const
 
+/** Columns of a "long" export that say which symbol each row belongs to. */
+const SYMBOL_COLUMNS = ['symbol', 'ticker']
+
+/** An ISO date, alone or followed by a time. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?=$|[T ])/
+
+interface TwoLevelHeader {
+  /** One name per column: the index name ('' when it has none), then the price fields. */
+  names: string[]
+  /** Header rows after the first one, which papaparse returns as data. */
+  extraRows: number
+  symbol?: string
+}
+
+/**
+ * The header of a `yf.download()` CSV, or undefined for any other file. Its columns have two
+ * levels, named `Price` and `Ticker`, and pandas writes one row per level (`Ticker` first with
+ * `group_by='ticker'`) and then a row with the index name only:
+ *
+ *   Price,Close,High,Low,Open,Volume
+ *   Ticker,AAPL,AAPL,AAPL,AAPL,AAPL
+ *   Date,,,,,
+ *
+ * pandas leaves that third row out, or blank, when the index has no name. A column added by the
+ * user has no ticker. More than one ticker is an error: a dataset is one series.
+ */
+function readTwoLevelHeader(csvText: string): TwoLevelHeader | undefined {
+  const [first = [], second = [], third = []] = Papa.parse<string[]>(csvText, { preview: 3, skipEmptyLines: true }).data
+  const levels = `${first[0]?.trim()},${second[0]?.trim()}`
+  if (levels !== 'Price,Ticker' && levels !== 'Ticker,Price') return undefined
+  const [prices, tickerRow] = levels === 'Price,Ticker' ? [first, second] : [second, first]
+
+  const tickers = [...new Set(tickerRow.slice(1).map((ticker) => ticker.trim()).filter(Boolean))]
+  if (tickers.length > 1) {
+    const named = tickers.slice(0, 5).join(', ') + (tickers.length > 5 ? ', ...' : '')
+    throw new IngestError(
+      `CSV has ${tickers.length} tickers (${named}) and mdsc checks one series per file. Write one CSV per ticker,` +
+        ` for example in pandas: df.xs("${tickers[0]}", axis=1, level="Ticker").to_csv("${tickers[0]}.csv")`,
+    )
+  }
+
+  const indexName = third[0]?.trim() ?? ''
+  // A first bar with every price missing looks alike, but starts with its date.
+  const hasIndexRow = third.slice(1).every((cell) => cell.trim() === '') && !ISO_DATE.test(indexName)
+  return {
+    names: [hasIndexRow ? indexName : '', ...prices.slice(1)],
+    extraRows: hasIndexRow ? 2 : 1,
+    ...(tickers[0] !== undefined ? { symbol: tickers[0] } : {}),
+  }
+}
+
 /**
  * Share of rows with a field-count mismatch (papaparse TooFewFields /
  * TooManyFields) above which the CSV is treated as structurally broken.
@@ -79,45 +133,74 @@ const MAX_FIELD_ERROR_RATIO = 0.1
  *   raw. A missing timestamp stays ABSENT (never the literal string
  *   'undefined') so schema validation fails with a clear required-field
  *   message pointing at the real gap.
+ *
+ * Layouts pandas writes are read when they leave no doubt, and are an error that says what to do
+ * when they do: the header of `yf.download()` (see `readTwoLevelHeader`), a first column without
+ * a name (the timestamp only if every value is an ISO date), and several symbols in one file.
  */
 export function parseOhlcvCsv(csvText: string, options: IngestOptions = {}): unknown {
+  const text = csvText.trim()
+  const twoLevelHeader = readTwoLevelHeader(text)
+  const extraRows = twoLevelHeader?.extraRows ?? 0
   const originalHeaders: string[] = []
-  const result = Papa.parse<Record<string, unknown>>(csvText.trim(), {
+  const result = Papa.parse<Record<string, unknown>>(text, {
     header: true,
     // Numbers are typed, timestamps are NOT: papaparse would turn an ISO datetime with a
     // zone ("2024-01-02T14:30:00.123Z") into a Date, which `normalizeTimestamp` then
     // stringified as a locale-dependent `Date#toString` (milliseconds lost, bars that
-    // differ only by milliseconds becoming duplicates). Timestamps stay raw strings.
-    dynamicTyping: (field) => canonicalBarField(String(field)) !== 'timestamp',
+    // differ only by milliseconds becoming duplicates). Timestamps stay raw strings, and so do
+    // a column without a name, which may hold them, and symbols such as 000020.
+    dynamicTyping: (field) =>
+      field !== '' && canonicalBarField(String(field)) !== 'timestamp' && !SYMBOL_COLUMNS.includes(String(field)),
     skipEmptyLines: true,
     transformHeader: (header, index) => {
-      originalHeaders[index] = header.trim()
-      return header.trim().toLowerCase()
+      const name = (twoLevelHeader?.names[index] ?? header).trim()
+      originalHeaders[index] = name
+      return name.toLowerCase()
     },
   })
+  const rows = result.data.slice(extraRows)
 
   const fields = result.meta.fields ?? []
-  if (fields.length === 0 || result.data.length === 0) {
+  if (twoLevelHeader && rows.length === 0) {
+    throw new IngestError('CSV has the header of yf.download() but no rows: the download returned no data')
+  }
+  if (fields.length === 0 || rows.length === 0) {
     throw new IngestError('CSV is empty or has no header row')
   }
 
-  const fieldErrors = result.errors.filter((error) => error.type === 'FieldMismatch')
-  if (fieldErrors.length > result.data.length * MAX_FIELD_ERROR_RATIO) {
+  const fieldErrors = result.errors.filter((error) => error.type === 'FieldMismatch' && (error.row ?? 0) >= extraRows)
+  if (fieldErrors.length > rows.length * MAX_FIELD_ERROR_RATIO) {
     const details = fieldErrors
       .slice(0, 3)
       .map((error) => `row ${error.row ?? '?'}: ${error.message}`)
       .join('; ')
     throw new IngestError(
-      `CSV is structurally broken: ${fieldErrors.length} of ${result.data.length} rows have a field-count mismatch` +
+      `CSV is structurally broken: ${fieldErrors.length} of ${rows.length} rows have a field-count mismatch` +
         ` (>${MAX_FIELD_ERROR_RATIO * 100}%). First errors — ${details}`,
     )
   }
 
-  const mapped = fields.map((field) => canonicalBarField(field) ?? null)
+  const plain = fields.map((field) => (isNumberedBarField(field) ? null : (canonicalBarField(field) ?? null)))
+  // A numbered name ("4. close") is read only when no plain column holds the same field.
+  const mapped = fields.map((field, index) => {
+    const canonical = canonicalBarField(field) ?? null
+    return plain[index] === null && plain.includes(canonical) ? null : canonical
+  })
+  const unnamedFirst = fields[0] === '' && !mapped.includes('timestamp')
+  const undated = unnamedFirst ? rows.find((row) => !ISO_DATE.test(String(row[''] ?? ''))) : undefined
+  if (unnamedFirst && undated === undefined) mapped[0] = 'timestamp'
   const missing = REQUIRED_FIELDS.filter((field) => !mapped.includes(field))
+  if (undated !== undefined && missing.length === 1) {
+    throw new IngestError(
+      `CSV's first column has no name, and it is read as the date only when every value is an ISO date` +
+        ` (YYYY-MM-DD). Found ${JSON.stringify(undated[''] ?? '')}. Name the column that holds the dates Date; if they are the` +
+        ` index of a pandas DataFrame: df.to_csv("prices.csv", index_label="Date")`,
+    )
+  }
   if (missing.length > 0) {
     throw new IngestError(
-      `CSV is missing required column(s): ${missing.join(', ')}. Found columns: ${fields.join(', ')}`,
+      `CSV is missing required column(s): ${missing.join(', ')}. Found columns: ${fields.map((field) => field || '(unnamed)').join(', ')}`,
     )
   }
 
@@ -126,7 +209,11 @@ export function parseOhlcvCsv(csvText: string, options: IngestOptions = {}): unk
   const dividends: Array<Record<string, unknown>> = []
   const splits: Array<Record<string, unknown>> = []
 
-  const bars = result.data.map((row) => {
+  const symbolColumn = fields.find((field) => SYMBOL_COLUMNS.includes(field))
+  const symbolByDate = new Map<unknown, string>()
+  let sharedDate: unknown
+
+  const bars = rows.map((row) => {
     const bar: Record<string, unknown> = {}
     fields.forEach((field, index) => {
       const canonical = mapped[index]
@@ -138,6 +225,22 @@ export function parseOhlcvCsv(csvText: string, options: IngestOptions = {}): unk
     // Missing timestamps stay absent; normalizeTimestamp never sees them.
     if (bar.timestamp !== undefined && bar.timestamp !== null) {
       bar.timestamp = normalizeTimestamp(bar.timestamp)
+    }
+    // Two symbols that share dates are two series. A symbol that changes from one date to the next is
+    // not an error: it is how a renamed company looks. If both have a row for the day of the change,
+    // that one date is left to TS_DUPLICATED.
+    const symbol = symbolColumn === undefined ? '' : String(row[symbolColumn] ?? '').trim()
+    if (symbolColumn !== undefined && symbol !== '' && bar.timestamp !== undefined) {
+      const other = symbolByDate.get(bar.timestamp)
+      if (other !== undefined && other !== symbol && (sharedDate ??= bar.timestamp) !== bar.timestamp) {
+        const column = originalHeaders[fields.indexOf(symbolColumn)]
+        throw new IngestError(
+          `CSV has several symbols: ${other} and ${symbol} both have a row for ${String(sharedDate)} and ${String(bar.timestamp)}, and mdsc checks` +
+            ` one series per file. Write one CSV per symbol, for example in pandas:` +
+            ` for symbol, bars in df.groupby("${column}"): bars.to_csv(f"{symbol}.csv")`,
+        )
+      }
+      symbolByDate.set(bar.timestamp, symbol)
     }
     // One event per non-zero value. The ex-date is the row's timestamp as the bar keeps it, so the
     // rules place the event on that row's bar (a date-only ex-date would be read as UTC midnight,
@@ -162,7 +265,7 @@ export function parseOhlcvCsv(csvText: string, options: IngestOptions = {}): unk
   if (ignored.length > 0) options.onIgnoredColumns?.(ignored)
 
   return {
-    symbol: options.symbol ?? 'UNKNOWN',
+    symbol: twoLevelHeader?.symbol ?? options.symbol ?? 'UNKNOWN',
     ...(options.currency !== undefined ? { currency: options.currency } : {}),
     source: options.source ?? 'csv',
     bars,

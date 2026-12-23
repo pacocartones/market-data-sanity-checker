@@ -30,6 +30,7 @@ const headerStyles = fc.constantFrom(
   ['Date', 'Open', 'High', 'Low', 'Close', 'Volume'],
   [' DATE ', 'O', 'H', 'L', 'C', 'V'],
   ['datetime', 'open', 'high', 'low', 'close', 'vol'],
+  ['date', '1. open', '2. high', '3. low', '4. close', '5. volume'],
 )
 
 describe('(g) ingestion round trips', () => {
