@@ -1,7 +1,7 @@
 // scripts/release-tag.ts, run whole with fakes: no network, no git and nothing written. These
 // tests are its only rehearsal before a real release.
 import { describe, expect, it } from 'vitest'
-import { decide, parseTag, provenanceCommit, run, type Facts, type Io, type Release, type TagObject } from '../scripts/release-tag'
+import { decide, isSuperseded, parseTag, provenanceCommit, realIo, run, type Facts, type Io, type Release, type TagObject } from '../scripts/release-tag'
 
 const REPOSITORY = 'pacocartones/market-data-sanity-checker'
 const SHA = 'a'.repeat(40), OTHER = 'b'.repeat(40), TAG_OBJECT = 'c'.repeat(40)
@@ -71,6 +71,15 @@ describe('release-tag readers', () => {
     expect(parseTag(annotated(), '9.9.9')).toEqual({ object: TAG_OBJECT, commit: SHA })
   })
 
+  it('compares versions by number, not by text', () => {
+    expect(isSuperseded('v1.9.0', 'v1.10.0')).toBe(true)
+    expect(isSuperseded('v1.17.1', 'v2.0.0')).toBe(true)
+    expect(isSuperseded('v1.10.0', 'v1.9.0')).toBe(false)
+    expect(isSuperseded('v1.2.10', 'v1.2.9')).toBe(false)
+    expect(isSuperseded('v1.2.9', 'v1.2.9')).toBe(false)
+    expect(isSuperseded('v1.2.9', undefined)).toBe(false)
+  })
+
   it('reads the one commit of this repository in the provenance', () => {
     expect(provenanceCommit(attestations(SHA), REPOSITORY)).toBe(SHA)
     expect(provenanceCommit(attestations(SHA, SHA), REPOSITORY)).toBe(SHA)
@@ -96,6 +105,8 @@ interface World {
   /** Successive answers of ls-remote; the last one repeats. */
   refs?: string[]
   release?: Release
+  /** The tag of the release marked Latest. */
+  latest?: string
   onNpm?: boolean
   provenance?: string
   ref?: 'created' | 'exists'
@@ -120,9 +131,11 @@ async function rehearse(world: World) {
     npmHasVersion: async (...args) => (call('npmHasVersion', ...args), world.onNpm ?? true),
     npmAttestations: async (...args) => (call('npmAttestations', ...args), world.provenance ?? attestations(SHA)),
     getRelease: async (tag) => (call('getRelease', tag), world.release),
+    getLatestTag: async () => (call('getLatestTag'), world.latest),
     postTagObject: async (body: TagObject) => (call('postTagObject', body), TAG_OBJECT),
     postRef: async (body) => (call('postRef', body), world.ref ?? 'created'),
     createRelease: (args, notes) => call('createRelease', args, notes),
+    wait: async (ms) => call('wait', ms),
     output: (line) => call('output', line),
     log: (line) => void logs.push(line),
   }
@@ -130,17 +143,83 @@ async function rehearse(world: World) {
   return { code, calls, logs, names: calls.map(([name]) => name), writes: calls.filter(([name]) => WRITES.includes(name)) }
 }
 
+describe('release-tag real requests, with fake answers', () => {
+  const NAME = 'market-data-sanity-checker'
+  const TAG: TagObject = { tag: 'v9.9.9', message: 'v9.9.9', object: SHA, type: 'commit', tagger: { name: 'n', email: 'e' } }
+  const REF = { ref: 'refs/tags/v9.9.9', sha: TAG_OBJECT }
+  const github = (path: string) => `https://api.github.com/repos/${REPOSITORY}/${path}`
+
+  /** Calls one real function against one answer: what it sent, and what it returned or threw. */
+  async function ask(use: (io: Io) => Promise<unknown>, status: number, body = '') {
+    const sent: { url: string; init: RequestInit }[] = []
+    const io = realIo({ GITHUB_REPOSITORY: REPOSITORY, GH_TOKEN: 'fake' }, async (url, init) => {
+      sent.push({ url: String(url), init: init ?? {} })
+      return new Response(body, { status })
+    })
+    const result = await use(io).then((value) => ({ value }), (error: Error) => ({ error: error.message }))
+    expect(sent).toHaveLength(1)
+    return { ...sent[0]!, result }
+  }
+
+  const reads: Record<string, [use: (io: Io) => Promise<unknown>, url: string]> = {
+    npmHasVersion: [(io) => io.npmHasVersion(NAME, '9.9.9'), `https://registry.npmjs.org/${NAME}/9.9.9`],
+    npmAttestations: [(io) => io.npmAttestations(NAME, '9.9.9'), `https://registry.npmjs.org/-/npm/v1/attestations/${NAME}@9.9.9`],
+    getRelease: [(io) => io.getRelease('v9.9.9'), github('releases/tags/v9.9.9')],
+    getLatestTag: [(io) => io.getLatestTag(), github('releases/latest')],
+  }
+
+  it.each<[string, number, string, unknown]>([
+    ['npmHasVersion', 200, '{}', { value: true }],
+    ['npmHasVersion', 404, '', { value: false }],
+    ['npmHasVersion', 500, 'down', { error: `could not read ${NAME}@9.9.9 from npm: HTTP 500 down` }],
+    ['npmAttestations', 200, '{"attestations":[]}', { value: '{"attestations":[]}' }],
+    ['npmAttestations', 404, 'none', { error: `could not read the npm provenance of ${NAME}@9.9.9: HTTP 404 none` }],
+    ['npmAttestations', 500, 'down', { error: `could not read the npm provenance of ${NAME}@9.9.9: HTTP 500 down` }],
+    ['getRelease', 200, '{"name":"a","body":"b"}', { value: { name: 'a', body: 'b' } }],
+    ['getRelease', 200, '{"name":null,"body":null}', { value: { name: '', body: '' } }],
+    ['getRelease', 404, '', { value: undefined }],
+    ['getRelease', 500, 'down', { error: 'could not read the release v9.9.9: HTTP 500 down' }],
+    ['getLatestTag', 200, '{"tag_name":"v9.9.9"}', { value: 'v9.9.9' }],
+    ['getLatestTag', 404, '', { value: undefined }],
+    ['getLatestTag', 500, 'down', { error: 'could not read the latest release: HTTP 500 down' }],
+  ])('%s on a %i', async (name, status, body, expected) => {
+    const [use, url] = reads[name]!
+    const asked = await ask(use, status, body)
+    expect(asked.result).toEqual(expected)
+    expect(asked.url).toBe(url)
+    expect(asked.init.method ?? 'GET').toBe('GET')
+    // The GitHub token never goes to npm.
+    expect(new Headers(asked.init.headers).get('authorization')).toBe(url.startsWith('https://api.github.com/') ? 'Bearer fake' : null)
+  })
+
+  it.each<[string, (io: Io) => Promise<unknown>, string, unknown, number, string, unknown]>([
+    ['postTagObject', (io) => io.postTagObject(TAG), 'git/tags', TAG, 201, `{"sha":"${TAG_OBJECT}"}`, { value: TAG_OBJECT }],
+    ['postTagObject', (io) => io.postTagObject(TAG), 'git/tags', TAG, 422, 'bad', { error: 'could not create the tag object v9.9.9: HTTP 422 bad' }],
+    ['postRef', (io) => io.postRef(REF), 'git/refs', REF, 201, '{}', { value: 'created' }],
+    ['postRef', (io) => io.postRef(REF), 'git/refs', REF, 422, '{"message":"Reference already exists"}', { value: 'exists' }],
+    ['postRef', (io) => io.postRef(REF), 'git/refs', REF, 422, 'Object does not exist', { error: 'could not create refs/tags/v9.9.9: HTTP 422 Object does not exist' }],
+    ['postRef', (io) => io.postRef(REF), 'git/refs', REF, 500, 'Reference already exists', { error: 'could not create refs/tags/v9.9.9: HTTP 500 Reference already exists' }],
+  ])('%s posts to GitHub (case %#)', async (_, use, path, sent, status, body, expected) => {
+    const asked = await ask(use, status, body)
+    expect(asked.result).toEqual(expected)
+    expect(asked.url).toBe(github(path))
+    expect(asked.init.method).toBe('POST')
+    expect(JSON.parse(String(asked.init.body))).toEqual(sent)
+  })
+})
+
 describe('release-tag run', () => {
   it.each([
-    ['9.9.9', 'v9.9.9 — Fix a thing', section('Fix'), []],
-    ['9.9.0-rc.1', 'v9.9.0-rc.1 — Try a thing', section('Try'), ['--prerelease', '--latest=false']],
-  ])('creates the tag and then the release of %s, published in this run', async (version, title, notes, flags) => {
+    ['9.9.9', 'v9.9.9 — Fix a thing', section('Fix'), [], [['getLatestTag']]],
+    ['9.9.0-rc.1', 'v9.9.0-rc.1 — Try a thing', section('Try'), ['--prerelease', '--latest=false'], []],
+  ])('creates the tag and then the release of %s, published in this run', async (version, title, notes, flags, latest) => {
     const { code, calls } = await rehearse({ version, refs: ['', annotated(version)] })
     const read = ['lsRemote', [`refs/tags/v${version}`, `refs/tags/v${version}^{}`]]
     expect(code).toBe(0)
     expect(calls).toEqual([
       read,
       ['getRelease', `v${version}`],
+      ...latest,
       ['postTagObject', {
         tag: `v${version}`,
         message: `v${version}`,
@@ -158,14 +237,40 @@ describe('release-tag run', () => {
   it('creates only the release when a previous run left the tag', async () => {
     const { code, names, writes } = await rehearse({ published: 'false', refs: [annotated()] })
     expect(code).toBe(0)
-    expect(names).toEqual(['npmHasVersion', 'lsRemote', 'getRelease', 'npmAttestations', 'createRelease', 'output'])
+    expect(names).toEqual(['npmHasVersion', 'lsRemote', 'getRelease', 'npmAttestations', 'getLatestTag', 'createRelease', 'output'])
     expect(writes.at(-1)).toEqual(['output', 'released=true'])
   })
 
   it('finishes a run that stopped right after npm', async () => {
     const { code, names } = await rehearse({ published: 'false', refs: ['', annotated()] })
     expect(code).toBe(0)
-    expect(names).toEqual(['npmHasVersion', 'lsRemote', 'getRelease', 'npmAttestations', 'postTagObject', 'postRef', 'lsRemote', 'createRelease', 'output'])
+    expect(names).toEqual(['npmHasVersion', 'lsRemote', 'getRelease', 'npmAttestations', 'getLatestTag', 'postTagObject', 'postRef', 'lsRemote', 'createRelease', 'output'])
+  })
+
+  it.each<[string, string | undefined, boolean]>([
+    ['a newer version is Latest', 'v9.10.0', true],
+    ['an older version is Latest', 'v9.9.8', false],
+    ['there is no release yet', undefined, false],
+  ])('keeps the Latest mark where it belongs when %s', async (_, latest, flagged) => {
+    for (const published of ['true', 'false']) {
+      const { code, writes } = await rehearse({ published, latest, refs: [annotated()] })
+      expect(code).toBe(0)
+      expect((writes[0]![1] as string[]).includes('--latest=false')).toBe(flagged)
+    }
+  })
+
+  it('waits for a tag that GitHub does not list yet, but not for a wrong one', async () => {
+    const late = await rehearse({ refs: ['', '', '', annotated()] })
+    expect(late.code).toBe(0)
+    expect(late.names.slice(-7)).toEqual(['lsRemote', 'wait', 'lsRemote', 'wait', 'lsRemote', 'createRelease', 'output'])
+    const never = await rehearse({ refs: [''] })
+    expect(never.code).toBe(1)
+    expect(never.names.filter((name) => name === 'wait')).toHaveLength(2)
+    expect(never.names).not.toContain('createRelease')
+    expect(never.logs.at(-1)).toContain('is not on origin')
+    const wrong = await rehearse({ refs: ['', lightweight()] })
+    expect(wrong.code).toBe(1)
+    expect(wrong.names).not.toContain('wait')
   })
 
   it('writes nothing but released=true when both are there and right', async () => {
@@ -202,6 +307,7 @@ describe('release-tag run', () => {
     ['npm cannot be read', { published: 'false', fail: 'npmHasVersion' }, 1, 'npmHasVersion failed'],
     ['the provenance cannot be read', { published: 'false', fail: 'npmAttestations' }, 1, 'npmAttestations failed'],
     ['GitHub cannot be read', { fail: 'getRelease' }, 1, 'getRelease failed'],
+    ['the latest release cannot be read', { fail: 'getLatestTag' }, 1, 'getLatestTag failed'],
   ])('writes nothing: %s', async (_, world, code, message) => {
     const result = await rehearse(world)
     expect(result.code).toBe(code)

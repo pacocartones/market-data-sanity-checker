@@ -31,7 +31,7 @@ const GENERATED = `## What's Changed
 const DATE = '2026-01-15'
 const NONE = parseGithubNotes('')
 const write = (changelog: string, version: string, summary?: string) => writeSection(changelog, version, { date: DATE, github: NONE, summary })
-/** The release as changesets/action would publish it from a written section, with the title the workflow sets. */
+/** The release as scripts/release-tag.ts would publish it from a written section. */
 const release = (changelog: string, version: string) => ({ name: releaseTitle(changelog, version), body: changelogSection(changelog, version) })
 
 const CHANGELOG = `# market-data-sanity-checker

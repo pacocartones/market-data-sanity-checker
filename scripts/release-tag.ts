@@ -15,6 +15,9 @@ import { changelogSection, checkRelease, releaseTitle } from './release-notes'
 
 const SHA = /^[0-9a-f]{40}$/
 const TIMEOUT_MS = 30_000
+/** Reads of a tag just created, and the wait between them: GitHub can take a moment to list it. */
+const TAG_READS = 3
+const TAG_WAIT_MS = 2_000
 
 /** A tag on origin: `commit` is the `^{}` line of ls-remote, which only an annotated tag has. */
 export interface Tag { object: string; commit?: string }
@@ -85,6 +88,13 @@ export function parseTag(lsRemote: string, version: string): Tag | undefined {
 }
 
 /**
+ * Whether the release marked Latest is of a higher version. Both are stable `vX.Y.Z` tags: a
+ * pre-release is never marked Latest.
+ */
+export const isSuperseded = (tag: string, latest: string | undefined): boolean =>
+  latest !== undefined && tag.localeCompare(latest, 'en', { numeric: true }) < 0
+
+/**
  * The commit a version was published from, in the answer of npm's attestations endpoint: the
  * SLSA provenance names it as the dependency whose uri is this repository. Throws unless the
  * answer gives exactly one commit. (The `gitHead` field is empty for this package.)
@@ -134,11 +144,14 @@ export interface Io {
   npmAttestations(name: string, version: string): Promise<string>
   /** undefined on a 404; throws on any other error. */
   getRelease(tag: string): Promise<Release | undefined>
+  /** The tag of the release marked Latest; undefined on a 404 (no release yet). */
+  getLatestTag(): Promise<string | undefined>
   /** The sha of the new tag object. */
   postTagObject(body: TagObject): Promise<string>
   postRef(body: { ref: string; sha: string }): Promise<'created' | 'exists'>
   /** `gh` with these arguments and the notes on its standard input. */
   createRelease(args: string[], notes: string): void
+  wait(ms: number): Promise<void>
   /** Appends a line to GITHUB_OUTPUT. */
   output(line: string): void
   log(line: string): void
@@ -172,9 +185,12 @@ export async function run(io: Io): Promise<number> {
       return 0
     }
 
-    // Both texts before the first write, so a bad section leaves nothing half-made.
+    // Every read the release needs comes before the first write, so a failure leaves nothing half-made.
     const title = releaseTitle(changelog(), version)
     const notes = changelogSection(changelog(), version)
+    const prerelease = version.includes('-')
+    // GitHub marks a new release as Latest unless told otherwise, also one finished after a newer version.
+    const notLatest = decision.createRelease && (prerelease || isSuperseded(tagName, await io.getLatestTag()))
     if (decision.createTag) {
       const object = await io.postTagObject({
         tag: tagName,
@@ -185,14 +201,18 @@ export async function run(io: Io): Promise<number> {
       })
       const ref = await io.postRef({ ref: `refs/tags/${tagName}`, sha: object })
       // Whoever created it, the release is made only on a tag that is right on origin.
-      const tag = readTag()
+      let tag = readTag()
+      for (let read = 1; !tag && read < TAG_READS; read++) {
+        await io.wait(TAG_WAIT_MS)
+        tag = readTag()
+      }
       const problem = tag ? tagProblem(tag, version, sha) : `${tagName} was ${ref === 'created' ? 'created' : 'reported as existing'} but is not on origin`
       if (problem) throw new Error(problem)
       io.log(`release-tag: ${tagName} is an annotated tag on ${sha}`)
     }
     if (decision.createRelease) {
-      const prerelease = version.includes('-') ? ['--prerelease', '--latest=false'] : []
-      io.createRelease(['release', 'create', tagName, '--verify-tag', '--title', title, '--notes-file', '-', ...prerelease], notes)
+      const flags = [...(prerelease ? ['--prerelease'] : []), ...(notLatest ? ['--latest=false'] : [])]
+      io.createRelease(['release', 'create', tagName, '--verify-tag', '--title', title, '--notes-file', '-', ...flags], notes)
       io.log(`release-tag: created the release ${tagName}`)
     }
     io.output('released=true')
@@ -203,20 +223,21 @@ export async function run(io: Io): Promise<number> {
   }
 }
 
-function realIo(): Io {
-  const { GITHUB_API_URL, GITHUB_OUTPUT, GITHUB_REPOSITORY, GH_TOKEN } = process.env
+/** The real reads and writes. The tests give it a fake `request`, to check what each HTTP status means. */
+export function realIo(env: Io['env'] = process.env, request: typeof fetch = fetch): Io {
+  const { GITHUB_API_URL, GITHUB_OUTPUT, GITHUB_REPOSITORY, GH_TOKEN } = env
   const github = (path: string, body?: unknown) =>
-    fetch(`${GITHUB_API_URL || 'https://api.github.com'}/repos/${GITHUB_REPOSITORY}/${path}`, {
+    request(`${GITHUB_API_URL || 'https://api.github.com'}/repos/${GITHUB_REPOSITORY}/${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${GH_TOKEN}`, 'X-GitHub-Api-Version': '2022-11-28' },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
-  const npm = (path: string) => fetch(`https://registry.npmjs.org/${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) })
+  const npm = (path: string) => request(`https://registry.npmjs.org/${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) })
   const failed = async (what: string, response: Response) =>
     new Error(`${what}: HTTP ${response.status} ${(await response.text()).slice(0, 200)}`)
   return {
-    env: process.env,
+    env,
     readFile: (path) => readFileSync(path, 'utf8'),
     lsRemote: (refs) => execFileSync('git', ['ls-remote', 'origin', ...refs], { encoding: 'utf8', timeout: TIMEOUT_MS }),
     async npmHasVersion(name, version) {
@@ -237,6 +258,12 @@ function realIo(): Io {
       const { name, body } = (await response.json()) as { name: string | null; body: string | null }
       return { name: name ?? '', body: body ?? '' }
     },
+    async getLatestTag() {
+      const response = await github('releases/latest')
+      if (response.status === 404) return undefined
+      if (!response.ok) throw await failed('could not read the latest release', response)
+      return ((await response.json()) as { tag_name: string }).tag_name
+    },
     async postTagObject(body) {
       const response = await github('git/tags', body)
       if (!response.ok) throw await failed(`could not create the tag object ${body.tag}`, response)
@@ -250,6 +277,7 @@ function realIo(): Io {
       throw error
     },
     createRelease: (args, notes) => void execFileSync('gh', args, { input: notes, stdio: ['pipe', 'inherit', 'inherit'] }),
+    wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     output(line) {
       if (!GITHUB_OUTPUT) throw new Error('GITHUB_OUTPUT is not set')
       appendFileSync(GITHUB_OUTPUT, `${line}\n`)
