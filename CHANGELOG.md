@@ -1,5 +1,50 @@
 # market-data-sanity-checker
 
+## 1.14.0
+
+Released 2026-12-23.
+
+More accurate dividend and split findings when comparing two sources. There is nothing to change in your setup, but the score and the findings of `mdsc compare` can change, so a run with `--fail-on` or `--min-score` may now pass where it failed, or fail where it passed:
+
+- A dividend or split that only one source has is no longer reported when it falls outside the days both sources cover.
+- Two matched dividends that carry the same currency are now compared by amount even when the currencies of the two price series differ, so a real difference that was silent before is now a warning.
+- Two matched dividends that carry different currencies, when no difference between the series currencies is known, now give one `DIVIDEND_MISMATCH` finding with `reason: "currency_differs"` and both labels. It is informational unless your config sets a severity for that rule; before, their amounts were compared as if they were in the same unit.
+
+`mdsc check`, the options, the meaning of the exit codes and the v1 JSON schemas do not change.
+
+No breaking changes.
+
+### Added
+
+- Compare matched dividends using their valid explicit currency labels before the series fallback. Report differing dividend currencies as informational when no series currency difference is known, without comparing or converting the raw amounts. Preserve amount and missing-event warnings as the representative finding when currency notes also occur. ([#447](https://github.com/pacocartones/market-data-sanity-checker/pull/447)) Thanks @JoanAbad82.
+
+### Fixed
+
+- Stop reporting dividends and splits outside the days both sources cover. Comparing a short series with a longer one gave a false `DIVIDEND_MISMATCH` or `SPLIT_MISMATCH` for every event that only the longer one could have. Events within the common days, first and last included, are still reported, and so is every missing event when a source has no bars or the two ranges do not overlap. ([#449](https://github.com/pacocartones/market-data-sanity-checker/pull/449))
+
+**Also merged**
+
+- Wrapping test tempdir calls with realpath (#445) by @david-oofolous
+- Add mdsc provider example (#435) by @david-oofolous
+- fix: compare dividend amounts using explicit currencies (#447) by @JoanAbad82
+
+**Contributors**
+
+Thank you @JoanAbad82, @david-oofolous.
+
+**New Contributors**
+
+- @JoanAbad82 made their first contribution in #447
+
+**Verify**
+
+Releases published from CI carry npm provenance (trusted publishing). To check this one:
+
+```bash
+npm view market-data-sanity-checker@1.14.0 dist.attestations
+npm install market-data-sanity-checker@1.14.0 && npm audit signatures
+```
+
 ## 1.13.0
 
 Released 2026-12-11.
