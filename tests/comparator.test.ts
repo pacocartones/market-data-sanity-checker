@@ -36,6 +36,18 @@ describe('compareDatasets', () => {
     expect(report.summary.critical).toBeGreaterThan(0)
   })
 
+  it('takes the symbol of the side that names one when the other file has none', () => {
+    const named = dataset('yahoo', TEN_DATES, 'AAPL')
+    const unnamed = dataset('stooq', TEN_DATES.slice(0, 8), 'UNKNOWN')
+    for (const report of [compareDatasets(named, unnamed), compareDatasets(unnamed, named)]) {
+      expect(report.symbol).toBe('AAPL')
+      expect(report.findings.map((finding) => finding.rule)).toEqual(['SERIES_TAIL_TRUNCATED'])
+      expect(report.findings[0]!.explanation).toContain('for AAPL')
+    }
+    expect(unnamed.symbol).toBe('UNKNOWN')
+    expect(compareDatasets(unnamed, unnamed).symbol).toBe('UNKNOWN')
+  })
+
   it('reports INSUFFICIENT_OVERLAP as critical and docks the score on zero shared dates', () => {
     const report = compareDatasets(
       dataset('yahoo', ['2024-01-02', '2024-01-03']),

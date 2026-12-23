@@ -174,16 +174,18 @@ mdsc compare --files tests/fixtures/ohlcv-valid.csv,tests/fixtures/mob-st-unadju
 ```
 
 ```
-UNKNOWN — ohlcv-valid.csv vs yahoo — consistency_score: 20/100
+MOB.ST — ohlcv-valid.csv vs yahoo — consistency_score: 55/100
 compared dates: 0 · only in ohlcv-valid.csv: 5 · only in yahoo: 12
-findings: 2 critical · 0 warning · 0 info
+findings: 1 critical · 0 warning · 1 info
   CRITICAL INSUFFICIENT_OVERLAP → block
-           ohlcv-valid.csv and yahoo share no dates at all for UNKNOWN — nothing was compared.
+           ohlcv-valid.csv and yahoo share no dates at all for MOB.ST — nothing was compared.
            A perfect consistency score here would be agreement over zero evidence. ...
-  CRITICAL SYMBOL_MISMATCH → block
-           Left side is UNKNOWN but right side is MOB.ST — these datasets describe different
-           instruments, so every divergence below would be meaningless. ...
+  INFO     CURRENCY_MISMATCH → review
+           yahoo labels MOB.ST in SEK, but ohlcv-valid.csv carries no currency ...
 ```
+
+`ohlcv-valid.csv` names no symbol, so it takes the other file's. Two files that name different symbols
+also get a critical `SYMBOL_MISMATCH`.
 
 ### Truncated series: one source stops early
 

@@ -302,9 +302,6 @@ for ticker in tickers:
     data.xs(ticker, axis=1, level="Ticker").dropna(how="all").to_csv(f"{ticker}.csv")
 ```
 
-**To compare it** with a CSV that names no symbol, export with `multi_level_index=False` instead: `mdsc compare`
-takes a named symbol and a missing one for two different instruments (`SYMBOL_MISMATCH`).
-
 ## 5. Alpha Vantage data in a pandas DataFrame
 
 **Source:** the [`alpha_vantage`](https://github.com/RomelTorres/alpha_vantage/blob/abbbe09583abbe64e204052b225b59ece82c7113/alpha_vantage/alphavantage.py)
