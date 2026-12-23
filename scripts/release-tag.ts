@@ -107,7 +107,7 @@ export function provenanceCommit(answer: string, repository: string): string {
       .filter((d) => d.uri.toLowerCase().split('@')[0]!.replace(/\.git$/, '') === source)
       .map((d) => d.digest.gitCommit)
   } catch (error) {
-    throw new Error(`the npm provenance cannot be read: ${(error as Error).message}`)
+    throw new Error(`the npm provenance cannot be read: ${(error as Error).message}`, { cause: error })
   }
   const [commit, ...others] = new Set(commits)
   if (typeof commit !== 'string' || !SHA.test(commit) || others.length > 0) {
