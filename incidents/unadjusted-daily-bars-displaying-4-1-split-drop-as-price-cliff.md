@@ -14,7 +14,7 @@ The reporter fetched AAPL daily bars from 2020-01-01 with `get_barset`, finding 
 
 ## A checker should report
 
-MDSC has no Alpaca connector, so this applies to file or object ingestion. When ingested as raw daily bars without split metadata, `SPLIT_NOT_ADJUSTED` (`src/rules/price/split-not-adjusted.ts:52-94`) matches the −75% drop implied by the 4:1 split within 5% tolerance (`matchSplitRatio`, line 58). With `splits` undefined or empty, `explained` evaluates to false (lines 62-66), and the rule emits a critical blocking finding. When unadjusted data is what the client intended, the consumer must treat the flag not as corrupt data, but as notice that continuous-price workflows require an adjustment layer.
+MDSC has no Alpaca connector, so this applies to file or object ingestion. When ingested as raw daily bars without split metadata, `SPLIT_NOT_ADJUSTED` (`src/rules/price/split-not-adjusted.ts`) matches the −75% drop implied by the 4:1 split within 5% tolerance (`matchSplitRatio`) and, with `splits` undefined or empty, emits a critical blocking finding. With the 4:1 split in `splits` it is a warning, because raw prices with their split recorded are legitimate, and it is silent when `adjustmentFactor` carries the split. When unadjusted data is what the client intended, the consumer must treat the flag not as corrupt data, but as notice that continuous-price workflows require an adjustment layer.
 
 ## The check does NOT establish
 

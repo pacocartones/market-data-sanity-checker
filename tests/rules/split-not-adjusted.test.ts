@@ -25,10 +25,10 @@ describe('SPLIT_NOT_ADJUSTED', () => {
     expect(finding!.occurrences).toBe(1)
   })
 
-  it('does not fire when a matching split IS registered', async () => {
+  it('is a warning, not critical, when a matching split IS registered', async () => {
     const data = await loadJsonFixture('mob-st-unadjusted-split.json')
     const withSplit = { ...data, splits: [{ exDate: '2023-04-14', numerator: 2, denominator: 1 }] }
-    expect(runRules(withSplit).find((f) => f.rule === 'SPLIT_NOT_ADJUSTED')).toBeUndefined()
+    expect(runRules(withSplit).find((f) => f.rule === 'SPLIT_NOT_ADJUSTED')?.severity).toBe('warning')
   })
 
   it('respects the enabled=false override', async () => {

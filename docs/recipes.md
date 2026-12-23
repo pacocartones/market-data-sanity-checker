@@ -153,7 +153,8 @@ findings: 0 critical · 0 warning · 0 info
 [`examples/recipes/yfinance-to-mdsc.mjs`](../examples/recipes/yfinance-to-mdsc.mjs) (Node, no
 dependencies). What it adds over reading the CSV directly: `Adj Close / Close` becomes each bar's
 `adjustmentFactor`, which the CSV reader does not read, so the rules that audit the vendor's
-adjustment (`CORPORATE_ACTION_MISSING_FROM_FACTOR`, `DIV_NOT_ADJUSTED`) have something to check. It also writes
+adjustment (`CORPORATE_ACTION_MISSING_FROM_FACTOR`, `DIV_NOT_ADJUSTED`) have something to check, and
+`SPLIT_NOT_ADJUSTED` can tell raw prices with a correct factor from a split that was never applied. It also writes
 exchange-local dates (`2025-03-07`) instead of the full `Date` value, and the dividends, splits and
 currency as the CSV reader does.
 

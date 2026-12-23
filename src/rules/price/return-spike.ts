@@ -1,5 +1,11 @@
 import { actionForSeverity, type Finding } from '../../report/types'
-import { downgradeSeverity, matchSplitRatio } from '../helpers'
+import {
+  downgradeSeverity,
+  matchSplitRatio,
+  readRegisteredSplitJump,
+  REGISTERED_SPLIT_WINDOW_DAYS,
+  splitRatioLabel,
+} from '../helpers'
 import { modifiedZScore } from '../stats'
 import type { Rule } from '../types'
 
@@ -11,8 +17,9 @@ import type { Rule } from '../types'
  * real crashes exist, and this tool flags for review — it never judges a move
  * to be impossible.
  *
- * Semantic dedup: returns matching a common split ratio are skipped — that is
- * SPLIT_NOT_ADJUSTED's job, and it explains them better.
+ * Semantic dedup: returns matching a common split ratio, or the ratio of a
+ * split registered near them, are skipped — that is SPLIT_NOT_ADJUSTED's job,
+ * and it explains them better.
  *
  * Dual gate: a spike must be BOTH statistically anomalous AND economically
  * large (|return| ≥ minReturnPct). Without the economic gate, every real
@@ -87,7 +94,16 @@ export const returnSpike: Rule = {
       if (Math.abs(observedReturn) < minReturnPct) continue
       const zScore = modifiedZScore(observedReturn, medianReturn, madReturn)
       if (Math.abs(zScore) <= zscoreThreshold) continue
-      if (matchSplitRatio(observedReturn, splitTolerance)) continue
+      const { matchedRatio, nearbyRatios, jumpReturn } = readRegisteredSplitJump(
+        previous,
+        current,
+        data.splits ?? [],
+        splitTolerance,
+        REGISTERED_SPLIT_WINDOW_DAYS,
+      )
+      // Near a registered split the ratio is read in date order, as SPLIT_NOT_ADJUSTED does.
+      if (matchSplitRatio(nearbyRatios.length > 0 ? jumpReturn : observedReturn, splitTolerance)) continue
+      if (matchedRatio !== undefined) continue
 
       // Anti-cry-wolf tiering: past the gates but below BOTH full-severity
       // caps, the move is an ordinary earnings-scale outlier — degrade it to
@@ -103,7 +119,11 @@ export const returnSpike: Rule = {
         where: { date: current.timestamp },
         explanation:
           `Daily return of ${(observedReturn * 100).toFixed(1)}% is a statistical outlier (modified z-score ` +
-          `${zScore.toFixed(1)}, threshold ${zscoreThreshold}) with no corporate action registered. It may be a real ` +
+          `${zScore.toFixed(1)}, threshold ${zscoreThreshold}) ` +
+          (nearbyRatios.length > 0
+            ? `and a ${nearbyRatios.map(splitRatioLabel).join(', ')} split is registered near this date. Part of it ` +
+              `may be that split; the rest may be a real `
+            : `with no corporate action registered. It may be a real `) +
           `market move or a bad tick — verify against a second source before consuming it.` +
           (fullSeverity ? '' : ' (statistically anomalous but within ordinary earnings-move magnitude)'),
         evidence: {

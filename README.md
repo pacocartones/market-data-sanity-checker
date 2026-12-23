@@ -407,7 +407,7 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 
 | Rule | Severity | What it catches |
 |---|---|---|
-| `SPLIT_NOT_ADJUSTED` ⭐ | critical | Price jump matching a split ratio with no split registered (phantom −50% "crashes") |
+| `SPLIT_NOT_ADJUSTED` ⭐ | critical / warning | Price jump the size of a split (phantom −50% "crashes") with no split registered, or with the split registered but not applied. `warning` when the split is registered and the file has no `adjustmentFactor` (correct raw prices look the same), or when the jump is not the registered ratio |
 | `PRICE_SPIKE_INTRADAY` | critical / warning | Isolated bad ticks: far outside the neighbourhood AND reverted next session (Berkshire 2024). `critical` only for a gross tick (≥ 50% from the median) that fully reverts (next close within 3%); otherwise `warning`, since it may be a real move to check against a second source |
 | `PRICE_NONPOSITIVE` | critical | Zero/negative/NaN prices |
 | `OHLC_INCONSISTENT` | critical | `high < low`, open/close outside [low, high] |
@@ -544,8 +544,10 @@ resource planning.
 **Why does Yahoo Finance show −50% crashes that never happened — and does `mdsc` catch them?**
 Those are unadjusted splits: the vendor records the split but doesn't adjust historical
 prices, so a 2:1 split looks like a −50% crash. `SPLIT_NOT_ADJUSTED` (critical) matches the
-jump against plausible split ratios and cross-checks the volume signature; the compare rule
-`SPLIT_MISMATCH` catches sources that disagree on the split itself.
+jump against plausible split ratios and cross-checks the volume signature. If the split is
+registered in your file and the price still jumps, it is a warning, because correct raw prices look
+the same; it stays critical when `adjustmentFactor` ignores the split, and is silent when the
+factor carries it. The compare rule `SPLIT_MISMATCH` catches sources that disagree on the split itself.
 
 **What is the `sanity_score`?**
 A 0–100 quality score per dataset; the formula and the bands are in
