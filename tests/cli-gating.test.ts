@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -24,7 +24,8 @@ const fixture = (name: string) => join(REPO_ROOT, 'tests', 'fixtures', name)
 const CLI_TIMEOUT_MS = 30_000
 
 async function withTempDir(run: (dir: string) => Promise<void>): Promise<void> {
-  const dir = await mkdtemp(join(tmpdir(), 'mdsc-cli-'))
+  const prefix = await realpath(tmpdir())
+  const dir = await mkdtemp(join(prefix, 'mdsc-cli-'))
   try {
     await run(dir)
   } finally {
