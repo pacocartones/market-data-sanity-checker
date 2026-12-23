@@ -4,7 +4,7 @@
  */
 
 import { SEVERITY_ORDER, type Severity } from '../report/types'
-import type { Bar, Split } from '../schema/market-data'
+import type { Bar, MarketDataSet } from '../schema/market-data'
 
 /** Milliseconds in one 24-hour day: the unit for day windows in rules and comparisons. */
 export const DAY_MS = 24 * 60 * 60 * 1000
@@ -77,7 +77,7 @@ export const REGISTERED_SPLIT_WINDOW_DAYS = 3
  * market move on an ADJUSTED series can imitate; vendors also record spin-offs
  * as splits near 1:1 (see SPLIT_RATIO_IMPROBABLE).
  */
-const MIN_RECOGNISABLE_RATIO = 1.25
+export const MIN_RECOGNISABLE_RATIO = 1.25
 
 /** Two consecutive bars in date order, read against the splits registered near them. */
 export interface RegisteredSplitJump {
@@ -87,7 +87,10 @@ export interface RegisteredSplitJump {
   jumpReturn: number
   /** Ratios (new shares per old share) registered near `after`; empty when there is none. */
   nearbyRatios: number[]
-  /** The ratios a jump or a factor can be recognised by: 5:4 or more, and the splits of one day together. */
+  /**
+   * The ratios a jump or a factor can be recognised by: 5:4 or more, the splits of one day together,
+   * and either with the dividend of those days when adjustmentFactor carries both.
+   */
   recognisableRatios: number[]
   /** The recognisable ratio that the jump matches, if any. */
   matchedRatio?: number
@@ -98,11 +101,14 @@ export interface RegisteredSplitJump {
  * within `windowDays` of it. Splits with the same ex-date also count multiplied
  * together: they take effect in one session. The pair is read in date order, so
  * a newest-first series does not turn a 2:1 split into a 1:2 one.
+ *
+ * A dividend near the split moves the price and the factor too: with an 8% one,
+ * a correct 4:1 carries 0.23, not 0.25. It counts only when the factor shows it.
  */
 export function readRegisteredSplitJump(
   previous: Bar,
   current: Bar,
-  splits: readonly Split[],
+  { splits = [], dividends = [] }: Pick<MarketDataSet, 'splits' | 'dividends'>,
   tolerance: number,
   windowDays: number,
 ): RegisteredSplitJump {
@@ -111,12 +117,14 @@ export function readRegisteredSplitJump(
   const jumpReturn = after.close / before.close - 1
   const jumpTime = Date.parse(after.timestamp)
 
+  // Written so that a NaN date is never "near".
+  const isNear = (exDate: string) => Math.abs(Date.parse(exDate) - jumpTime) <= windowDays * DAY_MS
+
   const nearbyRatios: number[] = []
   const ratioOfDay = new Map<string, number>()
   for (const { exDate, numerator, denominator } of splits) {
     const ratio = numerator / denominator
-    // Comparisons written so that a NaN date or ratio is never "near".
-    if (!(Math.abs(Date.parse(exDate) - jumpTime) <= windowDays * DAY_MS)) continue
+    if (!isNear(exDate)) continue
     if (!(ratio > 0 && Number.isFinite(ratio))) continue
     nearbyRatios.push(ratio)
     const day = exDate.slice(0, 10)
@@ -125,6 +133,21 @@ export function readRegisteredSplitJump(
   const recognisableRatios = [...nearbyRatios, ...ratioOfDay.values()].filter(
     (ratio) => ratio >= MIN_RECOGNISABLE_RATIO || ratio <= 1 / MIN_RECOGNISABLE_RATIO,
   )
+
+  const dividend = dividends.reduce((sum, { exDate, amount }) => (isNear(exDate) && amount > 0 ? sum + amount : sum), 0)
+  if (nearbyRatios.length > 0 && dividend > 0 && before.adjustmentFactor && after.adjustmentFactor) {
+    const factorChange = after.adjustmentFactor / before.adjustmentFactor
+    // 1: the split is already in the prices, so the factor and the jump show only the dividend.
+    for (const ratio of [...recognisableRatios, 1]) {
+      // The amount may be per share before the split or after it.
+      for (const amount of [dividend, dividend * ratio]) {
+        const withDividend = ratio / (1 - amount / before.close)
+        if (!(withDividend > 0 && Math.abs(factorChange / withDividend - 1) <= tolerance)) continue
+        if (ratio === 1 && !isImpliedReturn(jumpReturn, 1 / withDividend - 1, tolerance)) continue
+        recognisableRatios.push(withDividend)
+      }
+    }
+  }
   const matchedRatio = recognisableRatios.find((ratio) => isImpliedReturn(jumpReturn, 1 / ratio - 1, tolerance))
   return {
     before,
