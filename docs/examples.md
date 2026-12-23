@@ -231,6 +231,97 @@ mdsc check --provider yahoo --symbol TSLA --html report.html
 chart with anomaly markers, score breakdown, and every finding with its evidence and
 references. See the screenshot in the [README](../README.md).
 
+## 7. Check Provider Statuses
+`mdsc providers` checks the status of all the providers configured in `/src/connectors/`. Each provider is a plugin. New providers plug in by implementing the `Connector` contract (`src/connectors/types.ts`) and by being included in the Connector Registry (`src/connectors/index.ts`).
+
+```bash
+mdsc providers
+mdsc providers --format json
+```
+
+```
+  yahoo            ready
+  alpha-vantage    unavailable — requires ALPHA_VANTAGE_API_KEY environment variable (a free key returns the latest 100 daily bars without dividends or splits; with a premium key, also set ALPHA_VANTAGE_PREMIUM=true for full adjusted history)
+```
+
+```json
+[
+  {
+    "name": "yahoo",
+    "available": true,
+    "requires": "nothing (keyless)",
+    "daily_request_limit": null
+  },
+  {
+    "name": "alpha-vantage",
+    "available": false,
+    "requires": "ALPHA_VANTAGE_API_KEY environment variable (a free key returns the latest 100 daily bars without dividends or splits; with a premium key, also set ALPHA_VANTAGE_PREMIUM=true for full adjusted history)",
+    "daily_request_limit": 25
+  }
+]
+```
+
+In the output above, alpha-vantage reports as unavialable (json property `available` as `false`) due to the `ALPHA_VANTAGE_API_KEY` environment variable not being defined.
+
+```bash
+# ALPHA_VANTAGE_API_KEY=API_KEY
+mdsc providers
+mdsc providers --format json
+```
+
+```
+  yahoo            ready
+  alpha-vantage    ready · 25 requests/day
+```
+
+```json
+[
+  {
+    "name": "yahoo",
+    "available": true,
+    "requires": "nothing (keyless)",
+    "daily_request_limit": null
+  },
+  {
+    "name": "alpha-vantage",
+    "available": true,
+    "requires": "ALPHA_VANTAGE_API_KEY environment variable (a free key returns the latest 100 daily bars without dividends or splits; with a premium key, also set ALPHA_VANTAGE_PREMIUM=true for full adjusted history)",
+    "daily_request_limit": 25
+  }
+]
+```
+
+For alpha-vantage, the requests/day (json `daily_request_limit` property) is also updatable using the `ALPHA_VANTAGE_DAILY_LIMIT` environment variable. In the output above, the requests/day reports as the default value `25`.
+
+```bash
+# ALPHA_VANTAGE_API_KEY=API_KEY
+# ALPHA_VANTAGE_DAILY_LIMIT=100
+mdsc providers
+mdsc providers --format json
+```
+
+```
+  yahoo            ready
+  alpha-vantage    ready · 100 requests/day
+```
+
+```json
+[
+  {
+    "name": "yahoo",
+    "available": true,
+    "requires": "nothing (keyless)",
+    "daily_request_limit": null
+  },
+  {
+    "name": "alpha-vantage",
+    "available": true,
+    "requires": "ALPHA_VANTAGE_API_KEY environment variable (a free key returns the latest 100 daily bars without dividends or splits; with a premium key, also set ALPHA_VANTAGE_PREMIUM=true for full adjusted history)",
+    "daily_request_limit": 100
+  }
+]
+```
+
 ## Run it in GitHub Actions
 
 The same data gate can run on every push and pull request. This example keeps the JSON report as a downloadable artifact even when the gate fails:
