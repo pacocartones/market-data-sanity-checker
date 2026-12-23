@@ -16,11 +16,15 @@ How `mdsc` reads a file, in short (the full contract is in [`src/ingest/csv.ts`]
 
 - **CSV:** headers are trimmed and lowercased, then matched to `timestamp` (`date`, `timestamp`,
   `time`, `datetime`), `open` (`o`), `high` (`h`), `low` (`l`), `close` (`c`) and `volume` (`vol`, `v`)
-  (the alias map in [`src/ingest/columns.ts`](../src/ingest/columns.ts)). A `Dividends` column becomes
+  (the alias map in [`src/ingest/columns.ts`](../src/ingest/columns.ts), which also has Alpha Vantage's
+  numbered names, `1. open` to `5. volume`). A first column without a name is the timestamp when every
+  value in it is an ISO date. A `Dividends` column becomes
   the dataset's `dividends` and a `Stock Splits` column its `splits` (one event per non-zero value, see
   recipe 1). Any other column is ignored and named once on stderr (`mdsc: note — ignored CSV column(s)
   in <file>: ...`; the first 10, then how many more, and a name over 80 characters is cut); stdout and the JSON report are unchanged. A CSV has no currency column:
   pass `--currency <code>`.
+- **One series per file:** a CSV with several tickers in its header (recipe 4), or with two values of a
+  `Symbol` or `Ticker` column on the same date, is an error that says how to split it.
 - **JSON:** either a bare array of bars, or an object with `symbol`, `source`, `bars` and the optional
   `exchange`, `currency`, `dividends`, `splits`, `identifiers` and `fundamentals`. Bars accept the same aliases as
   CSV headers (`date`, `o`, `c`, ...); a canonical key wins when both are present. Any other bar key
@@ -46,6 +50,8 @@ three uppercase letters; `GBX` for pence-quoted series) to record it, as the com
 | [1. yfinance `history().to_csv()`](#1-yfinance-tickerhistory-written-with-to_csv) | bars, dividends, splits | none (a short script only to keep `Adj Close`) |
 | [2. Alpha Vantage `TIME_SERIES_DAILY`, `datatype=csv`](#2-alpha-vantage-time_series_daily-with-datatypecsv) | bars | sort oldest-first |
 | [3. A JSON array of bars](#3-a-json-array-of-bars) | everything | none |
+| [4. yfinance `yf.download().to_csv()`](#4-yfinance-yfdownload-written-with-to_csv) | bars, dividends, splits, symbol | none for one ticker; one file per ticker for several |
+| [5. Alpha Vantage data in a pandas DataFrame](#5-alpha-vantage-data-in-a-pandas-dataframe) | bars | sort oldest-first |
 
 ## 1. yfinance `Ticker.history()` written with `to_csv()`
 
@@ -72,7 +78,7 @@ Date,Open,High,Low,Close,Adj Close,Volume,Dividends,Stock Splits
 2025-03-03 00:00:00-05:00,50.1,50.9,49.8,50.6,50.35,1204300,0.0,0.0
 ```
 
-This recipe covers `Ticker.history()`. `yf.download()` builds its table differently and is not covered here.
+This recipe covers `Ticker.history()`. `yf.download()` builds its table differently: see [recipe 4](#4-yfinance-yfdownload-written-with-to_csv).
 
 **Read as it is:** the bars, the dividends and the splits. `Date` is accepted with its offset and
 kept verbatim. Each non-zero `Dividends` value becomes a dividend whose ex-date is that row's `Date`,
@@ -189,6 +195,92 @@ DEMO (my-export) — sanity_score: 100/100
 findings: 0 critical · 0 warning · 0 info
   No findings. 10 bars · 0 dividends · 0 splits checked.
 ```
+
+## 4. yfinance `yf.download()` written with `to_csv()`
+
+**Source:** yfinance [`yfinance/multi.py`](https://github.com/ranaroussi/yfinance/blob/76a51077463d0d493fd11c6dfb5790d26c01f5c3/yfinance/multi.py)
+(commit `76a5107`) names the two column levels `Ticker` and `Price`; pandas
+[`pandas/io/formats/csvs.py`](https://github.com/pandas-dev/pandas/blob/08e83311ecba725f0b3d8a00c90f160c0e7abb51/pandas/io/formats/csvs.py)
+(commit `08e8331`, `_generate_multiindex_header_rows`) writes one row per level and then the index name.
+Both read 2026-12-23.
+
+```python
+import yfinance as yf
+yf.download("MSFT", period="1y", auto_adjust=False).to_csv("download.csv")
+```
+
+**Layout.** Three header rows. With `group_by="ticker"` the first two swap places. `actions=True` adds
+`Dividends` and `Stock Splits`, and intraday data has `Datetime` in the third row.
+
+```text
+Price,Adj Close,Close,High,Low,Open,Volume
+Ticker,DEMO,DEMO,DEMO,DEMO,DEMO,DEMO
+Date,,,,,,
+2025-03-03,50.35,50.6,50.9,49.8,50.1,1204300
+```
+
+**Read as it is:** the bars, the dividends and splits when the file has them (as in recipe 1), and the
+symbol, which wins over `--symbol`. A column you added yourself, such as a moving average, is ignored and
+named on stderr like `Adj Close`.
+
+```bash
+mdsc check --file examples/recipes/yfinance-download.csv --currency USD
+```
+
+```text
+mdsc: note — ignored CSV column(s) in examples/recipes/yfinance-download.csv: "Adj Close"
+
+DEMO (csv) — sanity_score: 100/100
+findings: 0 critical · 0 warning · 0 info
+  No findings. 10 bars · 0 dividends · 0 splits checked.
+```
+
+**Several tickers** in one download are an error, because each one is a series of its own. Write one file
+per ticker. `dropna` removes the days on which only the other tickers traded:
+
+```python
+tickers = ["AAPL", "MSFT"]
+data = yf.download(tickers, period="1y", auto_adjust=False)
+for ticker in tickers:
+    data.xs(ticker, axis=1, level="Ticker").dropna(how="all").to_csv(f"{ticker}.csv")
+```
+
+**To compare it** with a CSV that names no symbol, export with `multi_level_index=False` instead: `mdsc compare`
+takes a named symbol and a missing one for two different instruments (`SYMBOL_MISMATCH`).
+
+## 5. Alpha Vantage data in a pandas DataFrame
+
+**Source:** the [`alpha_vantage`](https://github.com/RomelTorres/alpha_vantage/blob/abbbe09583abbe64e204052b225b59ece82c7113/alpha_vantage/alphavantage.py)
+Python client (commit `abbbe09`, read 2026-12-23) builds the DataFrame from Alpha Vantage's JSON and keeps
+its keys as column names. It names the index `date`; a DataFrame built by hand from the same JSON has no
+index name, and pandas then writes an empty first header cell, as in this sample.
+
+**Layout.** Numbered columns, newest row first. The adjusted series has its volume in `6. volume`.
+
+```text
+,1. open,2. high,3. low,4. close,5. volume
+2025-03-14,121.4,122.1,120.85,121.75,3412870.0
+```
+
+**Read as it is:** the bars. The other columns of the adjusted series (`5. adjusted close`,
+`7. dividend amount`, `8. split coefficient`) are ignored and named on stderr. The rows run newest-first,
+as in recipe 2:
+
+```bash
+mdsc check --file examples/recipes/pandas-alphavantage.csv --symbol DEMO --currency USD
+```
+
+```text
+DEMO (csv) — sanity_score: 85/100
+findings: 0 critical · 1 warning · 0 info
+  WARNING  TS_UNORDERED [2025-03-14] → flag
+           The whole series runs newest-first: 10 bars from 2025-03-14 back to 2025-03-03. Any calculation that walks it in order (returns, gaps, positional slices) reads it backwards. Hypothesis: the vendor or the client library delivers descending order; sort ascending by timestamp before consuming.
+```
+
+**Change:** sort before you export: `df.sort_index().to_csv("prices.csv")`.
+
+A first column without a name that holds anything but ISO dates is an error, not a guess: name it with
+`df.to_csv("prices.csv", index_label="Date")`.
 
 ## Adding a recipe
 
