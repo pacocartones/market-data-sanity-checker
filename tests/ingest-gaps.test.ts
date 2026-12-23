@@ -86,7 +86,7 @@ describe('CSV Dividends and Stock Splits columns', () => {
     ])
   })
 
-  it('a registered 2-for-1 split explains a −50% close, so SPLIT_NOT_ADJUSTED stays silent', () => {
+  it('a −50% close is critical without its split and a warning with the 2-for-1 split registered', () => {
     const rows = (ratioOnSplitDay: string) =>
       yfinanceCsv(
         [
@@ -96,10 +96,12 @@ describe('CSV Dividends and Stock Splits columns', () => {
           '2025-06-05,50,51,49,50,50,2000,0.0,0.0',
         ],
       )
-    const rules = (text: string) =>
-      checkMarketData(marketDataSetSchema.parse(parseOhlcvCsv(text, { currency: 'USD' }))).findings.map((f) => f.rule)
-    expect(rules(rows('0.0'))).toContain('SPLIT_NOT_ADJUSTED')
-    expect(rules(rows('2.0'))).not.toContain('SPLIT_NOT_ADJUSTED')
+    const splitSeverity = (text: string) =>
+      checkMarketData(marketDataSetSchema.parse(parseOhlcvCsv(text, { currency: 'USD' }))).findings.find(
+        (f) => f.rule === 'SPLIT_NOT_ADJUSTED',
+      )?.severity
+    expect(splitSeverity(rows('0.0'))).toBe('critical')
+    expect(splitSeverity(rows('2.0'))).toBe('warning')
   })
 
   it('matches the event columns case-insensitively', () => {

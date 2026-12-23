@@ -1,0 +1,7 @@
+{
+  "fixture": "mob-st-registered-split-not-adjusted.json",
+  "sanity_score": 85,
+  "findings": [
+    { "rule": "SPLIT_NOT_ADJUSTED", "severity": "warning", "action": "flag", "where": { "date": "2023-04-14" } }
+  ]
+}
