@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -7,7 +7,8 @@ import { writeFileSecurely } from '../src/filesystem/secure-output'
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'mdsc-secure-output-'))
+  const prefix = await realpath(tmpdir())
+  dir = await mkdtemp(join(prefix, 'mdsc-secure-output-'))
 })
 
 afterEach(async () => {
