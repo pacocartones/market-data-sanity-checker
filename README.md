@@ -9,59 +9,51 @@
 [![API Docs](https://img.shields.io/badge/docs-API%20reference-success)](https://pacocartones.github.io/market-data-sanity-checker/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/pacocartones/market-data-sanity-checker/blob/main/LICENSE)
 
-> **Trust layer for market data.** Validate, score and explain anomalies in OHLCV, dividends,
-> splits and fundamentals — before they break your screener, dashboard or tracker.
+> **Find the bad prices in your daily stock data before your backtest does.** `mdsc` checks a CSV or
+> JSON file for unadjusted splits, wrong dividends, bad ticks and pence/pounds mix-ups, and explains
+> each finding with its evidence. It never changes your data.
 
-[Quickstart](#quickstart-30-seconds) · [Rule catalog](#rule-catalog) · [Contribute: good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22)
-
-<img src="docs/assets/trust-layer-flow.svg" alt="Architecture: market data sources (Yahoo Finance, Alpha Vantage, your CSV/JSON) flow into mdsc — the trust layer that validates with 39 rules, scores 0-100, explains with evidence and recommends block/flag/review — and only then into your backtests, screeners, dashboards and ML pipelines, with CI gating via exit codes" width="860">
-
-- [Quickstart](#quickstart-30-seconds)
-- [Why this exists](#why-this-exists)
-- [Install](#install)
-- [Usage](#usage)
-- [The sanity score](#the-sanity-score)
-- [Rule catalog](#rule-catalog)
-- [When NOT to use it](#when-not-to-use-it)
-- [FAQ](#faq)
-- [Development & contributing](#development)
-
-Data quality / validation for market data, as a library and CLI. Not another generic data
-validator: this tool understands the semantics of financial data — corporate actions,
-adjustments, currencies, exchanges — and tells you **what** is suspicious, **why**, **what
-impact** it has, and whether to **block**, **flag** or **review** the datum.
-
-![MOB.ST sanity report: an unadjusted 2:1 split detected, scored 60/100 and explained with evidence](docs/assets/dashboard-mob-st.png)
-
-*A real `mdsc check` on MOB.ST: the phantom −50% "crash" is an unadjusted 2:1 split —
-detected, scored, and explained with the volume evidence. One self-contained `.html` file —
-works offline, interactive chart, no server.*
+[Use it from Python](#your-data-from-python) · [Install](#install) · [Usage](#usage) · [Score](#the-sanity-score) · [Rule catalog](#rule-catalog) · [When NOT to use it](#when-not-to-use-it) · [FAQ](#faq) · [Contribute](#development) ([good first issues](https://github.com/pacocartones/market-data-sanity-checker/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22))
 
 ## Quickstart (30 seconds)
 
-No install, no API key — audit a live symbol straight from Yahoo Finance. Requires Node.js 22.12 or newer:
+You need Node.js 22.12 or newer, but no Node project, install or API key. Check a small file that
+reproduces a real defect:
 
 ```bash
-npx market-data-sanity-checker check --provider yahoo --symbol AAPL
+curl -O https://raw.githubusercontent.com/pacocartones/market-data-sanity-checker/v1.14.0/tests/fixtures/mob-st-unadjusted-split.json
+npx market-data-sanity-checker check --file mob-st-unadjusted-split.json
 ```
 
 ```
-AAPL (yahoo) — sanity_score: 95/100
-findings: 0 critical · 0 warning · 1 info
+MOB.ST (yahoo) — sanity_score: 60/100
+findings: 1 critical · 0 warning · 0 info
+  CRITICAL SPLIT_NOT_ADJUSTED [2023-04-14] → block
+           Price moved -50.0% in one session, matching an unadjusted 2:1 split, but no split is
+           registered near this date. Hypothesis: the vendor recorded the split without adjusting
+           historical prices. Supporting evidence: volume moved 2.0× in the opposite direction, as
+           unadjusted feeds typically do.
 ```
 
-Or point it at your own data (CSV/JSON — headers are auto-mapped) and get the interactive
-HTML dashboard:
+### Your data, from Python
+
+```python
+import yfinance as yf
+yf.download("AAPL", period="1y", auto_adjust=False, multi_level_index=False).to_csv("aapl.csv")
+```
 
 ```bash
-npx market-data-sanity-checker check --file your-data.csv --html report.html
+npx market-data-sanity-checker check --file aapl.csv --symbol AAPL --currency USD --html report.html
 ```
 
-That's the whole loop: **score** (0–100), **findings** (what's suspicious, why, with
-evidence), **action** (`block` / `flag` / `review`). See [docs/examples.md](docs/examples.md)
-for real caught-in-the-wild cases — the phantom −50% split crash, the $185 Berkshire tick,
-pence/pounds ×100 — each reproducible from the shipped fixtures.
-Starting from a yfinance, Alpha Vantage or JSON export? See [docs/recipes.md](docs/recipes.md).
+`report.html` is one file that works offline:
+
+![MOB.ST sanity report: an unadjusted 2:1 split detected, scored 60/100 and explained with evidence](docs/assets/dashboard-mob-st.png)
+
+[Recipes](docs/recipes.md) has other DataFrames, many tickers in a loop, Alpha Vantage and JSON;
+[examples](docs/examples.md) has more real defects. If you only use Yahoo and want the data fixed rather
+than checked, yfinance's own [`repair=True`](https://ranaroussi.github.io/yfinance/advanced/price_repair.html)
+may be enough.
 
 ## Why this exists
 
@@ -84,6 +76,8 @@ Market data is wrong more often than you think:
 Generic data quality tools (Great Expectations, Soda, Pandera) check structure — nulls,
 ranges, schemas. Data vendors (yfinance, ccxt) mainly fetch data. `mdsc` is built for the layer
 in between: checks that know about splits, dividends, currencies and exchange calendars.
+
+<img src="docs/assets/trust-layer-flow.svg" alt="Architecture: market data sources (Yahoo Finance, Alpha Vantage, your CSV/JSON) flow into mdsc — the trust layer that validates with 39 rules, scores 0-100, explains with evidence and recommends block/flag/review — and only then into your backtests, screeners, dashboards and ML pipelines, with CI gating via exit codes" width="860">
 
 ## Principles
 

@@ -5,6 +5,62 @@ widely used export layouts, what `mdsc` reads as it is and the shortest change f
 not read. The column layouts come from the tool's official documentation or source code, linked
 in each recipe.
 
+## Coming from Python
+
+You need Node.js 22.12 or newer, but not a Node project: `npx` downloads `mdsc` and runs it.
+
+**One ticker** (yfinance 0.2.47 or newer, for `multi_level_index`):
+
+```python
+import yfinance as yf
+yf.download("AAPL", period="1y", auto_adjust=False, multi_level_index=False).to_csv("aapl.csv")
+```
+
+```bash
+npx market-data-sanity-checker check --file aapl.csv --symbol AAPL --currency USD
+```
+
+**Many tickers.** One file and one check per ticker, with the JSON report back in Python:
+
+```python
+import json
+import shutil
+import subprocess
+import yfinance as yf
+
+npx = shutil.which("npx")  # finds npx.cmd on Windows
+for ticker in ["AAPL", "MSFT"]:
+    path = f"{ticker}.csv"
+    yf.download(ticker, period="1y", auto_adjust=False, multi_level_index=False).to_csv(path)
+    run = subprocess.run(
+        [npx, "--yes", "market-data-sanity-checker", "check", "--file", path,
+         "--symbol", ticker, "--currency", "USD", "--format", "json"],
+        capture_output=True, encoding="utf-8",
+    )
+    if not run.stdout:  # no report: the file could not be read, or npx failed
+        raise RuntimeError(run.stderr)
+    report = json.loads(run.stdout)
+    print(ticker, report["sanity_score"], [finding["rule"] for finding in report["findings"]])
+```
+
+Exit code `1` is not a crash: it means the report has a critical finding.
+
+**Any other DataFrame** with daily `Open`, `High`, `Low` and `Close` columns, and `Volume` if you have it:
+
+```python
+df.dropna(how="all").to_csv("prices.csv", index_label="Date")
+```
+
+`index_label` names the dates, which `mdsc` needs. A row without prices is reported as `SCHEMA_INVALID`,
+and then no other rule runs; `dropna` removes the rows that are empty.
+
+**Why `auto_adjust=False`?** `yf.download()` and `Ticker.history()` [adjust prices by default](https://github.com/ranaroussi/yfinance/blob/76a51077463d0d493fd11c6dfb5790d26c01f5c3/yfinance/multi.py#L73-L77):
+`Close` is then not the price that was traded but one lowered by later dividends, and `Adj Close` is gone.
+That is not a defect, and `mdsc` does not report it. Export unadjusted prices when you want to check them,
+or when you compare them with another source.
+
+## How the samples work
+
 The sample files in [`examples/recipes/`](../examples/recipes/) use the real layouts with
 **synthetic numbers** (symbol `DEMO`). They are not vendor data. [`tests/recipes.test.ts`](../tests/recipes.test.ts)
 reads every sample the way `mdsc check --file` does and re-runs the transformations, so a sample

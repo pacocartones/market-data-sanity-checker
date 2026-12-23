@@ -21,9 +21,9 @@ const FIXTURES = join(ROOT, 'tests', 'fixtures')
 
 /** README placeholder → fixture copied into the work directory under that name. */
 const PLACEHOLDERS: Record<string, string> = {
-  'your-data.csv': 'ohlcv-valid.csv',
   'aapl.csv': 'ohlcv-valid.csv',
   'aapl.json': 'bars-array.json',
+  'mob-st-unadjusted-split.json': 'mob-st-unadjusted-split.json',
   'yahoo-aapl.json': 'bars-array.json',
   'stooq-aapl.csv': 'ohlcv-valid.csv',
   'lse-pence.csv': 'ohlcv-valid.csv',

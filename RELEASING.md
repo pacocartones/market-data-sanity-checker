@@ -27,6 +27,14 @@ standard applies to the pacocartones account's other public repositories.
    npm. A later merge to `main` that brings no changeset (or only empty ones) makes the `check`
    job fail, not skip (the merged pull request is not a Version Packages pull request); the fix
    is still to re-run the original run.
+   Re-running that same job also finishes a version that reached npm without its tag or its GitHub
+   release: it publishes nothing again, creates only what is missing, and leaves the *Latest* mark on
+   a newer release if there is one. Until then the `check` job fails on every push to `main` (it only
+   warns while a changeset is pending), so finish it before merging the next Version Packages pull
+   request; a push in the moments between npm and the release can fail the same way, and re-running
+   that push's run clears it. If the step *Tag and release notes are right* fails, look at the tag and
+   the release instead of only re-running: both exist by then, so a re-run passes without checking
+   them again. Correct the release by hand; a tag is never moved (rule 2).
 5. **Changelog:** generated from changesets with `@changesets/changelog-github`, one entry per pull request, never edited by hand
    on a branch. The plugin adds the pull request link and `Thanks @user` for the author (maintainers are
    left out of the release notes); an entry may also say `Thanks @user` itself. The section is
