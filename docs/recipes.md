@@ -8,8 +8,8 @@ in each recipe.
 The sample files in [`examples/recipes/`](../examples/recipes/) use the real layouts with
 **synthetic numbers** (symbol `DEMO`). They are not vendor data. [`tests/recipes.test.ts`](../tests/recipes.test.ts)
 reads every sample the way `mdsc check --file` does and re-runs the transformations, so a sample
-that stops parsing fails CI. The commands below run from the repository root. Their output was
-pasted from a terminal.
+that stops parsing fails CI. The commands below run from the repository root
+(in a clone, after `pnpm install`, write `pnpm dev` for `mdsc`). Their output was pasted from a terminal.
 
 How `mdsc` reads a file, in short (the full contract is in [`src/ingest/csv.ts`](../src/ingest/csv.ts),
 [`src/ingest/json.ts`](../src/ingest/json.ts) and [`src/schema/market-data.ts`](../src/schema/market-data.ts)):
@@ -22,7 +22,7 @@ How `mdsc` reads a file, in short (the full contract is in [`src/ingest/csv.ts`]
   in <file>: ...`; the first 10, then how many more, and a name over 80 characters is cut); stdout and the JSON report are unchanged. A CSV has no currency column:
   pass `--currency <code>`.
 - **JSON:** either a bare array of bars, or an object with `symbol`, `source`, `bars` and the optional
-  `currency`, `dividends`, `splits`, `identifiers` and `fundamentals`. Bars accept the same aliases as
+  `exchange`, `currency`, `dividends`, `splits`, `identifiers` and `fundamentals`. Bars accept the same aliases as
   CSV headers (`date`, `o`, `c`, ...); a canonical key wins when both are present. Any other bar key
   (such as `vwap`) is ignored and named once on stderr (`mdsc: note — ignored JSON bar key(s) in
   <file>: ...`, shortened the same way); stdout and the JSON report are unchanged.
@@ -178,7 +178,7 @@ key wins.
 ```
 
 **Read as it is:** everything. `--symbol`, `--source` and `--currency` name the series, because a
-bare array carries none of them (for a dataset object, the values in the file win):
+bare array carries none of them:
 
 ```bash
 mdsc check --file examples/recipes/bars-array.json --symbol DEMO --source my-export --currency USD
