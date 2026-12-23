@@ -230,7 +230,7 @@ in lower-trust checkout content, not concurrent mutation by another local proces
 Fail a workflow when a data file is bad, with the score and finding counts in the job summary. It is listed on the [GitHub Marketplace](https://github.com/marketplace/actions/market-data-sanity-checker).
 
 ```yaml
-- uses: pacocartones/market-data-sanity-checker@91ad1196df2ccf2e40523559a9ab276e6e35bf96 # v1.13.0
+- uses: pacocartones/market-data-sanity-checker@80abc70b2b873bc7d7305acc058cb83ebeb02763 # v1.14.0
   with:
     file: data/prices.csv
     fail-on: warning # critical (default) | warning | info
