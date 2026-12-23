@@ -20,11 +20,14 @@ jobs:
   #   approval);
   # unpublished: the package.json version is not on npm yet (→ the release job
   #   publishes it, but only once no changeset is pending, so it publishes the
-  #   version the merged Version Packages pull request set).
-  # When neither holds, both jobs below are skipped; the release job is skipped
+  #   version the merged Version Packages pull request set);
+  # unfinished: npm has the version, but its tag or its GitHub release is missing, because a
+  #   run stopped half-way (→ the release job creates what is missing, under the same
+  #   conditions and the same approval as a publish).
+  # When none holds, both jobs below are skipped; the release job is skipped
   # before its environment, so no approval is requested for a merge that cannot
   # release anything. When it runs, it still waits for an approval from a required reviewer.
-  # When there is a version to publish, the check job also refuses (fails, so the
+  # When there is a version to publish or finish, the check job also refuses (fails, so the
   # release job never runs and no approval is asked) unless the commit being
   # released is the merge of a Version Packages pull request that has the
   # milestone vX.Y.Z and a green latest Release reason run (RELEASING.md, rule 9).
@@ -38,12 +41,15 @@ jobs:
     outputs:
       pending: ${{ steps.decide.outputs.pending }}
       unpublished: ${{ steps.decide.outputs.unpublished }}
+      unfinished: ${{ steps.decide.outputs.unfinished }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: decide
-        name: Anything to version or publish?
+        name: Anything to version, publish or finish?
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           # A changeset whose front matter has no package entry (no non-blank line
           # between its first two "---" lines) bumps nothing: changesets opens no
@@ -84,15 +90,38 @@ jobs:
             echo "::error::$name@$version is not on npm, but $empty empty changeset(s) in .changeset would make changesets/action publish nothing ('All changesets are empty'); re-run the release workflow run of the original Version Packages merge (RELEASING.md, rule 4)"
             exit 1
           fi
+          # A published version without its tag or its GitHub release was left half-way.
+          # Only an empty answer (git) or a 404 (GitHub) means missing; any other failure stops here.
+          missing=()
+          if [ "$published" = yes ]; then
+            if ! refs=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/tags/v$version"); then
+              echo "::error::Could not read the tag v$version from GitHub; re-running this job is the fix"
+              exit 1
+            fi
+            [ -n "$refs" ] || missing+=(tag)
+            if ! gh_out=$(gh api --silent "repos/$GITHUB_REPOSITORY/releases/tags/v$version" 2>&1); then
+              if ! grep -q 'HTTP 404' <<<"$gh_out"; then
+                printf '%s\n' "$gh_out"
+                echo "::error::Could not read the release v$version from GitHub (not a 404); re-running this job is the fix"
+                exit 1
+              fi
+              missing+=(release)
+            fi
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then unfinished=true; else unfinished=false; fi
+          if [ "$unfinished" = true ] && [ "$pending" = true ]; then
+            echo "::warning::$name@$version is on npm but unfinished (missing: ${missing[*]}), and the next release would leave it behind: re-run the release workflow run of its Version Packages merge"
+          fi
           echo "pending=$pending" >> "$GITHUB_OUTPUT"
           echo "unpublished=$unpublished" >> "$GITHUB_OUTPUT"
-          echo "Version Packages pull request needed: $pending; publish needed: $unpublished"
+          echo "unfinished=$unfinished" >> "$GITHUB_OUTPUT"
+          echo "Version Packages pull request needed: $pending; publish needed: $unpublished; left unfinished: $unfinished (missing: ${missing[*]:-nothing})"
       # Only when the release job would run. The Release reason check is not a
       # required check of main and the Version Packages pull request is opened with
       # GITHUB_TOKEN (no run starts), so it could be merged with that check red or
       # never run; publishing refuses in that case instead.
       - name: Merged Version Packages pull request has a milestone and a green Release reason
-        if: ${{ steps.decide.outputs.unpublished == 'true' && steps.decide.outputs.pending == 'false' }}
+        if: ${{ steps.decide.outputs.pending == 'false' && (steps.decide.outputs.unpublished == 'true' || steps.decide.outputs.unfinished == 'true') }}
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
@@ -107,11 +136,11 @@ jobs:
           prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")]')
           count=$(jq length <<<"$prs")
           if [ "$count" -eq 0 ]; then
-            echo "::error::Refusing to publish $version: $SHA is not the merge of a Version Packages pull request (no merged pull request found; a version pushed without a pull request?); $rule4"
+            echo "::error::Refusing to publish or finish $version: $SHA is not the merge of a Version Packages pull request (no merged pull request found; a version pushed without a pull request?); $rule4"
             exit 1
           fi
           if [ "$count" -ne 1 ]; then
-            echo "::error::Refusing to publish $version: $count merged pull requests found for $SHA, expected exactly one Version Packages pull request (RELEASING.md, rule 9)"
+            echo "::error::Refusing to publish or finish $version: $count merged pull requests found for $SHA, expected exactly one Version Packages pull request (RELEASING.md, rule 9)"
             exit 1
           fi
           number=$(jq -r '.[0].number' <<<"$prs")
@@ -119,7 +148,7 @@ jobs:
           head_sha=$(jq -r '.[0].head.sha' <<<"$prs")
           title=$(jq -r '.[0].milestone.title // ""' <<<"$prs")
           if [ "$head_ref" != changeset-release/main ]; then
-            echo "::error::Refusing to publish $version: $SHA is the merge of pull request #$number ($head_ref), not of a Version Packages pull request (changeset-release/main); $rule4"
+            echo "::error::Refusing to publish or finish $version: $SHA is the merge of pull request #$number ($head_ref), not of a Version Packages pull request (changeset-release/main); $rule4"
             exit 1
           fi
           missing=()
@@ -135,7 +164,7 @@ jobs:
           fi
           if [ "${#missing[@]}" -gt 0 ]; then
             joined=$(printf '%s; ' "${missing[@]}")
-            echo "::error::Refusing to publish $version: Version Packages pull request #$number lacks ${joined%; }. Set the milestone or the Release reason line on #$number (that re-runs the check), then re-run this failed workflow run (RELEASING.md, rule 9)"
+            echo "::error::Refusing to publish or finish $version: Version Packages pull request #$number lacks ${joined%; }. Set the milestone or the Release reason line on #$number (that re-runs the check), then re-run this failed workflow run (RELEASING.md, rule 9)"
             exit 1
           fi
           echo "Version Packages pull request #$number: milestone $title, latest Release reason run: $latest"
@@ -203,8 +232,10 @@ jobs:
     # variables → Actions → Variables). Until then the workflow skips cleanly
     # instead of failing on every push. No npm token is stored anywhere.
     # Publishes only a version npm does not have and only when no changeset is
-    # pending, that is, after the Version Packages pull request has merged.
-    if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' && needs.check.outputs.unpublished == 'true' && needs.check.outputs.pending == 'false' }}
+    # pending, that is, after the Version Packages pull request has merged. It also
+    # runs when npm has the version but its tag or its release is missing; then it
+    # publishes nothing and only creates what is missing.
+    if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' && needs.check.outputs.pending == 'false' && (needs.check.outputs.unpublished == 'true' || needs.check.outputs.unfinished == 'true') }}
     # Human gate before publishing: the job pauses until either required reviewer
     # of the environment release (the maintainers in MAINTAINERS.md) approves it
     # in the Actions UI. The trusted publisher on npmjs.com names this environment
@@ -220,14 +251,13 @@ jobs:
     # No pull-requests: write: this job no longer opens or updates the Version
     # Packages PR (version-pr does).
     permissions:
-      contents: write # push the tags, create and edit GitHub releases
+      contents: write # create the tag and the GitHub release
       id-token: write # OIDC: npm trusted publishing and the provenance attestation
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # changesets/action v2 pushes the tags through the GitHub API with its
-          # github-token input, so the checkout no longer needs to leave
-          # credentials in the git config.
+          # The tag and the release are created through the GitHub API, so the
+          # checkout does not need to leave credentials in the git config.
           persist-credentials: false
           # Full history, so changesets can diff against the base branch.
           fetch-depth: 0
@@ -256,6 +286,9 @@ jobs:
           # verified locally: PNPM_CONFIG_PROVENANCE=true surfaces in
           # `pnpm config get provenance`, NPM_CONFIG_PROVENANCE does not.
           publish-script: pnpm changeset publish
+          # Its tags are lightweight; the next step creates the annotated tag and the release.
+          push-git-tags: false
+          create-github-releases: false
         env:
           # No NPM_TOKEN: authentication is npm trusted publishing (OIDC).
           # changesets/action v2 no longer writes an .npmrc from NPM_TOKEN
@@ -264,39 +297,31 @@ jobs:
           PNPM_CONFIG_PROVENANCE: "true"
           # @changesets/changelog-github reads pull request and author data from the API.
           GITHUB_TOKEN: ${{ github.token }}
-      # changesets/action published the release with the version's CHANGELOG.md
-      # section as its body; this step only sets the title.
-      - name: Release notes in the house format
-        if: steps.changesets.outputs.published == 'true'
+      # Creates the annotated tag on the published commit and the release, whose title and body come
+      # from CHANGELOG.md. Not conditional on published: when npm already had the version, it creates
+      # only what a previous run left missing, and only if npm was published from this same commit.
+      - name: Annotated tag and GitHub release
+        id: tag
         env:
           GH_TOKEN: ${{ github.token }}
-          # changesets/action v2 names this output published-packages (v1: publishedPackages).
-          PUBLISHED: ${{ steps.changesets.outputs.published-packages }}
-        run: |
-          version=$(jq -r '.[0].version // empty' <<<"$PUBLISHED")
-          [ -n "$version" ] || { echo "::error::no published version in the changesets output"; exit 1; }
-          title=$(pnpm -s release-notes title "$version")
-          gh release edit "v$version" --title "$title"
+          PUBLISHED: ${{ steps.changesets.outputs.published }}
+        run: pnpm exec tsx scripts/release-tag.ts
       # Creates, moves or deletes nothing: it fails the run when the tag or the release is wrong.
       # The workflow token starts no Release notes run, so this is the check of this release.
       - name: Tag and release notes are right
-        if: steps.changesets.outputs.published == 'true'
+        if: steps.tag.outputs.released == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLISHED: ${{ steps.changesets.outputs.published-packages }}
         run: |
           set -euo pipefail
-          version=$(jq -r '.[0].version // empty' <<<"$PUBLISHED")
-          [ -n "$version" ] || { echo "::error::no published version in the changesets output"; exit 1; }
-          # The action swallows a failed tag push, and GitHub then tags the default branch's tip.
+          version=$(node -p "require('./package.json').version")
           refs=$(git ls-remote origin "refs/tags/v$version" "refs/tags/v$version^{}")
-          count=$(grep -c . <<<"$refs" || true)
-          # Lightweight tag: one line, the commit. Annotated tag: the second line is the commit.
-          case "$count" in
-            1) tagged=$(sed -n 1p <<<"$refs" | cut -f1) ;;
-            2) tagged=$(sed -n 2p <<<"$refs" | cut -f1) ;;
-            *) echo "::error::v$version is not a tag on origin"; exit 1 ;;
-          esac
+          # Only an annotated tag has the ^{} line: the commit it points at.
+          tagged=$(awk -v ref="refs/tags/v$version^{}" '$2 == ref { print $1 }' <<<"$refs")
+          if [ -z "$tagged" ]; then
+            echo "::error::v$version is not an annotated tag on origin"
+            exit 1
+          fi
           if [ "$tagged" != "$GITHUB_SHA" ]; then
             echo "::error::v$version points at $tagged, not at the published commit $GITHUB_SHA"
             exit 1

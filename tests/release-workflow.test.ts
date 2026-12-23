@@ -38,7 +38,7 @@ describe('release workflow contract', () => {
     expect(Object.keys(workflow.jobs)).toEqual(['check', 'version-pr', 'release'])
   })
 
-  it('decides pending and unpublished separately, with read-only permissions', () => {
+  it('decides pending, unpublished and unfinished separately, with read-only permissions', () => {
     expect(check.environment).toBeUndefined()
     expect(check.permissions).toEqual({ contents: 'read', 'pull-requests': 'read', checks: 'read' })
     expect(check.permissions).not.toHaveProperty('id-token')
@@ -47,14 +47,19 @@ describe('release workflow contract', () => {
     expect(check.outputs).toEqual({
       pending: '${{ steps.decide.outputs.pending }}',
       unpublished: '${{ steps.decide.outputs.unpublished }}',
+      unfinished: '${{ steps.decide.outputs.unfinished }}',
     })
+    expect(decide.env).toEqual({ GH_TOKEN: '${{ github.token }}' })
+    expect(decide.run).not.toContain('${{')
   })
 
-  it('refuses, in the check job, to publish without a milestone and a green Release reason', () => {
+  it('refuses, in the check job, to publish or finish without a milestone and a green Release reason', () => {
     const gate = check.steps.find((s) => s.name === 'Merged Version Packages pull request has a milestone and a green Release reason')!
     expect(gate).toBeDefined()
     expect(check.steps.indexOf(gate)).toBeGreaterThan(check.steps.findIndex((s) => s.id === 'decide'))
-    expect(gate.if).toBe("${{ steps.decide.outputs.unpublished == 'true' && steps.decide.outputs.pending == 'false' }}")
+    expect(gate.if).toBe(
+      "${{ steps.decide.outputs.pending == 'false' && (steps.decide.outputs.unpublished == 'true' || steps.decide.outputs.unfinished == 'true') }}",
+    )
     expect(gate.env).toEqual({ GH_TOKEN: '${{ github.token }}', SHA: '${{ github.sha }}' })
     expect(JSON.stringify(check)).not.toContain('secrets.')
     expect(gate.run).not.toContain('${{')
@@ -105,28 +110,30 @@ describe('release workflow contract', () => {
     expect(release.environment).toBe('release')
     expect(release.permissions).toEqual({ contents: 'write', 'id-token': 'write' })
     expect(release.if).toBe(
-      "${{ vars.NPM_PUBLISH_ENABLED == 'true' && needs.check.outputs.unpublished == 'true' && needs.check.outputs.pending == 'false' }}",
+      "${{ vars.NPM_PUBLISH_ENABLED == 'true' && needs.check.outputs.pending == 'false' && (needs.check.outputs.unpublished == 'true' || needs.check.outputs.unfinished == 'true') }}",
     )
     const step = changesets(release)
-    expect(step.with).toEqual({ 'publish-script': 'pnpm changeset publish' })
+    expect(step.with).toEqual({ 'publish-script': 'pnpm changeset publish', 'push-git-tags': false, 'create-github-releases': false })
     expect(step.env).toEqual({ PNPM_CONFIG_PROVENANCE: 'true', GITHUB_TOKEN: '${{ github.token }}' })
     expect(release.steps.some((s) => s.run === 'pnpm build')).toBe(true)
-    expect(release.steps.some((s) => s.name === 'Release notes in the house format')).toBe(true)
+    expect(release.steps.some((s) => s.name === 'Release notes in the house format')).toBe(false)
   })
 
-  it('only sets the title of the release, whose body is the CHANGELOG.md section', () => {
-    const title = release.steps.find((s) => s.name === 'Release notes in the house format')!
-    expect(title.if).toBe("steps.changesets.outputs.published == 'true'")
-    expect(title.run).toContain('title=$(pnpm -s release-notes title "$version")')
-    expect(title.run).toContain('gh release edit "v$version" --title "$title"')
-    expect(title.run).not.toMatch(/--notes|generate-notes/)
+  it('creates the tag and the release right after the publish step, also when this run published nothing', () => {
+    const index = release.steps.findIndex((s) => s.id === 'tag')
+    const step = release.steps[index]!
+    expect(index).toBe(release.steps.indexOf(changesets(release)) + 1)
+    expect(step.if).toBeUndefined()
+    expect(step.env).toEqual({ GH_TOKEN: '${{ github.token }}', PUBLISHED: '${{ steps.changesets.outputs.published }}' })
+    expect(step.run).toBe('pnpm exec tsx scripts/release-tag.ts')
   })
 
-  it('checks the tag and the release after the title, and changes nothing', () => {
+  it('checks the tag and the release after creating them, and changes nothing', () => {
     const index = release.steps.findIndex((s) => s.name === 'Tag and release notes are right')
     const step = release.steps[index]!
-    expect(index).toBe(release.steps.findIndex((s) => s.name === 'Release notes in the house format') + 1)
-    expect(step.if).toBe("steps.changesets.outputs.published == 'true'")
+    expect(index).toBe(release.steps.findIndex((s) => s.id === 'tag') + 1)
+    expect(step.if).toBe("steps.tag.outputs.released == 'true'")
+    expect(step.env).toEqual({ GH_TOKEN: '${{ github.token }}' })
     expect(step.run).toContain('git ls-remote origin "refs/tags/v$version" "refs/tags/v$version^{}"')
     expect(step.run).toContain('[ "$tagged" != "$GITHUB_SHA" ]')
     expect(step.run).toContain('gh release view "v$version" --json name,body > release.json')
@@ -148,7 +155,8 @@ describe('release workflow contract', () => {
 })
 
 // The decide step's shell, run as GitHub runs it (bash -e) on fixtures: a temporary directory
-// with package.json and .changeset, and a fake npm first on PATH, so nothing goes to the network.
+// with package.json and .changeset, and fake npm, git and gh first on PATH, so nothing goes to
+// the network.
 const execFileAsync = promisify(execFile)
 const EMPTY = '---\n---\n\nDocs only.\n'
 const REAL = "---\n'market-data-sanity-checker': patch\n---\n\nFix.\n"
@@ -158,7 +166,18 @@ const NPM: Record<string, string> = {
   network: 'echo "npm error code ECONNRESET" >&2; echo "npm error network aborted" >&2; exit 1',
 }
 
-async function runDecide(files: Record<string, string>, npm: keyof typeof NPM) {
+const GIT = {
+  tag: `echo "${'a'.repeat(40)} refs/tags/v1.2.3"`,
+  missing: 'exit 0',
+  failed: 'echo "fatal: unable to access" >&2; exit 128',
+}
+const GH = {
+  release: 'exit 0',
+  missing: 'echo "gh: Not Found (HTTP 404)" >&2; exit 1',
+  failed: 'echo "gh: Server Error (HTTP 502)" >&2; exit 1',
+}
+
+async function runDecide(files: Record<string, string>, npm: keyof typeof NPM, git: keyof typeof GIT = 'tag', gh: keyof typeof GH = 'release') {
   const dir = await mkdtemp(join(tmpdir(), 'mdsc-release-'))
   try {
     await mkdir(join(dir, '.changeset'))
@@ -167,13 +186,20 @@ async function runDecide(files: Record<string, string>, npm: keyof typeof NPM) {
     await writeFile(join(dir, '.changeset', 'README.md'), '# Changesets\n')
     await writeFile(join(dir, '.changeset', 'config.json'), '{}\n')
     for (const [name, text] of Object.entries(files)) await writeFile(join(dir, '.changeset', name), text)
-    await writeFile(join(dir, 'bin', 'npm'), `#!/bin/sh\n${NPM[npm]}\n`)
-    await chmod(join(dir, 'bin', 'npm'), 0o755)
+    for (const [name, body] of Object.entries({ npm: NPM[npm], git: GIT[git], gh: GH[gh] })) {
+      await writeFile(join(dir, 'bin', name), `#!/bin/sh\necho "${name} $*" >> "${join(dir, 'calls.txt')}"\n${body}\n`)
+      await chmod(join(dir, 'bin', name), 0o755)
+    }
     const script = join(dir, 'decide.sh')
     await writeFile(script, decide.run!)
     const output = join(dir, 'output.txt')
     await writeFile(output, '')
-    const env = { PATH: `${join(dir, 'bin')}:${process.env.PATH ?? ''}`, GITHUB_OUTPUT: output }
+    const env = {
+      PATH: `${join(dir, 'bin')}:${process.env.PATH ?? ''}`,
+      GITHUB_OUTPUT: output,
+      GITHUB_SERVER_URL: 'https://github.com',
+      GITHUB_REPOSITORY: 'pacocartones/market-data-sanity-checker',
+    }
     let code = 0
     let stdout = ''
     try {
@@ -187,7 +213,7 @@ async function runDecide(files: Record<string, string>, npm: keyof typeof NPM) {
     const outputs = Object.fromEntries(
       (await readFile(output, 'utf8')).split('\n').filter(Boolean).map((line) => line.split('=') as [string, string]),
     )
-    return { code, stdout, outputs }
+    return { code, stdout, outputs, calls: (await readFile(join(dir, 'calls.txt'), 'utf8')).trim().split('\n') }
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -197,14 +223,14 @@ describe.skipIf(process.platform === 'win32')('release workflow decide step, on 
   it('ignores an empty changeset alone when the version is on npm', async () => {
     const result = await runDecide({ 'empty.md': EMPTY }, 'success')
     expect(result.code).toBe(0)
-    expect(result.outputs).toEqual({ pending: 'false', unpublished: 'false' })
+    expect(result.outputs).toEqual({ pending: 'false', unpublished: 'false', unfinished: 'false' })
     expect(result.stdout).toContain('pending changesets: 0 (1 ignored as empty)')
   })
 
   it('treats blank lines inside the front matter as empty, as changesets does', async () => {
     const result = await runDecide({ 'blank.md': '---\n\n  \n---\n\nDocs only.\n' }, 'success')
     expect(result.code).toBe(0)
-    expect(result.outputs).toEqual({ pending: 'false', unpublished: 'false' })
+    expect(result.outputs).toEqual({ pending: 'false', unpublished: 'false', unfinished: 'false' })
     expect(result.stdout).toContain('pending changesets: 0 (1 ignored as empty)')
   })
 
@@ -218,7 +244,7 @@ describe.skipIf(process.platform === 'win32')('release workflow decide step, on 
   it('lets a real changeset decide when an empty one sits next to it', async () => {
     const result = await runDecide({ 'empty.md': EMPTY, 'real.md': REAL }, 'E404')
     expect(result.code).toBe(0)
-    expect(result.outputs).toEqual({ pending: 'true', unpublished: 'true' })
+    expect(result.outputs).toEqual({ pending: 'true', unpublished: 'true', unfinished: 'false' })
     expect(result.stdout).not.toContain('::error::')
     expect(result.stdout).toContain('pending changesets: 1 (1 ignored as empty)')
   })
@@ -226,7 +252,7 @@ describe.skipIf(process.platform === 'win32')('release workflow decide step, on 
   it('counts a real changeset as pending', async () => {
     const result = await runDecide({ 'real.md': REAL }, 'success')
     expect(result.code).toBe(0)
-    expect(result.outputs).toEqual({ pending: 'true', unpublished: 'false' })
+    expect(result.outputs).toEqual({ pending: 'true', unpublished: 'false', unfinished: 'false' })
   })
 
   it('fails on a registry or network error instead of treating it as not published', async () => {
@@ -236,24 +262,73 @@ describe.skipIf(process.platform === 'win32')('release workflow decide step, on 
     expect(result.stdout).toContain('::error::Could not read market-data-sanity-checker@1.2.3 from the npm registry')
     expect(result.stdout).toContain('npm error code ECONNRESET')
   })
+
+  it.each([
+    ['the tag', 'missing', 'release', 'tag'],
+    ['the release', 'tag', 'missing', 'release'],
+    ['both', 'missing', 'missing', 'tag release'],
+  ] as const)('reports a published version without %s as unfinished', async (_, git, gh, missing) => {
+    const result = await runDecide({}, 'success', git, gh)
+    expect(result.code).toBe(0)
+    expect(result.outputs).toEqual({ pending: 'false', unpublished: 'false', unfinished: 'true' })
+    expect(result.stdout).toContain(`left unfinished: true (missing: ${missing})`)
+    expect(result.stdout).not.toContain('::warning::')
+    expect(result.calls.slice(1)).toEqual([
+      'git ls-remote https://github.com/pacocartones/market-data-sanity-checker.git refs/tags/v1.2.3',
+      'gh api --silent repos/pacocartones/market-data-sanity-checker/releases/tags/v1.2.3',
+    ])
+  })
+
+  it('does not look for the tag or the release of a version npm does not have', async () => {
+    const result = await runDecide({}, 'E404', 'failed', 'failed')
+    expect(result.code).toBe(0)
+    expect(result.outputs).toEqual({ pending: 'false', unpublished: 'true', unfinished: 'false' })
+    expect(result.calls).toEqual(['npm view market-data-sanity-checker@1.2.3 version'])
+  })
+
+  it('lets an empty changeset pass when the version is only unfinished', async () => {
+    const result = await runDecide({ 'empty.md': EMPTY }, 'success', 'tag', 'missing')
+    expect(result.code).toBe(0)
+    expect(result.outputs).toEqual({ pending: 'false', unpublished: 'false', unfinished: 'true' })
+  })
+
+  it('warns, without failing, when a changeset is pending over an unfinished version', async () => {
+    const result = await runDecide({ 'real.md': REAL }, 'success', 'tag', 'missing')
+    expect(result.code).toBe(0)
+    expect(result.outputs).toEqual({ pending: 'true', unpublished: 'false', unfinished: 'true' })
+    expect(result.stdout.match(/::warning::/g)).toHaveLength(1)
+    expect(result.stdout).toContain('::warning::market-data-sanity-checker@1.2.3 is on npm but unfinished (missing: release)')
+  })
+
+  it.each([
+    ['git', 'failed', 'release', '::error::Could not read the tag v1.2.3'],
+    ['GitHub', 'tag', 'failed', '::error::Could not read the release v1.2.3'],
+  ] as const)('fails when %s cannot be read, instead of calling it missing', async (_, git, gh, message) => {
+    const result = await runDecide({}, 'success', git, gh)
+    expect(result.code).not.toBe(0)
+    expect(result.outputs).toEqual({})
+    expect(result.stdout).toContain(message)
+  })
 })
 
-// The tag step's shell, with a fake git (ls-remote output), gh and pnpm first on PATH.
-async function runTagCheck(lsRemote: string, sha: string) {
+// The tag step's shell, with a fake git (ls-remote output), gh and pnpm first on PATH. Without
+// `lsRemote` it runs the real git, in `cwd`.
+async function runTagCheck(lsRemote: string | undefined, sha: string, version = '1.2.3', cwd?: string) {
   const dir = await mkdtemp(join(tmpdir(), 'mdsc-tag-'))
   try {
     await mkdir(join(dir, 'bin'))
-    await writeFile(join(dir, 'refs.txt'), lsRemote)
-    const fakes = { git: `cat "${join(dir, 'refs.txt')}"`, gh: 'echo \'{"name":"v1.2.3 — x","body":"x"}\'', pnpm: 'echo "pnpm $*"' }
+    await writeFile(join(dir, 'refs.txt'), lsRemote ?? '')
+    await writeFile(join(cwd ?? dir, 'package.json'), JSON.stringify({ version }))
+    const fakes = { ...(lsRemote === undefined ? {} : { git: `cat "${join(dir, 'refs.txt')}"` }), gh: 'echo \'{"name":"v1.2.3 — x","body":"x"}\'', pnpm: 'echo "pnpm $*"' }
     for (const [name, body] of Object.entries(fakes)) {
       await writeFile(join(dir, 'bin', name), `#!/bin/sh\n${body}\n`)
       await chmod(join(dir, 'bin', name), 0o755)
     }
     const step = release.steps.find((s) => s.name === 'Tag and release notes are right')!
     await writeFile(join(dir, 'step.sh'), step.run!)
-    const env = { PATH: `${join(dir, 'bin')}:${process.env.PATH ?? ''}`, GITHUB_SHA: sha, PUBLISHED: '[{"name":"market-data-sanity-checker","version":"1.2.3"}]' }
+    const env = { PATH: `${join(dir, 'bin')}:${process.env.PATH ?? ''}`, GITHUB_SHA: sha }
     try {
-      const { stdout } = await execFileAsync('bash', ['-e', join(dir, 'step.sh')], { cwd: dir, env })
+      const { stdout } = await execFileAsync('bash', ['-e', join(dir, 'step.sh')], { cwd: cwd ?? dir, env })
       return { code: 0, stdout }
     } catch (error) {
       const failed = error as { code?: unknown; stdout?: unknown }
@@ -267,22 +342,45 @@ async function runTagCheck(lsRemote: string, sha: string) {
 
 describe.skipIf(process.platform === 'win32')('release workflow tag step, on fixtures', () => {
   const COMMIT = 'a'.repeat(40), OTHER = 'b'.repeat(40), TAG_OBJECT = 'c'.repeat(40)
-  it('accepts a lightweight tag on the published commit and runs the check', async () => {
-    const result = await runTagCheck(`${COMMIT}\trefs/tags/v1.2.3\n`, COMMIT)
+  it('accepts an annotated tag whose commit is the published one and runs the check', async () => {
+    const result = await runTagCheck(`${TAG_OBJECT}\trefs/tags/v1.2.3\n${COMMIT}\trefs/tags/v1.2.3^{}\n`, COMMIT)
     expect(result.code).toBe(0)
     expect(result.stdout).toContain('pnpm -s release-notes check 1.2.3 release.json')
   })
-  it('accepts an annotated tag whose commit is the published one', async () => {
-    expect((await runTagCheck(`${TAG_OBJECT}\trefs/tags/v1.2.3\n${COMMIT}\trefs/tags/v1.2.3^{}\n`, COMMIT)).code).toBe(0)
-  })
   it.each([
-    ['a lightweight tag on another commit', `${OTHER}\trefs/tags/v1.2.3\n`, 'points at'],
+    ['a lightweight tag on the published commit', `${COMMIT}\trefs/tags/v1.2.3\n`, 'is not an annotated tag on origin'],
     ['an annotated tag on another commit', `${COMMIT}\trefs/tags/v1.2.3\n${OTHER}\trefs/tags/v1.2.3^{}\n`, 'points at'],
-    ['no tag', '', 'is not a tag on origin'],
+    ['no tag', '', 'is not an annotated tag on origin'],
   ])('fails on %s', async (_, refs, message) => {
     const result = await runTagCheck(refs, COMMIT)
     expect(result.code).not.toBe(0)
     expect(result.stdout).toContain(message)
     expect(result.stdout).not.toContain('release-notes check')
+  })
+
+  it('accepts only the annotated tag on the published commit, with the real git', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'mdsc-tag-git-'))
+    try {
+      const work = join(root, 'work')
+      const git = async (...args: string[]) => {
+        const identity = ['user.name=Test', 'user.email=test@example.com', 'commit.gpgsign=false', 'tag.gpgsign=false']
+        return (await execFileAsync('git', [...identity.flatMap((value) => ['-c', value]), ...args], { cwd: root })).stdout.trim()
+      }
+      await git('init', '--quiet', '--bare', 'remote.git')
+      await git('init', '--quiet', 'work')
+      await git('-C', work, 'commit', '--quiet', '--allow-empty', '-m', 'first')
+      await git('-C', work, 'tag', '-a', 'v1.0.2', '-m', 'v1.0.2')
+      await git('-C', work, 'commit', '--quiet', '--allow-empty', '-m', 'second')
+      await git('-C', work, 'tag', '--no-sign', 'v1.0.0')
+      await git('-C', work, 'tag', '-a', 'v1.0.1', '-m', 'v1.0.1')
+      await git('-C', work, 'remote', 'add', 'origin', join(root, 'remote.git'))
+      await git('-C', work, 'push', '--quiet', 'origin', 'v1.0.0', 'v1.0.1', 'v1.0.2')
+      const sha = await git('-C', work, 'rev-parse', 'HEAD')
+      const codes: Record<string, boolean> = {}
+      for (const version of ['1.0.0', '1.0.1', '1.0.2', '1.0.3']) codes[version] = (await runTagCheck(undefined, sha, version, work)).code === 0
+      expect(codes).toEqual({ '1.0.0': false, '1.0.1': true, '1.0.2': false, '1.0.3': false })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })
