@@ -19,7 +19,8 @@ import { normaliseCurrency, SUB_UNIT_PAIRS } from '../currency'
  * finding has no `where.date`. Labels are compared after normalising the vendor
  * spellings `GBp` and `ZAc` (see ../currency.ts). When both labels are present and
  * differ, CLOSE_DIVERGENCE, PRICE_DATE_MISMATCH and the amount branch of
- * DIVIDEND_MISMATCH stand down (`currenciesDiffer`), so this rule reports the unit
+ * DIVIDEND_MISMATCH (unless the two dividends have the same valid explicit
+ * currency) stand down (`currenciesDiffer`), so this rule reports the series unit
  * difference once. A label that `currencySchema` does not accept after that mapping is validated
  * as invalid: it counts as no usable currency and gives one info finding with `invalid` in place
  * of the label, which never reaches the finding.
