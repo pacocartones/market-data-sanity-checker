@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Dividend, MarketDataSet } from '../../src/schema/market-data'
 import type { CompareContext } from '../../src/compare/types'
 import { dividendMismatch } from '../../src/compare/rules/dividend-mismatch'
-import { buildCompareContext } from '../../src/compare/engine'
+import { buildCompareContext, runCompareRules } from '../../src/compare/engine'
 
 function dataset(source: string, dividends: Dividend[]): MarketDataSet {
   return { symbol: 'TEST', source, bars: [], dividends }
@@ -113,5 +113,101 @@ describe('DIVIDEND_MISMATCH', () => {
     const a = dataset('yahoo', [{ exDate: '2024-03-15', amount: 0.5 }])
     const b = dataset('other', [{ exDate: '2024-03-15', amount: 0.506 }])
     expect(dividendMismatch.check(a, b, ctxFor(a, b, { amountTolerancePct: 0.05 }))).toEqual([])
+  })
+})
+
+describe('explicit dividend currencies (#432)', () => {
+  const d = (exDate: string, amount: number, currency?: string): Dividend =>
+    ({ exDate, amount, ...(currency === undefined ? {} : { currency }) })
+  const aDate = '2024-03-15'
+  const bDate = '2024-03-17'
+  function feed(source: string, currency: string | undefined, dividends: Dividend[], close = 100): MarketDataSet {
+    const bars = Array.from({ length: 15 }, (_, i) => ({
+      timestamp: new Date(Date.UTC(2024, 2, i + 1)).toISOString().slice(0, 10),
+      open: close, high: close, low: close, close, volume: 1000,
+    }))
+    return { symbol: 'TEST', source, bars, dividends, ...(currency === undefined ? {} : { currency }) }
+  }
+  const occurrences = (a: MarketDataSet, b: MarketDataSet) => dividendMismatch.check(a, b, ctxFor(a, b))
+  const report = (a: MarketDataSet, b: MarketDataSet) => runCompareRules(a, b).find(f => f.rule === 'DIVIDEND_MISMATCH')
+  const bothOrders = (a: MarketDataSet, b: MarketDataSet) => [[a, b], [b, a]] as const
+
+  it.each([['GBP', 'GBP'], ['GBp', 'GBX'], ['ZAc', 'ZAC']])('compares equal normalised labels %s/%s even when series differ', (labelA, labelB) => {
+    const a = feed('a', 'GBP', [d(aDate, 1, labelA)], 1)
+    const b = feed('b', 'GBX', [d(bDate, 2, labelB)], 100)
+    for (const [x, y] of bothOrders(a, b)) {
+      expect(occurrences(x, y)).toMatchObject([{ severity: 'warning', action: 'flag', evidence: { reason: 'amount_differs' } }])
+      expect(runCompareRules(x, y).map(f => f.rule).sort()).toEqual(['CURRENCY_MISMATCH', 'DIVIDEND_MISMATCH'])
+    }
+    const within = feed('b', 'GBX', [d(bDate, 1.01, labelB)], 100)
+    for (const [x, y] of bothOrders(a, within)) expect(occurrences(x, y)).toEqual([])
+  })
+
+  it.each([[100, 'USD', 'USD'], [1, 'USD', 'USD'], [100, undefined, 'USD'], [100, undefined, undefined]])(
+    'reports informative raw dividend currencies for amount %s, series %s/%s', (amount, seriesA, seriesB) => {
+      const a = feed('a', seriesA, [d(aDate, 1, 'GBP')])
+      const b = feed('b', seriesB, [d(bDate, amount, 'GBX')])
+      for (const [x, y] of bothOrders(a, b)) {
+        const first = x.dividends![0]!
+        const second = y.dividends![0]!
+        const findings = occurrences(x, y)
+        expect(findings).toHaveLength(1)
+        expect(findings[0]).toMatchObject({ severity: 'info', action: 'review', where: { date: first.exDate } })
+        expect(findings[0]!.explanation).not.toContain('%')
+        expect(findings[0]!.evidence).toEqual({ reason: 'currency_differs', exDate: first.exDate,
+          exDate_b: second.exDate, amount_a: first.amount, amount_b: second.amount,
+          currency_a: first.currency, currency_b: second.currency })
+        expect(report(x, y)).toMatchObject({ severity: 'info', action: 'review', occurrences: 1 })
+      }
+    },
+  )
+
+  it('lets CURRENCY_MISMATCH own the known series unit difference', () => {
+    const a = feed('a', 'GBP', [d(aDate, 1, 'GBP')], 1)
+    const b = feed('b', 'GBX', [d(bDate, 100, 'GBX')], 100)
+    for (const [x, y] of bothOrders(a, b)) {
+      expect(occurrences(x, y)).toEqual([])
+      expect(runCompareRules(x, y).map(f => f.rule)).toEqual(['CURRENCY_MISMATCH'])
+    }
+  })
+
+  it.each([[undefined, 'USD'], ['usd', 'USD'], ['USD', undefined], ['USD', 'USDX'], [undefined, undefined], ['usd', 'eur']])(
+    'retains the series fallback for dividend labels %s/%s', (labelA, labelB) => {
+      const a = feed('a', 'GBP', [d(aDate, 1, labelA)], 1)
+      const sameSeries = feed('b', 'GBP', [d(bDate, 2, labelB)], 1)
+      const otherSeries = feed('b', 'GBX', [d(bDate, 2, labelB)], 100)
+      for (const [x, y] of bothOrders(a, sameSeries)) {
+        expect(occurrences(x, y)).toMatchObject([{ severity: 'warning', evidence: { reason: 'amount_differs' } }])
+      }
+      for (const [x, y] of bothOrders(a, otherSeries)) expect(occurrences(x, y)).toEqual([])
+    },
+  )
+
+  it('does not let an earlier currency note hide a later real amount warning in the collapsed report', () => {
+    const a = feed('a', 'USD', [d(aDate, 1, 'GBP'), d('2024-06-15', 1, 'USD')])
+    const b = feed('b', 'USD', [d(bDate, 100, 'GBX'), d('2024-06-15', 2, 'USD')])
+    for (const [x, y] of bothOrders(a, b)) {
+      expect(occurrences(x, y).map(f => f.evidence?.reason)).toEqual(['amount_differs', 'currency_differs'])
+      expect(report(x, y)).toMatchObject({ severity: 'warning', action: 'flag', occurrences: 2, evidence: { reason: 'amount_differs' } })
+    }
+  })
+
+  it('keeps unmatched events before currency notes, including an absence on b’s side of the loop', () => {
+    const a = feed('a', 'USD', [d(aDate, 1, 'GBP'), d('2024-06-15', 1, 'USD')])
+    const b = feed('b', 'USD', [d(bDate, 100, 'GBX'), d('2024-08-15', 2, 'USD')])
+    for (const [x, y] of bothOrders(a, b)) {
+      expect(occurrences(x, y).map(f => f.evidence?.reason)).toEqual(['missing_in_b', 'missing_in_a', 'currency_differs'])
+      expect(report(x, y)).toMatchObject({ severity: 'warning', action: 'flag', occurrences: 3, evidence: { reason: 'missing_in_b' } })
+    }
+    const onlyMatch = feed('a', 'USD', [d(aDate, 1, 'GBP')])
+    expect(occurrences(onlyMatch, b).map(f => f.evidence?.reason)).toEqual(['missing_in_a', 'currency_differs'])
+    expect(report(onlyMatch, b)).toMatchObject({ severity: 'warning', action: 'flag', occurrences: 2, evidence: { reason: 'missing_in_a' } })
+  })
+
+  it('preserves the engine severity override for a currency-only occurrence', () => {
+    const a = feed('a', 'USD', [d(aDate, 1, 'GBP')])
+    const b = feed('b', 'USD', [d(aDate, 1, 'GBX')])
+    expect(runCompareRules(a, b, { rules: { DIVIDEND_MISMATCH: { severity: 'critical' } } }))
+      .toMatchObject([{ rule: 'DIVIDEND_MISMATCH', severity: 'critical', action: 'block', evidence: { reason: 'currency_differs' } }])
   })
 })

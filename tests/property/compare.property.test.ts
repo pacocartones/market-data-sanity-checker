@@ -293,14 +293,15 @@ function assertInvertedRatios(id: string, forward: Finding[], backward: Finding[
 }
 
 /**
- * The `amount_differs` / `ratio_differs` occurrences of DIVIDEND_MISMATCH and
+ * The `amount_differs` / `currency_differs` / `ratio_differs` occurrences of DIVIDEND_MISMATCH and
  * SPLIT_MISMATCH are found once per matched pair, and `exDate` and `where.date`
  * are the a-side event's (the b side's is in `exDate_b` when it differs), so
  * swapping a and b can move `where.date`. The matching is one-to-one and does
  * not depend on the argument order (src/compare/match-corporate-actions.ts), so
- * they are compared as unordered pairs of (value, ex-date) sides, on every pair.
+ * they are compared as unordered pairs of (value, ex-date) sides, with the raw
+ * currency labels also included for `currency_differs`.
  */
-const ONE_SIDED_REASONS = new Set(['amount_differs', 'ratio_differs'])
+const ONE_SIDED_REASONS = new Set(['amount_differs', 'ratio_differs', 'currency_differs'])
 
 /** An occurrence as a canonical string: severity, date, evidence (sorted keys). */
 function key(finding: Finding, evidence: Evidence = finding.evidence ?? {}): string {
@@ -308,11 +309,19 @@ function key(finding: Finding, evidence: Evidence = finding.evidence ?? {}): str
   return JSON.stringify([finding.severity, finding.where?.date ?? null, sorted])
 }
 /**
- * amount_differs / ratio_differs as an unordered pair of (value, ex-date) sides: swapping a and b
+ * Matched-event findings as unordered (value, ex-date[, currency]) sides: swapping a and b
  * swaps the two sides. The a side's date is `exDate`; the b side's is `exDate_b` or, if absent, `exDate`.
  */
 function unorderedKey(finding: Finding): string {
   const e = finding.evidence ?? {}
+  if (e.reason === 'currency_differs') {
+    // Each raw amount, date and currency must stay together when the sides swap.
+    const sides = [
+      JSON.stringify([e.amount_a, e.exDate, e.currency_a]),
+      JSON.stringify([e.amount_b, e.exDate_b ?? e.exDate, e.currency_b]),
+    ].sort()
+    return JSON.stringify([e.reason, finding.severity, sides])
+  }
   const values = e.reason === 'amount_differs' ? [e.amount_a, e.amount_b] : [e.ratio_a, e.ratio_b]
   const sides = [[values[0], e.exDate], [values[1], e.exDate_b ?? e.exDate]] as Array<[number, string]>
   sides.sort(([x, dateX], [y, dateY]) => x - y || String(dateX).localeCompare(String(dateY)))

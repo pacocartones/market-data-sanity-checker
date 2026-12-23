@@ -469,12 +469,12 @@ Rules that compare a dividend amount with prices read it in the unit of the pric
 | `CURRENCY_MISMATCH` | warning / info | The two sources carry different currencies, or one has none; GBX/GBP, ZAC/ZAR and ILA/ILS recognised with their ×100 factor (info when the close ratio is within `scaleTolerance` of the factor and the median gap after rescaling within `residualTolerance`, 0.5%, or one side is unlabelled, or a sub-unit pair shares no date; warning `sub_unit_residual` above it; nothing when one side is unlabelled and the median close gap over at least `minSharedDates` dates is within `residualTolerance`; a label the schema rejects counts as none, shown as `invalid`) |
 | `SERIES_TAIL_TRUNCATED` | warning | One source ends sessions before the other — its most recent bars are missing |
 | `CLOSE_DIVERGENCE` | warning | Systematic close disagreement between two sources |
-| `DIVIDEND_MISMATCH` | warning | Dividend missing or different in the other source |
+| `DIVIDEND_MISMATCH` | warning / info | Dividend missing or amount different in the other source (info for differing valid explicit dividend currencies when no series currency difference is known) |
 | `SPLIT_MISMATCH` | warning | Split missing or with a different ratio in the other source (phantom-crash factory) |
 | `PRICE_DATE_MISMATCH` | info | Specific dates where the sources disagree beyond tolerance |
 | `VOLUME_DIVERGENCE` | info | Systematic volume disagreement (volumes are not cross-comparable) |
 
-When both sources carry a currency and the two differ, `CLOSE_DIVERGENCE`, `PRICE_DATE_MISMATCH` and the different-amount case of `DIVIDEND_MISMATCH` do not report on that pair, and `CURRENCY_MISMATCH` reports it once.
+When both sources carry valid currencies and the two differ after normalisation, `CLOSE_DIVERGENCE` and `PRICE_DATE_MISMATCH` stand down and `CURRENCY_MISMATCH` reports the series difference once. For matched dividends, equal valid explicit currencies take precedence over series labels and amounts are compared with the usual tolerance; differing valid explicit currencies are not compared, and yield an info finding only when no series currency difference is known. Missing or invalid dividend labels keep the series-level fallback; missing events are still reported. No amount is converted or rescaled.
 
 #### Evidence keys of the compare findings
 
@@ -500,11 +500,12 @@ Each compare finding's `evidence` holds only the keys listed for its rule. Dates
 | `shared_dates` | CLOSE_DIVERGENCE | integer: shared dates with positive closes on both sides behind the median | — |
 | `worst_date` | CLOSE_DIVERGENCE | date: the shared date with the largest divergence (also `where.date`) | — |
 | `worst_divergence_pct` | CLOSE_DIVERGENCE | percentage: the divergence on `worst_date` | — |
-| `reason` | DIVIDEND_MISMATCH | string: `missing_in_a`, `missing_in_b` or `amount_differs` | every |
+| `reason` | DIVIDEND_MISMATCH | string: `missing_in_a`, `missing_in_b`, `amount_differs` or `currency_differs` | every |
 | `exDate` | DIVIDEND_MISMATCH | the dividend's `exDate`, the dataset's own text (B's for `missing_in_a`, A's otherwise) | every |
-| `exDate_b` | DIVIDEND_MISMATCH | B's `exDate` text, only when it differs from A's | `amount_differs` |
-| `amount_a` | DIVIDEND_MISMATCH | number: the dividend `amount` in A, as given | `missing_in_b`, `amount_differs` |
-| `amount_b` | DIVIDEND_MISMATCH | number: the dividend `amount` in B, as given | `missing_in_a`, `amount_differs` |
+| `exDate_b` | DIVIDEND_MISMATCH | B's `exDate` text, only when it differs from A's | `amount_differs`, `currency_differs` |
+| `amount_a` | DIVIDEND_MISMATCH | number: the dividend `amount` in A, as given | `missing_in_b`, `amount_differs`, `currency_differs` |
+| `amount_b` | DIVIDEND_MISMATCH | number: the dividend `amount` in B, as given | `missing_in_a`, `amount_differs`, `currency_differs` |
+| `currency_a`, `currency_b` | DIVIDEND_MISMATCH | string: explicit dividend currency labels in A / B, as given | `currency_differs` |
 | `reason` | SPLIT_MISMATCH | string: `missing_in_a`, `missing_in_b` or `ratio_differs` | every |
 | `exDate` | SPLIT_MISMATCH | the split's `exDate`, the dataset's own text (B's for `missing_in_a`, A's otherwise) | every |
 | `exDate_b` | SPLIT_MISMATCH | B's `exDate` text, only when it differs from A's | `ratio_differs` |

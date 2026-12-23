@@ -98,6 +98,11 @@ const PAIRS: Array<{ name: string; a: MarketDataSet; b: MarketDataSet }> = [
     b: dataset('y', { dividends: [dividend('2026-01-06', 0.6)] }),
   },
   {
+    name: 'matched dividends with differing explicit currencies and ex-dates',
+    a: dataset('x', { currency: 'USD', dividends: [{ ...dividend('2026-01-06', 1), currency: 'GBP' }] }),
+    b: dataset('y', { currency: 'USD', dividends: [{ ...dividend('2026-01-08', 100), currency: 'GBX' }] }),
+  },
+  {
     name: 'splits missing on each side and one ratio apart, ex-dates two days apart',
     a: dataset('x', { splits: [split('2026-01-06', 2, 1), split('2026-01-08', 3, 1)] }),
     b: dataset('y', { splits: [split('2026-01-10', 4, 1), split('2026-03-02', 1, 2)] }),

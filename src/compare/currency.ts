@@ -39,9 +39,10 @@ export function normaliseCurrency(currency: unknown): string | undefined {
 /**
  * True when BOTH datasets carry a currency and the two labels differ (after
  * normalisation). CURRENCY_MISMATCH owns such a pair: the price rules
- * (CLOSE_DIVERGENCE, PRICE_DATE_MISMATCH and the amount branch of
- * DIVIDEND_MISMATCH) stand down on it, so one unit difference is reported once.
- * With one label or none, nothing proves the units differ and they run as before;
+ * (CLOSE_DIVERGENCE, PRICE_DATE_MISMATCH) stand down on it, as does the amount
+ * branch of DIVIDEND_MISMATCH unless both dividends have the same valid explicit
+ * currency. A unit difference is reported once.
+ * With one label or none, nothing proves the series units differ;
  * a label the schema does not accept counts as none.
  */
 export function currenciesDiffer(a: MarketDataSet, b: MarketDataSet): boolean {

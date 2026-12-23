@@ -2,7 +2,7 @@ import { actionForSeverity, type Finding } from '../../report/types'
 import type { Dividend } from '../../schema/market-data'
 import type { CompareRule } from '../types'
 import { compareNumbers, compareText, matchCorporateActions } from '../match-corporate-actions'
-import { currenciesDiffer } from '../currency'
+import { currenciesDiffer, normaliseCurrency } from '../currency'
 
 /** The value of a dividend for the matching: its amount. */
 function compareDividendAmounts(x: Dividend, y: Dividend): number {
@@ -20,7 +20,7 @@ function compareDividends(x: Dividend, y: Dividend): number {
 
 /**
  * DIVIDEND_MISMATCH — a dividend present in one source is missing or carries
- * a different amount in the other.
+ * a different amount or explicit currency in the other.
  *
  * Corporate actions are where vendor feeds diverge most silently: yfinance
  * issue #2214 documents the library disagreeing with Yahoo's own website on
@@ -56,10 +56,9 @@ export const dividendMismatch: CompareRule = {
     const dividendsB = b.dividends ?? []
     const { matchOfA, matchOfB } = matchCorporateActions(dividendsA, dividendsB, matchWindowDays, compareDividends, compareDividendAmounts)
 
-    // Two different currency labels: amounts are not comparable, CURRENCY_MISMATCH owns the pair.
-    // Only the amount branch stands down; a dividend missing from one side is unit-free.
-    const compareAmounts = !currenciesDiffer(a, b)
+    const seriesCurrenciesDiffer = currenciesDiffer(a, b)
     const findings: Finding[] = []
+    const currencyFindings: Finding[] = []
 
     // Each matched pair is compared once, here: the matching is one-to-one and
     // the same whichever side is a, so the loop over b only reports absences.
@@ -82,9 +81,45 @@ export const dividendMismatch: CompareRule = {
         })
         continue
       }
+      const currencyA = normaliseCurrency(dividend.currency)
+      const currencyB = normaliseCurrency(match.currency)
+      if (currencyA !== undefined && currencyB !== undefined) {
+        if (currencyA !== currencyB) {
+          // Amounts in different units are not comparable. A known series currency
+          // difference is already reported by CURRENCY_MISMATCH; do not duplicate it.
+          if (!seriesCurrenciesDiffer) {
+            // Different labels establish incomparable units, not an amount discrepancy.
+            currencyFindings.push({
+              rule: 'DIVIDEND_MISMATCH',
+              severity: 'info',
+              action: actionForSeverity('info'),
+              dimension: 'consistency',
+              where: { date: dividend.exDate },
+              explanation:
+                `${a.source} and ${b.source} report a ${a.symbol} dividend around ${dividend.exDate} in different ` +
+                `currencies: ${dividend.amount} ${dividend.currency} vs ${match.amount} ${match.currency}. ` +
+                `The amounts are not comparable; reconcile the currencies against the issuer's notices.`,
+              evidence: {
+                reason: 'currency_differs',
+                exDate: dividend.exDate,
+                ...(match.exDate === dividend.exDate ? {} : { exDate_b: match.exDate }),
+                amount_a: dividend.amount,
+                amount_b: match.amount,
+                currency_a: dividend.currency!,
+                currency_b: match.currency!,
+              },
+            })
+          }
+          continue
+        }
+        // Equal explicit dividend currencies take precedence over series labels.
+      } else if (seriesCurrenciesDiffer) {
+        // With missing or invalid dividend labels keep the previous series fallback.
+        continue
+      }
       const scale = Math.max(Math.abs(dividend.amount), Math.abs(match.amount))
       const divergence = scale === 0 ? 0 : Math.abs(dividend.amount - match.amount) / scale
-      if (compareAmounts && divergence > amountTolerancePct) {
+      if (divergence > amountTolerancePct) {
         findings.push({
           rule: 'DIVIDEND_MISMATCH',
           severity: context.config.severity,
@@ -125,6 +160,8 @@ export const dividendMismatch: CompareRule = {
       })
     }
 
-    return findings
+    // The engine collapses to the first occurrence; do not let an informational
+    // currency note hide an amount or absence finding.
+    return [...findings, ...currencyFindings]
   },
 }
