@@ -19,6 +19,7 @@ Adding a rule? Add its fixture first — the [contract](../CONTRIBUTING.md#the-r
 | Fixture | Real case | Rules it anchors |
 |---|---|---|
 | `mob-st-unadjusted-split.json` | Yahoo logged MOB.ST's 2:1 split but never adjusted prior prices — a phantom −50% "crash" ([yfinance Price Repair](https://ranaroussi.github.io/yfinance/advanced/price_repair.html)) | `SPLIT_NOT_ADJUSTED` |
+| `mob-st-registered-split-not-adjusted.json` | The MOB.ST series above with its 2:1 split in `splits`, as the yfinance page describes it (the split was logged, the prices were not adjusted) (ibid.) | `SPLIT_NOT_ADJUSTED` (warning: without `adjustmentFactor`, correct raw prices look the same) |
 | `berkshire-bad-tick.json` | 3-Jun-2024: a CTA SIP price-band issue triggered halts and BRK.A briefly showed a drop of about 99.9% ([The Stack](https://www.thestack.technology/nyse-glitch-cause/)); the fixture is a one-bar −99.97% drop (185.15) that reverts the next session | `PRICE_SPIKE_INTRADAY`, `RETURN_SPIKE` |
 | `aet-l-currency-scale.json` | Yahoo switches London series between £ and pence **in blocks** inside the same series (AET.L) ([yfinance Price Repair](https://ranaroussi.github.io/yfinance/advanced/price_repair.html), [GBX/GBP](https://forum.portfolio-performance.info/t/stock-prices-in-pence-gbx/14270)) | `CURRENCY_SCALE_SUSPECT` |
 | `ezj-l-gbx-to-gbp-switch.json` | EasyJet (London): permanent mid-series switch from pence to pounds on 22-Apr-2020; published prices, ticker inferred from company name ([yfinance#280](https://github.com/ranaroussi/yfinance/issues/280)) | `CURRENCY_SCALE_SUSPECT`, `SPLIT_NOT_ADJUSTED` |
@@ -57,6 +58,9 @@ Adding a rule? Add its fixture first — the [contract](../CONTRIBUTING.md#the-r
 | `ohlcv-valid.csv` / `ohlcv-missing-columns.csv` | CSV ingestion contract (header aliases, required columns) |
 | `ohlcv-zero-volume-moved.csv` | Runnable example for ZERO_VOLUME_MOVED (intraday price movement with zero volume) |
 | `examples/example-authority.csv` / `examples/example-truncated.csv` | Runnable example for SERIES_TAIL_TRUNCATED (one source truncated early at its tail); synthetic made-up prices, no symbol, not real data for any ticker |
+| `registered-split-missing-from-factor.json` | **Not real data.** The MOB.ST prices with the split registered and `adjustmentFactor` 1 on every bar: neither the price nor the factor applies it. Anchors the critical case of `SPLIT_NOT_ADJUSTED` with a registered split |
+| `registered-split-raw-with-factor.json` | **Not real data.** The same prices with `adjustmentFactor` 0.5 before the split and 1 after: a correct raw series, the negative control (no findings) |
+| `registered-split-ratio-mismatch.json` | **Not real data.** The same −50% jump with a 4:1 split registered. Anchors the `SPLIT_NOT_ADJUSTED` warning for a jump that is not the registered ratio |
 | `bars-array.json` | Bare-array JSON ingestion; also anchors the degraded `CURRENCY_SUSPECT` info case (currency absent) |
 | `petr4-sa-dst-sunday-bar.json` | **Not real data.** A minimal synthetic reproduction of the shape described in yfinance [`fix_Yahoo_dst_issue`](https://github.com/ranaroussi/yfinance/blob/5cae563642b59f49adf6a04a5ad6744f8b0e084d/yfinance/utils.py#L902-L911) ("Yahoo has time off by few hours (e.g. Brazil 23:00 around Jan-2022)"): 24 invented ordinary Monday–Friday bars plus one Sunday-dated bar (`2022-01-09`). No price, volume or date was taken from PETR4.SA; the filename records the case it imitates, not its provenance. Anchors `BAR_ON_WEEKEND` with a golden that isolates it |
 

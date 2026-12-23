@@ -201,6 +201,8 @@ describe('rule actions follow severity on direct check() calls', () => {
       ['CURRENCY_MISMATCH', 'info'],
       ['CURRENCY_MISMATCH', 'warning'],
       ['RETURN_SPIKE', 'info'],
+      ['SPLIT_NOT_ADJUSTED', 'critical'],
+      ['SPLIT_NOT_ADJUSTED', 'warning'],
       ['STALE_PRICE', 'info'],
       ['CURRENCY_SUSPECT', 'info'],
       ['CURRENCY_SUSPECT', 'warning'],

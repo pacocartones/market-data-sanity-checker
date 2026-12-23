@@ -1,0 +1,5 @@
+{
+  "fixture": "registered-split-raw-with-factor.json",
+  "sanity_score": 100,
+  "findings": []
+}

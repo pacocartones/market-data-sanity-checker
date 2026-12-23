@@ -1,9 +1,10 @@
 /**
  * Shared helpers for rules and the engines: the day length in milliseconds,
- * split-ratio matching, severity downgrades and the unknown-param warning.
+ * split-ratio matching (common and registered), severity downgrades and the unknown-param warning.
  */
 
 import { SEVERITY_ORDER, type Severity } from '../report/types'
+import type { Bar, Split } from '../schema/market-data'
 
 /** Milliseconds in one 24-hour day: the unit for day windows in rules and comparisons. */
 export const DAY_MS = 24 * 60 * 60 * 1000
@@ -58,10 +59,79 @@ const SPLIT_RATIO_RETURNS: ReadonlyArray<{ ratio: string; impliedReturn: number 
  * the economics of the match.
  */
 export function matchSplitRatio(actualReturn: number, tolerance: number): string | undefined {
-  return SPLIT_RATIO_RETURNS.find(
-    ({ impliedReturn }) =>
-      Math.abs(actualReturn - impliedReturn) <= tolerance * Math.abs(impliedReturn) * (1 + 1e-9),
-  )?.ratio
+  return SPLIT_RATIO_RETURNS.find(({ impliedReturn }) => isImpliedReturn(actualReturn, impliedReturn, tolerance))
+    ?.ratio
+}
+
+/** The relative band described in matchSplitRatio, for one implied return. */
+function isImpliedReturn(actualReturn: number, impliedReturn: number, tolerance: number): boolean {
+  return Math.abs(actualReturn - impliedReturn) <= tolerance * Math.abs(impliedReturn) * (1 + 1e-9)
+}
+
+/** Default distance, in calendar days, between a jump and a registered split that may be behind it. */
+export const REGISTERED_SPLIT_WINDOW_DAYS = 3
+
+/**
+ * Smallest registered split (5:4, or 4:5 in reverse) recognised by the size of
+ * the jump. A smaller one moves the price less than 20%, which an ordinary
+ * market move on an ADJUSTED series can imitate; vendors also record spin-offs
+ * as splits near 1:1 (see SPLIT_RATIO_IMPROBABLE).
+ */
+const MIN_RECOGNISABLE_RATIO = 1.25
+
+/** Two consecutive bars in date order, read against the splits registered near them. */
+export interface RegisteredSplitJump {
+  before: Bar
+  after: Bar
+  /** Close-to-close return in date order. */
+  jumpReturn: number
+  /** Ratios (new shares per old share) registered near `after`; empty when there is none. */
+  nearbyRatios: number[]
+  /** The nearby ratio that the jump matches, if any. */
+  matchedRatio?: number
+}
+
+/**
+ * Compares the move between two consecutive bars with the splits registered
+ * within `windowDays` of it. Splits with the same ex-date also count multiplied
+ * together: they take effect in one session. The pair is read in date order, so
+ * a newest-first series does not turn a 2:1 split into a 1:2 one.
+ */
+export function readRegisteredSplitJump(
+  previous: Bar,
+  current: Bar,
+  splits: readonly Split[],
+  tolerance: number,
+  windowDays: number,
+): RegisteredSplitJump {
+  const reversed = Date.parse(current.timestamp) < Date.parse(previous.timestamp)
+  const [before, after] = reversed ? [current, previous] : [previous, current]
+  const jumpReturn = after.close / before.close - 1
+  const jumpTime = Date.parse(after.timestamp)
+
+  const nearbyRatios: number[] = []
+  const ratioOfDay = new Map<string, number>()
+  for (const { exDate, numerator, denominator } of splits) {
+    const ratio = numerator / denominator
+    // Comparisons written so that a NaN date or ratio is never "near".
+    if (!(Math.abs(Date.parse(exDate) - jumpTime) <= windowDays * DAY_MS)) continue
+    if (!(ratio > 0 && Number.isFinite(ratio))) continue
+    nearbyRatios.push(ratio)
+    const day = exDate.slice(0, 10)
+    ratioOfDay.set(day, (ratioOfDay.get(day) ?? 1) * ratio)
+  }
+  const matchedRatio = [...nearbyRatios, ...ratioOfDay.values()].find(
+    (ratio) =>
+      (ratio >= MIN_RECOGNISABLE_RATIO || ratio <= 1 / MIN_RECOGNISABLE_RATIO) &&
+      isImpliedReturn(jumpReturn, 1 / ratio - 1, tolerance),
+  )
+  return { before, after, jumpReturn, nearbyRatios, ...(matchedRatio === undefined ? {} : { matchedRatio }) }
+}
+
+/** `2:1`, `1.5:1` or `1:8 (reverse)`, for a ratio given as new shares per old share. */
+export function splitRatioLabel(ratio: number): string {
+  const round = (value: number) => Number(value.toFixed(4))
+  return ratio >= 1 ? `${round(ratio)}:1` : `1:${round(1 / ratio)} (reverse)`
 }
 
 /** (rule id, key) pairs already warned about in this process, so a loop over many datasets warns once. */
