@@ -1,5 +1,82 @@
 # market-data-sanity-checker
 
+## 1.16.0
+
+Released 2026-12-24.
+
+Reports two price errors it used to miss, and gives fewer false findings. **The same data can now give other findings and another score.** A run with `--fail-on warning`, `--fail-on info` or `--min-score` may fail where it passed, and some runs that failed on correct data will pass. The new findings are warnings: without those options they fail nothing, unless your config sets these rules to `critical`.
+
+**New warnings** (scores can go down)
+
+- `PRICE_SPIKE_INTRADAY` in `mdsc check`: a high at least twice, or a low at most half, both the close of that day and the one before. Very volatile stocks can trigger it with real trades.
+- `CLOSE_DIVERGENCE` in `mdsc compare`: 5 or more shared dates in a row that are over 2% apart by a steady ratio, such as a split that only one source applied. A dividend of more than 2% adjusted in only one source can trigger it too.
+
+**Findings that go away or get lighter** (scores go up)
+
+- No longer `critical`, but silent: `SPLIT_NOT_ADJUSTED` on a move of one price step or when a dividend of that day explains it, `OHLC_INCONSISTENT` on rounding noise, and `SYMBOL_MISMATCH` when only one of the two files names its symbol.
+- Now `info`, not `warning`: `SYMBOL_MAPPING_SUSPECT` when the country of the ISIN is not the one of the exchange, and `BAR_MISSING` for gaps of 5 or 6 weekdays around the two long holidays in Shanghai and Shenzhen.
+- `STALE_PRICE`, `ZERO_VOLUME_MOVED`, `EXDATE_MISPLACED`, `DIV_NOT_ADJUSTED` and `RETURN_SPIKE` fire less often on correct data.
+- A run of zero prices gets only `PRICE_NONPOSITIVE` (critical), no longer a second finding from `STALE_PRICE`, and that rule no longer speaks of trading volume when the data has none.
+- Some real errors are now silent too, among them a price frozen with volume 0 for up to 10 sessions, a freeze of only the close, a stock whose volume is always 0, a misplaced ex-date whose drop does not stand out from the usual daily moves, and a wrong file that names no symbol.
+
+**What to do**
+
+- If you use `--fail-on` or `--min-score`, try this version on your usual data before you update the job.
+- To get the two `info` cases back as warnings, set `severity: warning` for those rules in your config. To make the new checks less strict, raise `rangeFactor` (`PRICE_SPIKE_INTRADAY`) or `minRunDates` (`CLOSE_DIVERGENCE`, under `compareRules`).
+
+**Announced for 2.0** (for now only the two new messages below; reports and exit codes stay the same)
+
+- `mdsc compare --providers` will report invalid provider data as `SCHEMA_INVALID` and exit 1. It still compares that data, and now prints a note on stderr.
+- `checkMarketData` and `compareDatasets` will reject a rule id they do not have. They still ignore it, and now warn with the code `MDSC_UNKNOWN_RULE`.
+- `mdsc schema` and the exported report schemas will be v2, and an unexpected error in the CLI will exit 2, not 1.
+- The last 1.x minor will get security fixes for 6 months after 2.0.0.
+
+The rule ids, the command-line options, the meaning of the exit codes and the v1 JSON schemas do not change.
+
+No breaking changes.
+
+### Added
+
+- Report two gross errors that used to pass without a warning. Data that has them now scores lower, and `--fail-on warning` stops on them.
+  
+  - `PRICE_SPIKE_INTRADAY` gives a `warning` when a high is at least twice (`rangeFactor`), or a low at most half, both its close and the previous one: a high 100 times the price, or a low of 0.01 on a stock worth 100. A move of one price step is silent, so a stock worth a few cents is not flagged for it; one whose prices were adjusted for several dividends still can be. On the first bar, or after bars that did not move, only a high from 2.5 times is seen. Very volatile stocks can trigger it with real trades.
+  - `CLOSE_DIVERGENCE` in `mdsc compare` also gives its `warning` when at least 5 shared dates in a row (`minRunDates`) are more than 2% apart (`dateTolerancePct`) by a steady ratio, such as a stretch where only one source applied a split. Closes that differ only by rounding do not count. Until now it stayed silent while more than half of the dates agreed. A dividend of more than 2% adjusted in only one source can trigger it too. `PRICE_DATE_MISMATCH` no longer calls its dates isolated. ([#468](https://github.com/pacocartones/market-data-sanity-checker/pull/468))
+- `checkMarketData` and `compareDatasets` now warn about a rule id they do not have, such as a misspelled one, with a Node.js warning (code `MDSC_UNKNOWN_RULE`), once per function and id. Until now the override was ignored and nothing said so. It is still ignored and the report does not change; 2.0 will reject it, as a config file already does. If you pass the same `rules` object to both functions, split it: each function has its own rules, like `rules` and `compareRules` in a config file. ([#465](https://github.com/pacocartones/market-data-sanity-checker/pull/465))
+- Announce three more changes of 2.0. Nothing changes in the reports or the exit codes of 1.x.
+  
+  - `mdsc compare --providers` will check the data against the dataset schema first, as `--files` does: invalid data will be reported as `SCHEMA_INVALID` and exit 1. When either provider sends such data, stderr now shows `mdsc: note: from 2.0 invalid input to compare is reported as SCHEMA_INVALID and exits 1, like check.` A CI step that passes today with this note will fail on 2.0.
+  - `checkReportSchema`, `compareReportSchema` and `mdsc schema` will give the v2 schemas, where every finding must have `references` and `occurrences`. The v1 files keep shipping, for reports stored by an older version.
+  - An unexpected error in the CLI will exit 2, not 1. ([#463](https://github.com/pacocartones/market-data-sanity-checker/pull/463))
+
+### Fixed
+
+- `mdsc compare` no longer reports a `critical` `SYMBOL_MISMATCH` when only one of the two files names its symbol. The file without one takes the other's, so the report and its findings show that symbol instead of `UNKNOWN`. Two different symbols are still `critical`. A wrong file that names no symbol is no longer blocked for that alone; only its prices, dates or other data can give it away. ([#460](https://github.com/pacocartones/market-data-sanity-checker/pull/460))
+- Stop false findings when a dividend falls on the day of a split and `adjustmentFactor` is right. An 8% dividend with a 4:1 split changes the factor by more than the split alone, so correct prices got a `critical` `SPLIT_NOT_ADJUSTED`; other sizes got a `SPLIT_NOT_ADJUSTED` warning or a `RETURN_SPIKE`. Both rules now take the dividend into account when the factor carries it. With a reverse split registered, `DIV_NOT_ADJUSTED` no longer judges a dividend when the factor before it is 1.25 or more: that factor comes from the split and hides the dividend, right or missing. Below 1.25 (a 4:5 split with a 5% dividend, or a 2:3 with 20%) it can still fire on correct prices. ([#459](https://github.com/pacocartones/market-data-sanity-checker/pull/459))
+- Fewer false findings on correct data; scores of the affected series go up.
+  
+  - `EXDATE_MISPLACED` needs the later drop to stand out from the daily moves of the series: more than 2.5 robust standard deviations (`minDropSigmas`). Prices already adjusted for the dividend, or an ordinary fall, trigger it less often. A misplaced ex-date whose drop is not larger than that is no longer reported, most often when the volatility of the series changes a lot; set `minDropSigmas` to 0 for the previous behaviour.
+  - `SYMBOL_MAPPING_SUSPECT` is `info`, not `warning`, when the country of the ISIN is not the one of the exchange, because every foreign listing looks like that. `--fail-on warning` no longer stops on it. A wrong check digit is still a `warning`.
+  - `BAR_MISSING` is `info`, not `warning`, for a gap of 5 or 6 weekdays in Shanghai or Shenzhen (`.SS`, `.SZ`) around National Day or the Lunar New Year. Longer gaps, and gaps at other dates, are still a `warning`.
+  
+  To get the `info` findings back as warnings, set `severity: warning` for `SYMBOL_MAPPING_SUSPECT` or `BAR_MISSING` in the configuration. ([#467](https://github.com/pacocartones/market-data-sanity-checker/pull/467))
+- Fewer false findings on correct data; scores of the affected series go up.
+  
+  - `SPLIT_NOT_ADJUSTED` (critical) no longer fires on a move of one price tick, such as 0.01 to 0.02, or on a drop that a dividend in the same currency with its ex-date that day explains to within 7.5%. Any other unregistered split on a dividend day is still `critical`. The explanation cites volume as evidence only when it moved the other way.
+  - `RETURN_SPIKE` judges what is left of a move after the dividend of that day, also when the whole drop has the size of a split, and no longer says that no corporate action is registered.
+  - `STALE_PRICE` needs the same high, low and close, not only the same close, for 3 sessions. Cheap stocks look frozen far less often. A price frozen with volume 0 right after a traded session is silent for up to 10 sessions (`maxHaltSessions`), because a trading halt looks the same, and still a `warning` when longer. A freeze that short, or one of only the close, is no longer reported.
+  - `ZERO_VOLUME_MOVED` is silent when a series of 10 bars or more never has volume, as Yahoo gives currencies and indices. It is also silent if a provider loses the volume of a whole stock.
+  - `OHLC_INCONSISTENT` (critical) ignores differences below one part in 10⁹, which adjusting prices leaves behind. ([#464](https://github.com/pacocartones/market-data-sanity-checker/pull/464))
+- `STALE_PRICE` says that trading volume was present only when a bar of the run has volume. Without any, it says so and names the other causes: a halt, or a price that is held fixed, such as a pegged currency. A run of closes at zero is no longer reported here as well, because `PRICE_NONPOSITIVE` (critical) already reports every bar of it: the score of a series with no other frozen run goes up by up to 15 points, such as from 40 to 55. If you turned `PRICE_NONPOSITIVE` off, a run of zeros is now silent. ([#472](https://github.com/pacocartones/market-data-sanity-checker/pull/472))
+
+**Verify**
+
+Releases published from CI carry npm provenance (trusted publishing). To check this one:
+
+```bash
+npm view market-data-sanity-checker@1.16.0 dist.attestations
+npm install market-data-sanity-checker@1.16.0 && npm audit signatures
+```
+
 ## 1.15.0
 
 Released 2026-12-24.
