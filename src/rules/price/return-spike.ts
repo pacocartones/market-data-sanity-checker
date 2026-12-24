@@ -19,7 +19,8 @@ import type { Rule } from '../types'
  *
  * Semantic dedup: returns matching a common split ratio, or the ratio of a
  * split registered near them, are skipped — that is SPLIT_NOT_ADJUSTED's job,
- * and it explains them better.
+ * and it explains them better. With a dividend whose ex-date is that day, the
+ * move left after it must pass the gates below too: the drop it causes is expected.
  *
  * Dual gate: a spike must be BOTH statistically anomalous AND economically
  * large (|return| ≥ minReturnPct). Without the economic gate, every real
@@ -94,7 +95,7 @@ export const returnSpike: Rule = {
       if (Math.abs(observedReturn) < minReturnPct) continue
       const zScore = modifiedZScore(observedReturn, medianReturn, madReturn)
       if (Math.abs(zScore) <= zscoreThreshold) continue
-      const { matchedRatio, nearbyRatios, jumpReturn } = readRegisteredSplitJump(
+      const { matchedRatio, nearbyRatios, jumpReturn, exDividendReturn } = readRegisteredSplitJump(
         previous,
         current,
         data,
@@ -104,6 +105,13 @@ export const returnSpike: Rule = {
       // Near a registered split the ratio is read in date order, as SPLIT_NOT_ADJUSTED does.
       if (matchSplitRatio(nearbyRatios.length > 0 ? jumpReturn : observedReturn, splitTolerance)) continue
       if (matchedRatio !== undefined) continue
+      if (
+        exDividendReturn !== undefined &&
+        (Math.abs(exDividendReturn) < minReturnPct ||
+          Math.abs(modifiedZScore(exDividendReturn, medianReturn, madReturn)) <= zscoreThreshold)
+      ) {
+        continue
+      }
 
       // Anti-cry-wolf tiering: past the gates but below BOTH full-severity
       // caps, the move is an ordinary earnings-scale outlier — degrade it to
@@ -123,7 +131,9 @@ export const returnSpike: Rule = {
           (nearbyRatios.length > 0
             ? `and a ${nearbyRatios.map(splitRatioLabel).join(', ')} split is registered near this date. Part of it ` +
               `may be that split; the rest may be a real `
-            : `with no corporate action registered. It may be a real `) +
+            : exDividendReturn !== undefined
+              ? `that the dividend registered that day does not explain. It may be a real `
+              : `with no corporate action registered. It may be a real `) +
           `market move or a bad tick — verify against a second source before consuming it.` +
           (fullSeverity ? '' : ' (statistically anomalous but within ordinary earnings-move magnitude)'),
         evidence: {

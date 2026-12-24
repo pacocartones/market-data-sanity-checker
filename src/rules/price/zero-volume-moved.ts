@@ -1,6 +1,9 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import type { Rule } from '../types'
 
+/** As many bars as INSUFFICIENT_DATA asks for before a series can be judged. */
+const MIN_BARS_WITHOUT_VOLUME = 10
+
 /**
  * ZERO_VOLUME_MOVED — zero volume but the price moved intraday (high != low).
  *
@@ -11,7 +14,9 @@ import type { Rule } from '../types'
  * corrupt vendor rows, hence the WARNING: verify against the source.
  *
  * Bars without volume, with positive volume, or with non-finite prices are
- * ignored — absence of data is not evidence of contradiction.
+ * ignored — absence of data is not evidence of contradiction. For the same
+ * reason a series of MIN_BARS_WITHOUT_VOLUME bars or more with no positive volume
+ * at all is ignored: currencies and indices have none, and Yahoo prints it as 0.
  */
 export const zeroVolumeMoved: Rule = {
   meta: {
@@ -26,6 +31,8 @@ export const zeroVolumeMoved: Rule = {
 
   check(data, context) {
     const findings: Finding[] = []
+    const hasVolume = data.bars.some((bar) => bar.volume !== undefined && bar.volume > 0)
+    if (!hasVolume && data.bars.length >= MIN_BARS_WITHOUT_VOLUME) return findings
 
     for (const bar of data.bars) {
       if (bar.volume !== 0) continue

@@ -94,6 +94,11 @@ export interface RegisteredSplitJump {
   recognisableRatios: number[]
   /** The recognisable ratio that the jump matches, if any. */
   matchedRatio?: number
+  /**
+   * The return left once the price before is taken ex-dividend, when a dividend has its ex-date on the
+   * day of `after`. Undefined without one, or when its amount is not below that price.
+   */
+  exDividendReturn?: number
 }
 
 /**
@@ -153,6 +158,11 @@ export function readRegisteredSplitJump(
       }
     }
   }
+  const jumpDay = after.timestamp.slice(0, 10)
+  const paid = (data.dividends ?? []).reduce(
+    (sum, { exDate, amount }) => (exDate.slice(0, 10) === jumpDay && amount > 0 ? sum + amount : sum),
+    0,
+  )
   const matchedRatio = recognisableRatios.find((ratio) => isImpliedReturn(jumpReturn, 1 / ratio - 1, tolerance))
   return {
     before,
@@ -161,6 +171,7 @@ export function readRegisteredSplitJump(
     nearbyRatios,
     recognisableRatios,
     ...(matchedRatio === undefined ? {} : { matchedRatio }),
+    ...(paid > 0 && paid < before.close ? { exDividendReturn: after.close / (before.close - paid) - 1 } : {}),
   }
 }
 

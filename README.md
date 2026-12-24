@@ -407,19 +407,19 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 
 | Rule | Severity | What it catches |
 |---|---|---|
-| `SPLIT_NOT_ADJUSTED` ⭐ | critical / warning | Price jump the size of a split (phantom −50% "crashes") with no split registered, or with the split registered but not applied. `warning` when the split is registered and the file has no `adjustmentFactor` (correct raw prices look the same), or when the jump is not the registered ratio |
+| `SPLIT_NOT_ADJUSTED` ⭐ | critical / warning | Price jump the size of a split (phantom −50% "crashes") with no split registered, or with the split registered but not applied. `warning` when the split is registered and the file has no `adjustmentFactor` (correct raw prices look the same), or when the jump is not the registered ratio. Silent on a move of one price tick and on a drop that a dividend registered that day explains |
 | `PRICE_SPIKE_INTRADAY` | critical / warning | Isolated bad ticks: far outside the neighbourhood AND reverted next session (Berkshire 2024). `critical` only for a gross tick (≥ 50% from the median) that fully reverts (next close within 3%); otherwise `warning`, since it may be a real move to check against a second source |
 | `PRICE_NONPOSITIVE` | critical | Zero/negative/NaN prices |
-| `OHLC_INCONSISTENT` | critical | `high < low`, open/close outside [low, high] |
+| `OHLC_INCONSISTENT` | critical | `high < low`, open/close outside [low, high], beyond rounding noise |
 | `VOLUME_NEGATIVE` | critical | Negative or non-finite volume |
 | `TS_DUPLICATED` | critical | Two bars for the same timestamp |
-| `RETURN_SPIKE` | warning / info | Robust statistical outlier returns (modified z-score), deduplicated against splits |
+| `RETURN_SPIKE` | warning / info | Robust statistical outlier returns (modified z-score), deduplicated against splits and the day's registered dividend |
 | `CURRENCY_SCALE_SUSPECT` | warning | Persistent ~100× level shifts — pence/pounds (GBX/GBP) block confusion |
-| `STALE_PRICE` | warning / info | Identical close for 3+ sessions with volume — frozen feed (`info` when the price is frozen with volume 0 for more than 10 sessions) |
+| `STALE_PRICE` | warning / info | Identical high, low and close for 3+ sessions with volume — frozen feed (`info` when the price is frozen with volume 0 for more than 10 sessions) |
 | `BAR_MISSING` | warning | Gaps of a full trading week or more |
 | `BAR_ON_WEEKEND` | info | Daily bar dated on a non-trading weekday (usually a timezone shift). Bars with a time of day are skipped; the rule reads daily, date-only bars |
 | `TS_UNORDERED` | warning | Bars out of chronological order |
-| `ZERO_VOLUME_MOVED` | warning | Zero volume but price moved intraday |
+| `ZERO_VOLUME_MOVED` | warning | Zero volume but price moved intraday. Silent when 10+ bars never have volume (currencies, indices) |
 | `INSUFFICIENT_DATA` | warning / critical | Too few bars to evaluate plausibility — the score reflects absence of evidence (critical when there are no bars) |
 
 ### Corporate actions (9)
@@ -544,7 +544,7 @@ resource planning.
 **Why does Yahoo Finance show −50% crashes that never happened — and does `mdsc` catch them?**
 Those are unadjusted splits: the vendor records the split but doesn't adjust historical
 prices, so a 2:1 split looks like a −50% crash. `SPLIT_NOT_ADJUSTED` (critical) matches the
-jump against plausible split ratios and cross-checks the volume signature. If the split is
+jump against plausible split ratios and cites the volume when it moved the other way. If the split is
 registered in your file and the price still jumps, it is a warning, because correct raw prices look
 the same; it stays critical when `adjustmentFactor` ignores the split, and is silent when the
 factor carries it. The compare rule `SPLIT_MISMATCH` catches sources that disagree on the split itself.

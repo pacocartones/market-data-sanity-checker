@@ -169,6 +169,15 @@ describe('ZERO_VOLUME_MOVED', () => {
     ).toEqual([])
   })
 
+  it('stays silent on 10 bars or more that never have volume (currencies, indices), not on fewer', () => {
+    const zeroVolume = (n: number) =>
+      Array.from({ length: n }, (_, i) => bar(`2024-01-${String(i + 1).padStart(2, '0')}`, { volume: 0 }))
+    expect(zeroVolumeMoved.check(dataset(zeroVolume(10)), ctx)).toEqual([])
+    expect(zeroVolumeMoved.check(dataset(zeroVolume(9)), ctx)).toHaveLength(9)
+    // One traded bar shows that the feed does carry volume.
+    expect(zeroVolumeMoved.check(dataset([...zeroVolume(10), bar('2024-01-11', { volume: 5 })]), ctx)).toHaveLength(10)
+  })
+
   it('stays silent on degenerate datasets', () => {
     expect(zeroVolumeMoved.check(dataset([]), ctx)).toEqual([])
   })
