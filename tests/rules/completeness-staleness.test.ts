@@ -303,10 +303,15 @@ describe('STALE_PRICE', () => {
     expect(stalePrice.check(data, ctx)).toEqual([])
   })
 
-  it('does NOT fire on a halt that repeats the close of the last traded session', () => {
-    const data = makeDataSet([{ timestamp: '2026-07-17', close: 1520.5, volume: 1000 }, ...zeroVolumeRun(8)])
+  it.each([
+    [10, []],
+    [11, ['warning']],
+    [40, ['warning']],
+  ])('COPEC.SN shape: a traded session, then its close flat with volume 0 for %d sessions', (sessions, severities) => {
+    // incidents/santiago-daily-bars-frozen-at-pre-migration-close.md: 40 sessions after 2026-07-17.
+    const data = makeDataSet([{ timestamp: '2026-07-17', close: 1520.5, volume: 1_212_695 }, ...zeroVolumeRun(sessions)])
     for (const bar of data.bars.slice(1)) bar.high = bar.low = bar.close
-    expect(stalePrice.check(data, ctx)).toEqual([])
+    expect(stalePrice.check(data, ctx).map((finding) => finding.severity)).toEqual(severities)
   })
 
   it('returns [] on degenerate datasets and never throws on NaN closes', () => {

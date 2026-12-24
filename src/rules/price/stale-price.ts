@@ -10,12 +10,11 @@ const samePrices = (a: Bar, b: Bar): boolean => a.close === b.close && a.high ==
  * The exact same high, low and close repeated for several consecutive sessions
  * while volume keeps printing is the signature of a stale or frozen feed, not a
  * flat market. The close alone is not enough: a cheap stock with a coarse tick
- * often closes at the same price while its range moves. The last session before a
- * halt has a range of its own too, so it does not join the halted run. A run
- * where every bar has volume 0 is excused — that pattern matches a legitimate
- * trading halt, not a stuck feed — while absent volume data cannot prove a halt,
- * so it still counts as suspicious. NaN prices never compare equal, so they break
- * runs instead of extending them.
+ * often closes at the same price while its range moves. A run where every bar has
+ * volume 0 is excused — that pattern matches a legitimate trading halt, not a stuck
+ * feed — while absent volume data cannot prove a halt, so it still counts as
+ * suspicious. NaN prices never compare equal, so they break runs instead of
+ * extending them.
  *
  * The halt excuse has a limit. A zero-volume run longer than maxHaltSessions is
  * reported at `info` (review, don't block): a frozen feed can print volume 0 every
@@ -23,7 +22,10 @@ const samePrices = (a: Bar, b: Bar): boolean => a.close === b.close && a.high ==
  * close for weeks. The default of 10 sessions is the longest summary trading
  * suspension the SEC may order on its own (Exchange Act §12(k)(1)(A), "not
  * exceeding 10 business days"). Exchanges can suspend longer, which is why
- * this case is `info`, not a warning (issue #59).
+ * this case is `info`, not a warning (issue #59). It keeps the configured severity
+ * when the series shows the session before the run trading at that same close: that is
+ * the shape of the Santiago freeze (incidents/santiago-daily-bars-frozen-at-pre-migration-close.md).
+ * Up to maxHaltSessions, that freeze and a halt look the same, and neither is reported.
  */
 export const stalePrice: Rule = {
   meta: {
@@ -83,10 +85,16 @@ export const stalePrice: Rule = {
           },
         })
       } else if (!traded && sessions > maxHaltSessions && sessions >= consecutiveSessions) {
+        const lastTraded = bars[runStart - 1]
+        const frozenAtLastTrade =
+          lastTraded !== undefined &&
+          lastTraded.close === first.close &&
+          (lastTraded.volume === undefined || lastTraded.volume > 0)
+        const severity = frozenAtLastTrade ? context.config.severity : 'info'
         findings.push({
           rule: 'STALE_PRICE',
-          severity: 'info',
-          action: actionForSeverity('info'),
+          severity,
+          action: actionForSeverity(severity),
           dimension: 'timeliness',
           where: { date: last.timestamp },
           explanation:

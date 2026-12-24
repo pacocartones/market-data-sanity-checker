@@ -94,11 +94,24 @@ export interface RegisteredSplitJump {
   recognisableRatios: number[]
   /** The recognisable ratio that the jump matches, if any. */
   matchedRatio?: number
+  /** Whether a dividend has its ex-date on the day of `after`. */
+  dividendThatDay: boolean
   /**
-   * The return left once the price before is taken ex-dividend, when a dividend has its ex-date on the
-   * day of `after`. Undefined without one, or when its amount is not below that price.
+   * The return left once the price before is taken ex-dividend. Undefined without a dividend that day,
+   * when its currency is not the series' one, or when its amount is not below that price.
    */
   exDividendReturn?: number
+}
+
+/**
+ * Largest move left after the dividend of the day for the dividend to explain a split-sized drop. Real
+ * special dividends of 30% to 50% stay below it at 1% to 5% daily volatility; a wider band only hides more splits.
+ */
+const MAX_UNEXPLAINED_RETURN = 0.075
+
+/** Whether the dividend of the day accounts for a drop that has the size of a split. */
+export function dividendExplainsJump({ exDividendReturn }: RegisteredSplitJump): boolean {
+  return exDividendReturn !== undefined && Math.abs(exDividendReturn) < MAX_UNEXPLAINED_RETURN
 }
 
 /**
@@ -113,7 +126,7 @@ export interface RegisteredSplitJump {
 export function readRegisteredSplitJump(
   previous: Bar,
   current: Bar,
-  data: Pick<MarketDataSet, 'splits' | 'dividends'>,
+  data: Pick<MarketDataSet, 'splits' | 'dividends' | 'currency'>,
   tolerance: number,
   windowDays: number,
 ): RegisteredSplitJump {
@@ -159,10 +172,11 @@ export function readRegisteredSplitJump(
     }
   }
   const jumpDay = after.timestamp.slice(0, 10)
-  const paid = (data.dividends ?? []).reduce(
-    (sum, { exDate, amount }) => (exDate.slice(0, 10) === jumpDay && amount > 0 ? sum + amount : sum),
-    0,
+  const paidThatDay = (data.dividends ?? []).filter(({ exDate, amount }) => exDate.slice(0, 10) === jumpDay && amount > 0)
+  const comparable = paidThatDay.every(
+    ({ currency }) => currency === undefined || data.currency === undefined || currency === data.currency,
   )
+  const paid = comparable ? paidThatDay.reduce((sum, { amount }) => sum + amount, 0) : 0
   const matchedRatio = recognisableRatios.find((ratio) => isImpliedReturn(jumpReturn, 1 / ratio - 1, tolerance))
   return {
     before,
@@ -170,6 +184,7 @@ export function readRegisteredSplitJump(
     jumpReturn,
     nearbyRatios,
     recognisableRatios,
+    dividendThatDay: paidThatDay.length > 0,
     ...(matchedRatio === undefined ? {} : { matchedRatio }),
     ...(paid > 0 && paid < before.close ? { exDividendReturn: after.close / (before.close - paid) - 1 } : {}),
   }

@@ -117,8 +117,25 @@ describe('SPLIT_NOT_ADJUSTED — jumps with a simpler explanation', () => {
     ['4:1 with an 8% dividend', 23, 8],
     ['2:1 with a 1% dividend', 49.5, 1],
     ['2:1 with a dividend recorded above the price', 50, 200],
+    ['3:2 with a 17% dividend already in the prices', 66.67, 17],
   ])('still fires on an unregistered split on a dividend day: %s', (_, close, dividend) => {
     expect(check([100, 100, close, close], dividend).map((finding) => finding.severity)).toEqual(['critical'])
+  })
+
+  it('does not use a dividend declared in another currency', () => {
+    const data = seriesFromCloses([100, 100, 50, 50])
+    const verdict = (currency: string) =>
+      splitNotAdjusted.check(
+        { ...data, currency: 'USD', dividends: [{ exDate: data.bars[2]!.timestamp, amount: 49, currency }] },
+        directCtx,
+      )
+    expect(verdict('JPY')).toHaveLength(1)
+    expect(verdict('USD')).toEqual([])
+  })
+
+  it('leaves a missing close to PRICE_NONPOSITIVE instead of throwing', () => {
+    const data = seriesFromCloses([100, 100, null as unknown as number, 100])
+    expect(runRules(data).map((finding) => finding.rule)).toContain('PRICE_NONPOSITIVE')
   })
 
   it('cites the volume only when it moved the other way', () => {

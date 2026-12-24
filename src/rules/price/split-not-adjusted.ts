@@ -1,9 +1,9 @@
 import { actionForSeverity, type Finding, type Severity } from '../../report/types'
 import type { Bar } from '../../schema/market-data'
 import {
+  dividendExplainsJump,
   downgradeSeverity,
   matchSplitRatio,
-  MIN_RECOGNISABLE_RATIO,
   readRegisteredSplitJump,
   type RegisteredSplitJump,
   REGISTERED_SPLIT_WINDOW_DAYS,
@@ -20,7 +20,7 @@ const SUPPORTING_VOLUME_RATIO = 1.5
  */
 function priceTick(bars: readonly Bar[]): number {
   const decimals = bars.map(({ close }) => {
-    const [mantissa = '', exponent = '0'] = String(Number(close.toPrecision(7))).split('e')
+    const [mantissa = '', exponent = '0'] = String(Number(Number(close).toPrecision(7))).split('e')
     return (mantissa.split('.')[1] ?? '').length - Number(exponent)
   })
   return 10 ** -decimals.reduce((most, count) => Math.max(most, count), 0)
@@ -41,8 +41,8 @@ function priceTick(bars: readonly Bar[]): number {
  *
  * Two jumps have a simpler explanation than a split nobody registered:
  *   - a move of one price tick (0.01 to 0.02 is +100%), the smallest a price can make;
- *   - a dividend with its ex-date that day. A split on the same day still shows: it
- *     leaves the price a whole ratio away from the ex-dividend one.
+ *   - a dividend with its ex-date that day that leaves less than 7.5% unexplained
+ *     (dividendExplainsJump). RETURN_SPIKE then judges what is left.
  *
  * A registered split does not excuse the jump by itself: recording the split
  * and leaving the prices as they were is exactly what MOB.ST looked like. With
@@ -111,10 +111,7 @@ export const splitNotAdjusted: Rule = {
       if (!ratio) continue
       // Half a tick of slack for binary rounding.
       if (Math.abs(current.close - previous.close) < 1.5 * tick) continue
-      if (jump.exDividendReturn !== undefined) {
-        const remaining = 1 + jump.exDividendReturn
-        if (remaining < MIN_RECOGNISABLE_RATIO && remaining > 1 / MIN_RECOGNISABLE_RATIO) continue
-      }
+      if (dividendExplainsJump(jump)) continue
 
       const volumeRatio =
         previous.volume && current.volume && previous.volume > 0

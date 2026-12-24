@@ -407,15 +407,15 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 
 | Rule | Severity | What it catches |
 |---|---|---|
-| `SPLIT_NOT_ADJUSTED` ⭐ | critical / warning | Price jump the size of a split (phantom −50% "crashes") with no split registered, or with the split registered but not applied. `warning` when the split is registered and the file has no `adjustmentFactor` (correct raw prices look the same), or when the jump is not the registered ratio. Silent on a move of one price tick and on a drop that a dividend registered that day explains |
+| `SPLIT_NOT_ADJUSTED` ⭐ | critical / warning | Price jump the size of a split (phantom −50% "crashes") with no split registered, or with the split registered but not applied. `warning` when the split is registered and the file has no `adjustmentFactor` (correct raw prices look the same), or when the jump is not the registered ratio. Silent on a move of one price tick and on a drop that a dividend registered that day explains to within 7.5% |
 | `PRICE_SPIKE_INTRADAY` | critical / warning | Isolated bad ticks: far outside the neighbourhood AND reverted next session (Berkshire 2024). `critical` only for a gross tick (≥ 50% from the median) that fully reverts (next close within 3%); otherwise `warning`, since it may be a real move to check against a second source |
 | `PRICE_NONPOSITIVE` | critical | Zero/negative/NaN prices |
 | `OHLC_INCONSISTENT` | critical | `high < low`, open/close outside [low, high], beyond rounding noise |
 | `VOLUME_NEGATIVE` | critical | Negative or non-finite volume |
 | `TS_DUPLICATED` | critical | Two bars for the same timestamp |
-| `RETURN_SPIKE` | warning / info | Robust statistical outlier returns (modified z-score), deduplicated against splits and the day's registered dividend |
+| `RETURN_SPIKE` | warning / info | Robust statistical outlier returns (modified z-score), deduplicated against splits. With a dividend registered that day, it judges only the move left after it |
 | `CURRENCY_SCALE_SUSPECT` | warning | Persistent ~100× level shifts — pence/pounds (GBX/GBP) block confusion |
-| `STALE_PRICE` | warning / info | Identical high, low and close for 3+ sessions with volume — frozen feed (`info` when the price is frozen with volume 0 for more than 10 sessions) |
+| `STALE_PRICE` | warning / info | Identical high, low and close for 3+ sessions with volume — frozen feed. With volume 0 it may be a halt: silent up to 10 sessions; longer is a `warning` right after a traded session with the same close, `info` otherwise |
 | `BAR_MISSING` | warning | Gaps of a full trading week or more |
 | `BAR_ON_WEEKEND` | info | Daily bar dated on a non-trading weekday (usually a timezone shift). Bars with a time of day are skipped; the rule reads daily, date-only bars |
 | `TS_UNORDERED` | warning | Bars out of chronological order |

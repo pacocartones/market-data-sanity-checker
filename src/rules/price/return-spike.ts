@@ -1,5 +1,6 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import {
+  dividendExplainsJump,
   downgradeSeverity,
   matchSplitRatio,
   readRegisteredSplitJump,
@@ -19,8 +20,9 @@ import type { Rule } from '../types'
  *
  * Semantic dedup: returns matching a common split ratio, or the ratio of a
  * split registered near them, are skipped — that is SPLIT_NOT_ADJUSTED's job,
- * and it explains them better. With a dividend whose ex-date is that day, the
- * move left after it must pass the gates below too: the drop it causes is expected.
+ * and it explains them better. With a dividend whose ex-date is that day, only the
+ * move it leaves unexplained is judged, also when the whole drop has the size of a
+ * split and SPLIT_NOT_ADJUSTED leaves it to the dividend.
  *
  * Dual gate: a spike must be BOTH statistically anomalous AND economically
  * large (|return| ≥ minReturnPct). Without the economic gate, every real
@@ -93,31 +95,32 @@ export const returnSpike: Rule = {
 
       const observedReturn = current.close / previous.close - 1
       if (Math.abs(observedReturn) < minReturnPct) continue
-      const zScore = modifiedZScore(observedReturn, medianReturn, madReturn)
-      if (Math.abs(zScore) <= zscoreThreshold) continue
-      const { matchedRatio, nearbyRatios, jumpReturn, exDividendReturn } = readRegisteredSplitJump(
+      if (Math.abs(modifiedZScore(observedReturn, medianReturn, madReturn)) <= zscoreThreshold) continue
+      const jump = readRegisteredSplitJump(
         previous,
         current,
         data,
         splitTolerance,
         REGISTERED_SPLIT_WINDOW_DAYS,
       )
+      const { matchedRatio, nearbyRatios, jumpReturn, exDividendReturn, dividendThatDay } = jump
       // Near a registered split the ratio is read in date order, as SPLIT_NOT_ADJUSTED does.
-      if (matchSplitRatio(nearbyRatios.length > 0 ? jumpReturn : observedReturn, splitTolerance)) continue
+      const splitSized = matchSplitRatio(nearbyRatios.length > 0 ? jumpReturn : observedReturn, splitTolerance)
+      if (splitSized && !(nearbyRatios.length === 0 && dividendExplainsJump(jump))) continue
       if (matchedRatio !== undefined) continue
-      if (
-        exDividendReturn !== undefined &&
-        (Math.abs(exDividendReturn) < minReturnPct ||
-          Math.abs(modifiedZScore(exDividendReturn, medianReturn, madReturn)) <= zscoreThreshold)
-      ) {
-        continue
-      }
+      // The smaller of the two: on adjusted prices the dividend is not in the move, and must not add to it.
+      const judgedReturn =
+        exDividendReturn !== undefined && Math.abs(exDividendReturn) < Math.abs(observedReturn)
+          ? exDividendReturn
+          : observedReturn
+      const zScore = modifiedZScore(judgedReturn, medianReturn, madReturn)
+      if (Math.abs(judgedReturn) < minReturnPct || Math.abs(zScore) <= zscoreThreshold) continue
 
       // Anti-cry-wolf tiering: past the gates but below BOTH full-severity
       // caps, the move is an ordinary earnings-scale outlier — degrade it to
       // 'info' so a warning keeps meaning "stop and look" (see rule JSDoc).
       const fullSeverity =
-        Math.abs(zScore) >= fullSeverityZscore || Math.abs(observedReturn) >= fullSeverityReturnPct
+        Math.abs(zScore) >= fullSeverityZscore || Math.abs(judgedReturn) >= fullSeverityReturnPct
       const severity = fullSeverity ? context.config.severity : downgradeSeverity(context.config.severity, 'info')
       findings.push({
         rule: 'RETURN_SPIKE',
@@ -126,12 +129,16 @@ export const returnSpike: Rule = {
         dimension: 'accuracy',
         where: { date: current.timestamp },
         explanation:
-          `Daily return of ${(observedReturn * 100).toFixed(1)}% is a statistical outlier (modified z-score ` +
+          `Daily return of ${(observedReturn * 100).toFixed(1)}%` +
+          (judgedReturn === observedReturn
+            ? ''
+            : `, ${(judgedReturn * 100).toFixed(1)}% after the dividend of that day,`) +
+          ` is a statistical outlier (modified z-score ` +
           `${zScore.toFixed(1)}, threshold ${zscoreThreshold}) ` +
           (nearbyRatios.length > 0
             ? `and a ${nearbyRatios.map(splitRatioLabel).join(', ')} split is registered near this date. Part of it ` +
               `may be that split; the rest may be a real `
-            : exDividendReturn !== undefined
+            : dividendThatDay
               ? `that the dividend registered that day does not explain. It may be a real `
               : `with no corporate action registered. It may be a real `) +
           `market move or a bad tick — verify against a second source before consuming it.` +
