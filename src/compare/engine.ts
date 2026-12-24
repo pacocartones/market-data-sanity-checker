@@ -3,7 +3,7 @@ import type { Finding, Severity } from '../report/types'
 import { ACTION_FOR_SEVERITY, SEVERITY_ORDER } from '../report/types'
 import type { CompareConfig, CompareContext, CompareRule } from './types'
 import { compareRegistry } from './registry'
-import { warnUnknownParams } from '../rules/helpers'
+import { warnUnknownParams, warnUnknownRules } from '../rules/helpers'
 import { UNKNOWN_SYMBOL } from '../report/envelope'
 
 /**
@@ -83,6 +83,7 @@ export function shareSymbol(a: MarketDataSet, b: MarketDataSet): [MarketDataSet,
 }
 
 export function runCompareRules(left: MarketDataSet, right: MarketDataSet, config: CompareConfig = {}): Finding[] {
+  warnUnknownRules(config.rules, compareRegistry)
   const [a, b] = shareSymbol(left, right)
   const alignment = buildCompareContext(a, b)
   const findings: Finding[] = []

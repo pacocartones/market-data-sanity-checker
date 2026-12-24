@@ -75,7 +75,7 @@ describe('release workflow contract', () => {
 
   it('counts only changesets that bump a package and fails when only empty ones block a publish', () => {
     const run = decide.run!
-    expect(run).toContain("find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' -print0")
+    expect(run).toContain("find \"${dirs[@]}\" -maxdepth 1 -name '*.md' ! -name 'README.md' -print0")
     expect(run).toContain('END { exit !(n == 2 && !entry) }')
     expect(run).toContain('pending changesets: $changesets ($empty ignored as empty)')
     expect(run).toContain('if [ "$pending" = false ] && [ "$unpublished" = true ] && [ "$empty" -gt 0 ]; then')
@@ -180,7 +180,7 @@ const GH = {
 async function runDecide(files: Record<string, string>, npm: keyof typeof NPM, git: keyof typeof GIT = 'tag', gh: keyof typeof GH = 'release') {
   const dir = await mkdtemp(join(tmpdir(), 'mdsc-release-'))
   try {
-    await mkdir(join(dir, '.changeset'))
+    await mkdir(join(dir, '.changeset', 'pre'), { recursive: true })
     await mkdir(join(dir, 'bin'))
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'market-data-sanity-checker', version: '1.2.3' }))
     await writeFile(join(dir, '.changeset', 'README.md'), '# Changesets\n')
@@ -253,6 +253,16 @@ describe.skipIf(process.platform === 'win32')('release workflow decide step, on 
     const result = await runDecide({ 'real.md': REAL }, 'success')
     expect(result.code).toBe(0)
     expect(result.outputs).toEqual({ pending: 'true', unpublished: 'false', unfinished: 'false' })
+  })
+
+  it.each([
+    ['pre', { pending: 'false', unpublished: 'true', unfinished: 'false' }],
+    ['exit', { pending: 'true', unpublished: 'true', unfinished: 'false' }],
+  ])('counts the changesets an rc shipped only after pre exit (mode %s)', async (mode, outputs) => {
+    const files = { 'pre.json': JSON.stringify({ mode, tag: 'rc' }, null, 2), 'pre/real.md': REAL }
+    const result = await runDecide(files, 'E404')
+    expect(result.code).toBe(0)
+    expect(result.outputs).toEqual(outputs)
   })
 
   it('fails on a registry or network error instead of treating it as not published', async () => {

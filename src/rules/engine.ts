@@ -3,7 +3,7 @@ import type { Finding, Severity } from '../report/types'
 import { ACTION_FOR_SEVERITY, SEVERITY_ORDER } from '../report/types'
 import { simpleReturns, mad, median } from './stats'
 import { registry } from './registry'
-import { warnUnknownParams } from './helpers'
+import { warnUnknownParams, warnUnknownRules } from './helpers'
 import { divDuplicated } from './corporate/div-duplicated'
 import { summarizeDuplicateDividends } from './corporate/div-duplicated-summary'
 import type { CheckerConfig, DataProfile, Rule, RuleContext } from './types'
@@ -76,6 +76,7 @@ function collapse(rule: Rule, occurrences: Finding[], forcedSeverity?: Severity)
  * and diffable reports.
  */
 export function runRules(data: MarketDataSet, config: CheckerConfig = {}): Finding[] {
+  warnUnknownRules(config.rules, registry)
   const profile = buildDataProfile(data)
   const findings: Finding[] = []
 
