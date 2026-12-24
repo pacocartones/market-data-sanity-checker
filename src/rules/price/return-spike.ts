@@ -11,6 +11,18 @@ import { modifiedZScore } from '../stats'
 import type { Rule } from '../types'
 
 /**
+ * A move this large stays at full severity even when it is not undone. It is the drop of an
+ * unadjusted 5:4 split (MIN_RECOGNISABLE_RATIO), which SPLIT_NOT_ADJUSTED does not look for.
+ */
+const LARGE_MOVE_PCT = 0.2
+
+/** A move is undone when the close after it keeps less than this share of it. */
+const UNDONE_SHARE = 0.25
+
+const isUndone = (start: number, moved: number, end: number): boolean =>
+  Math.abs(end / start - 1) < UNDONE_SHARE * Math.abs(moved / start - 1)
+
+/**
  * RETURN_SPIKE — statistical outlier detection on daily returns.
  *
  * Modified z-score (Iglewicz & Hoaglin): |M| > 3.5 flags returns no robust
@@ -39,6 +51,16 @@ import type { Rule } from '../types'
  * anomalous, but within ordinary earnings-move magnitude and not worth a
  * warning. The engine preserves this deliberate severity unless the user
  * overrides the rule's severity.
+ *
+ * Past the caps, a move that stays is far more often real than wrong, so it is
+ * also 'info' unless one of these holds:
+ *   - the next bar undoes it: its close is back within a quarter of the move
+ *     (UNDONE_SHARE) of the price before it, less that day's dividend. The way
+ *     back counts too, since at times only that leg passes the caps;
+ *   - it is 20% or more (LARGE_MOVE_PCT);
+ *   - it touches the latest bar, which has no next close to compare with.
+ * The cost: two wrong closes in a row, and a wrong level of under 20% that stays,
+ * are only 'info'.
  */
 
 export const returnSpike: Rule = {
@@ -87,6 +109,10 @@ export const returnSpike: Rule = {
     if (returns.length < minReturns) return []
 
     const findings: Finding[] = []
+    const latestTime = data.bars.reduce((latest, { timestamp }) => {
+      const time = Date.parse(timestamp)
+      return time > latest ? time : latest
+    }, -Infinity)
 
     for (let index = 0; index < data.bars.length - 1; index += 1) {
       const previous = data.bars[index]!
@@ -121,7 +147,16 @@ export const returnSpike: Rule = {
       // 'info' so a warning keeps meaning "stop and look" (see rule JSDoc).
       const fullSeverity =
         Math.abs(zScore) >= fullSeverityZscore || Math.abs(judgedReturn) >= fullSeverityReturnPct
-      const severity = fullSeverity ? context.config.severity : downgradeSeverity(context.config.severity, 'info')
+      const earlier = data.bars[index - 1]
+      const next = data.bars[index + 2]
+      const expectedClose = current.close / (1 + judgedReturn)
+      const undone =
+        (next !== undefined && isUndone(expectedClose, current.close, next.close)) ||
+        (earlier !== undefined && isUndone(earlier.close, previous.close, current.close))
+      // Either bar: in a newest-first file the latest one comes first. The slack is for 100 to 80, which is -0.19999….
+      const touchesLatest = [previous, current].some(({ timestamp }) => Date.parse(timestamp) === latestTime)
+      const suspicious = undone || touchesLatest || Math.abs(judgedReturn) >= LARGE_MOVE_PCT - 1e-9
+      const severity = fullSeverity && suspicious ? context.config.severity : downgradeSeverity(context.config.severity, 'info')
       findings.push({
         rule: 'RETURN_SPIKE',
         severity,
@@ -142,7 +177,11 @@ export const returnSpike: Rule = {
               ? `that the dividend registered that day does not explain. It may be a real `
               : `with no corporate action registered. It may be a real `) +
           `market move or a bad tick — verify against a second source before consuming it.` +
-          (fullSeverity ? '' : ' (statistically anomalous but within ordinary earnings-move magnitude)'),
+          (!fullSeverity
+            ? ' (statistically anomalous but within ordinary earnings-move magnitude)'
+            : suspicious
+              ? ''
+              : ' (the next close did not undo it, so a real move is more likely)'),
         evidence: {
           return: Number(observedReturn.toFixed(4)),
           modified_zscore: Number(zScore.toFixed(2)),
