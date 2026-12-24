@@ -139,6 +139,12 @@ describe('SPLIT_NOT_ADJUSTED — jumps with a simpler explanation', () => {
     expect(severityOf([100, 100, 66.7, 67], { rules: { SPLIT_NOT_ADJUSTED: { severity: 'critical' } } })).toBe('critical')
   })
 
+  it('never raises a configured info on a 3:2', () => {
+    const info = { ...directCtx, config: { ...directCtx.config, severity: 'info' as const } }
+    const [finding] = splitNotAdjusted.check(seriesFromCloses([100, 100, 66.7, 67]), info)
+    expect(finding).toMatchObject({ severity: 'info', action: 'review' })
+  })
+
   it('does not use a dividend declared in another currency', () => {
     const data = seriesFromCloses([100, 100, 50, 50])
     const verdict = (currency: string) =>

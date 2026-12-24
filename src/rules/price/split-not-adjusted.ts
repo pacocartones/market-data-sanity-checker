@@ -42,7 +42,7 @@ function priceTick(bars: readonly Bar[]): number {
  *     (dividendExplainsJump). RETURN_SPIKE then judges what is left.
  *
  * A 3:2 nobody registered is a 'warning', not critical: a real fall of a third has the
- * same size, and rising volume does not tell them apart, because it rises in a crash too.
+ * same size, and a rise in volume alone does not tell them apart: it rises in a crash too.
  *
  * A registered split does not excuse the jump by itself: recording the split
  * and leaving the prices as they were is exactly what MOB.ST looked like. With
