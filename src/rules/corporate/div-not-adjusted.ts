@@ -1,4 +1,5 @@
 import { actionForSeverity, type Finding } from '../../report/types'
+import { MIN_RECOGNISABLE_RATIO } from '../helpers'
 import { barIndexOnOrBefore, sortedBars } from '../series'
 import { median } from '../stats'
 import type { Rule } from '../types'
@@ -25,6 +26,10 @@ import type { Rule } from '../types'
  * the series; a dividend left unadjusted but followed by a later, properly
  * adjusted event is masked by that later factor and passes undetected. The
  * rule detects total non-adjustment only, not per-dividend gaps.
+ *
+ * A dividend only lowers the factor. With a reverse split registered, one well
+ * above 1 comes from that split on raw prices (×10 for a 1:10), which hides the
+ * dividend: nothing to judge. A smaller product (4:5 and 5%) is still misread.
  */
 export const divNotAdjusted: Rule = {
   meta: {
@@ -56,6 +61,7 @@ export const divNotAdjusted: Rule = {
     const maxFactorBars = context.config.params.maxFactorBars ?? divNotAdjusted.meta.defaultParams.maxFactorBars!
     const findings: Finding[] = []
     const dividends = data.dividends ?? []
+    const hasReverseSplit = (data.splits ?? []).some(({ numerator, denominator }) => numerator < denominator)
     const sorted = sortedBars(data.bars)
 
     // Without per-bar adjustment factors there is nothing to audit.
@@ -80,6 +86,7 @@ export const divNotAdjusted: Rule = {
       if (factorsBefore.length < minBarsBefore) continue
 
       const medianFactor = median(factorsBefore)
+      if (hasReverseSplit && medianFactor >= MIN_RECOGNISABLE_RATIO) continue
       const observedAdjustment = 1 - medianFactor
       // Properly adjusted: observed ≈ expected. Fire only when clearly under-adjusted.
       if (observedAdjustment >= underAdjustmentRatio * expectedAdjustment) continue

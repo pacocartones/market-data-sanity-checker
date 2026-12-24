@@ -24,9 +24,9 @@ import type { Rule } from '../types'
  * A registered split does not excuse the jump by itself: recording the split
  * and leaving the prices as they were is exactly what MOB.ST looked like. With
  * a split registered near the jump, the verdict depends on what the data says:
- *   - `adjustmentFactor` changes by the ratio of that split: a correct raw
- *     series (Alpha Vantage's adjusted endpoint has this shape), so silence,
- *     whatever else moved the price that day;
+ *   - `adjustmentFactor` changes by the ratio of that split, alone or with a
+ *     dividend of the same day: a correct raw series (Alpha Vantage's adjusted
+ *     endpoint has this shape), so silence, whatever else moved the price that day;
  *   - the jump matches the split, and the factor is there but does not carry it: neither
  *     the price nor the factor is adjusted, so the configured severity;
  *   - it matches, and there is no factor: a raw series and an unadjusted one
@@ -68,7 +68,6 @@ export const splitNotAdjusted: Rule = {
       splitWindowDays: number
     }
     const findings: Finding[] = []
-    const splits = data.splits ?? []
 
     for (let index = 0; index < data.bars.length - 1; index += 1) {
       const previous = data.bars[index]!
@@ -77,7 +76,7 @@ export const splitNotAdjusted: Rule = {
 
       const observedReturn = current.close / previous.close - 1
       const ratio = matchSplitRatio(observedReturn, tolerance)
-      const jump = readRegisteredSplitJump(previous, current, splits, tolerance, splitWindowDays)
+      const jump = readRegisteredSplitJump(previous, current, data, tolerance, splitWindowDays)
       if (jump.nearbyRatios.length > 0) {
         // In date order, like the rest of the jump: a newest-first file would turn a 2:1 into a 1:2.
         const commonRatio = matchSplitRatio(jump.jumpReturn, tolerance)

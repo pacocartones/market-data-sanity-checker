@@ -97,7 +97,7 @@ export const returnSpike: Rule = {
       const { matchedRatio, nearbyRatios, jumpReturn } = readRegisteredSplitJump(
         previous,
         current,
-        data.splits ?? [],
+        data,
         splitTolerance,
         REGISTERED_SPLIT_WINDOW_DAYS,
       )
