@@ -16,7 +16,12 @@ standard applies to the pacocartones account's other public repositories.
    that follows the latest compatible release; users who want certainty pin a commit SHA. The
    README's Action example pins the commit of the latest release, with its version in the
    comment; update it in the same change that moves `v1`.
-3. **Source:** only from `main`, with every check green, from the exact commit that was tested.
+3. **Source:** only from `main`, with every check green, from the exact commit that was tested. After
+   2.0.0, a security fix for 1.x ([SECURITY.md](SECURITY.md#supported-versions)) comes the same way from the
+   protected branch `1.x`, created from the last 1.x tag when it is first needed. npm gives it the
+   dist-tag `latest-1`; `v1` moves to it, `v2` does not. Its reason is (b): the check accepts (a)
+   only for a patch of the highest release tag. Never approve a 1.x release while 2.0.0 is being published:
+   wait until npm shows 2.0.0 as `latest`, or the 1.x release could read the old one and take `latest`.
 4. **Approval:** publishing to npm runs in the `release` environment, which needs a
    maintainer's approval. The Version Packages pull request does not: it is opened and updated
    without that environment, and a release waiting for approval does not hold it back. When no
@@ -48,7 +53,8 @@ standard applies to the pacocartones account's other public repositories.
 7. **Pre-releases:** `vX.Y.Z-rc.N` for a major version, marked as pre-release on GitHub.
 8. **Verification:** npm packages are published from CI with provenance (trusted publishing);
    the notes say how to check it.
-9. **Cadence:** changesets accumulate in the `changeset-release/main` pull request; merging a
+9. **Cadence:** changesets accumulate in the `changeset-release/main` pull request
+   (`changeset-release/1.x` for the branch `1.x`); merging a
    pull request is not releasing. Each minor or major version has a
    [milestone](https://github.com/pacocartones/market-data-sanity-checker/milestones) named
    `vX.Y.Z` with the pull requests and issues it ships. A release is cut only when one of these

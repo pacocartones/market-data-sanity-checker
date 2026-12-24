@@ -1,5 +1,6 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import { barIndexOnOrBefore, sortedBars } from '../series'
+import { mad, simpleReturns } from '../stats'
 import type { Rule } from '../types'
 
 function isPositiveFinite(value: number): boolean {
@@ -20,7 +21,10 @@ function isPositiveFinite(value: number): boolean {
  * silent — the drop may simply be missing from the series. And dividends
  * whose expected drop is below `minExpectedDropPct` are skipped entirely:
  * a 0.3% ex-date drop is indistinguishable from daily noise, so judging its
- * absence would only produce false positives.
+ * absence would only produce false positives. The later drop must also stand
+ * out from the series' own daily moves (`minDropSigmas`): prices already
+ * adjusted for the dividend have no drop on the ex-date, and any ordinary fall
+ * in the next 30 sessions would pass for it.
  */
 export const exdateMisplaced: Rule = {
   meta: {
@@ -44,21 +48,32 @@ export const exdateMisplaced: Rule = {
        * 1–1.7%, while the documented case (TETY.ST, 4.2%) sits far above.
        */
       minExpectedDropPct: 0.02,
+      /**
+       * The later drop must exceed this many robust standard deviations
+       * (1.4826 × MAD) of the daily returns. On synthetic series with a 3%
+       * dividend and 1.3% daily volatility, 2.5 removes half (heavy tails) to four
+       * fifths (normal) of the false findings on adjusted prices; 3 misses many
+       * more real misplaced dates.
+       */
+      minDropSigmas: 2.5,
     },
     references: ['https://ranaroussi.github.io/yfinance/advanced/price_repair.html'],
   },
 
   check(data, context) {
-    const { searchWindowSessions, minMatchRatio, maxMatchRatio, minExpectedDropPct } = context.config
-      .params as {
+    const { searchWindowSessions, minMatchRatio, maxMatchRatio, minExpectedDropPct, minDropSigmas } = context
+      .config.params as {
       searchWindowSessions: number
       minMatchRatio: number
       maxMatchRatio: number
       minExpectedDropPct: number
+      minDropSigmas: number
     }
     const findings: Finding[] = []
     const dividends = data.dividends ?? []
     const sorted = sortedBars(data.bars)
+    // Not context.profile, which follows the input order: the drops are read in date order.
+    const ordinaryDrop = minDropSigmas * 1.4826 * mad(simpleReturns(sorted.map((bar) => bar.close)))
 
     for (const dividend of dividends) {
       if (!(dividend.amount > 0)) continue
@@ -82,6 +97,7 @@ export const exdateMisplaced: Rule = {
         const current = sorted[j]!.close
         if (!isPositiveFinite(before) || !isPositiveFinite(current)) continue
         const drop = before / current - 1
+        if (drop <= ordinaryDrop) continue
         if (drop >= minMatchRatio * expectedDrop && drop <= maxMatchRatio * expectedDrop) {
           matchedDate = sorted[j]!.timestamp
           break

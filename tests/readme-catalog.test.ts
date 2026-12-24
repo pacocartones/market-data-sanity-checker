@@ -42,12 +42,16 @@ const EXTRA_SEVERITIES: Record<string, Severity[]> = {
   INSUFFICIENT_DATA: ['critical'],
   // src/rules/price/stale-price.ts:83: `severity: 'info'` (frozen with volume 0 past maxHaltSessions)
   STALE_PRICE: ['info'],
+  // src/rules/price/bar-missing.ts: `downgradeSeverity(..., 'info')` (long holiday in mainland China)
+  BAR_MISSING: ['info'],
   // src/rules/corporate/div-scale-100x.ts:55: `severity: 'info'` (dividend tagged special)
   DIV_SCALE_100X: ['info'],
   // src/rules/corporate/split-ratio-improbable.ts:93: `reason === 'near_one' ? 'info' : context.config.severity`
   SPLIT_RATIO_IMPROBABLE: ['info'],
   // src/rules/metadata/currency-suspect.ts:44: `severity: 'info'` (currency absent)
   CURRENCY_SUSPECT: ['info'],
+  // src/rules/metadata/symbol-mapping-suspect.ts: `downgradeSeverity(..., 'info')` (ISIN of another country)
+  SYMBOL_MAPPING_SUSPECT: ['info'],
   // src/compare/rules/insufficient-overlap.ts:34: `shared === 0 ? 'critical' : context.config.severity`
   INSUFFICIENT_OVERLAP: ['critical'],
   // src/compare/rules/currency-mismatch.ts: `finding('info', ...)` (one side unlabelled; sub-unit pair scaled as labelled)

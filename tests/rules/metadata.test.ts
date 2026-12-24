@@ -164,12 +164,12 @@ describe('SYMBOL_MAPPING_SUSPECT', () => {
     })
   })
 
-  it('flags the AB fixture: US ISIN attributed to the LSE', async () => {
+  it('notes the AB fixture: US ISIN attributed to the LSE', async () => {
     const findings = symbolMappingSuspect.check(await loadFixture('ab-ticker-isin-mismatch.json'), symbolCtx)
     expect(findings).toHaveLength(1)
     expect(findings[0]).toMatchObject({
       rule: 'SYMBOL_MAPPING_SUSPECT',
-      severity: 'warning',
+      severity: 'info',
       evidence: {
         isin: 'US0028241000',
         isin_country: 'US',
@@ -236,7 +236,7 @@ describe('SYMBOL_MAPPING_SUSPECT with lower-case ISINs', () => {
     expect(findings[0]?.explanation).toContain('ISIN us0378331006 ')
   })
 
-  it('still flags a lower-case ISIN whose country differs from the exchange', () => {
+  it('still notes a lower-case ISIN whose country differs from the exchange', () => {
     const data = {
       symbol: 'AB',
       source: 'test',
@@ -248,7 +248,7 @@ describe('SYMBOL_MAPPING_SUSPECT with lower-case ISINs', () => {
     expect(findings).toHaveLength(1)
     expect(findings[0]).toMatchObject({
       rule: 'SYMBOL_MAPPING_SUSPECT',
-      severity: 'warning',
+      severity: 'info',
       evidence: {
         isin: 'us0028241000',
         isin_country: 'US',

@@ -427,7 +427,7 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 | `RETURN_SPIKE` | warning / info | Robust statistical outlier returns (modified z-score), deduplicated against splits. With a dividend registered that day, it judges only the move left after it |
 | `CURRENCY_SCALE_SUSPECT` | warning | Persistent ~100× level shifts — pence/pounds (GBX/GBP) block confusion |
 | `STALE_PRICE` | warning / info | Identical high, low and close for 3+ sessions with volume — frozen feed. With volume 0 it may be a halt: silent up to 10 sessions; longer is a `warning` right after a traded session with the same close, `info` otherwise |
-| `BAR_MISSING` | warning | Gaps of a full trading week or more |
+| `BAR_MISSING` | warning / info | Gaps of a full trading week or more. `info` for 5 or 6 weekdays around National Day or the Lunar New Year in Shanghai and Shenzhen (`.SS`, `.SZ`) |
 | `BAR_ON_WEEKEND` | info | Daily bar dated on a non-trading weekday (usually a timezone shift). Bars with a time of day are skipped; the rule reads daily, date-only bars |
 | `TS_UNORDERED` | warning | Bars out of chronological order |
 | `ZERO_VOLUME_MOVED` | warning | Zero volume but price moved intraday. Silent when 10+ bars never have volume (currencies, indices) |
@@ -439,7 +439,7 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 |---|---|---|
 | `EXDATE_AFTER_PAYDATE` | warning | Payment date preceding ex-date (field swap, unless a large special dividend mandates it) |
 | `DIV_DUPLICATED` | warning | Same dividend recorded twice within days (ALC.SW 2023) |
-| `EXDATE_MISPLACED` | warning | No price drop on the registered ex-date, matching drop days later (TETY.ST) |
+| `EXDATE_MISPLACED` | warning | No price drop on the registered ex-date, matching drop days later (TETY.ST) that stands out from the series' daily moves |
 | `DIV_NOT_ADJUSTED` | warning | Dividend registered but pre-ex-date prices unadjusted (8TRA.DE, 1398.HK) |
 | `DIV_SCALE_100X` | warning / info | Single dividend implausibly large — ×100 pence/pounds error (HLCL.L, LTI.L); info when the dividend is tagged special |
 | `DIV_YIELD_IMPOSSIBLE` | warning | TTM dividend yield above the 20% plausibility bound |
@@ -463,7 +463,7 @@ Rules that compare a dividend amount with prices read it in the unit of the pric
 | Rule | Severity | What it catches |
 |---|---|---|
 | `CURRENCY_SUSPECT` | warning / info | GBP label on pence-looking prices; currency absent (info) |
-| `SYMBOL_MAPPING_SUSPECT` | warning | ISIN checksum invalid; ISIN country inconsistent with exchange (ticker reuse). The ISIN check is case-insensitive. |
+| `SYMBOL_MAPPING_SUSPECT` | warning / info | ISIN checksum invalid; ISIN country different from the exchange's (info: a foreign listing or a reused ticker). The ISIN check is case-insensitive. |
 | `DIVIDEND_FX_MISMATCH` | warning | Dividend currency differs from the series currency (Shell pays USD, trades GBX); needs dividends with their own `currency`, which the Yahoo and Alpha Vantage connectors do not set and the CSV reader sets to the series currency |
 
 ### Compare (multi-source, 9)
