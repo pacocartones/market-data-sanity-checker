@@ -5,6 +5,9 @@ import { isHampelOutlier, mad, median } from '../stats'
 import type { Bar } from '../../schema/market-data'
 import type { Rule } from '../types'
 
+/** A bad tick makes at least this share of its distance from the median in one session, and undoes it in the next. */
+const OWN_MOVE_SHARE = 0.5
+
 /**
  * PRICE_SPIKE_INTRADAY — the isolated bad tick.
  *
@@ -54,6 +57,11 @@ import type { Rule } from '../types'
  *     calibration cases left 7%–9% (partial reversal) or overshot by 6%.
  * A degraded finding still flags the datum; its explanation says it may be a
  * real move and should be checked against a second source.
+ *
+ * It goes down to 'info' when the close before or the next one is also more than
+ * half that far (OWN_MOVE_SHARE): the peak of a climb of several days, or a fall that
+ * mostly stays, like two of those three calibration cases. The cost: a bad close is only
+ * 'info' too when a real move next to it made, or kept, most of the distance.
  *
  * A bad tick can also stay inside the bar: a high or a low that neither its
  * close nor the previous one comes near (the open is not asked, because a bad
@@ -210,7 +218,11 @@ export const priceSpikeIntraday: Rule = {
       // what real large caps do, so it is flagged for a second-source check.
       const residualPct = Math.abs(next.close - center) / center
       const blockable = deviationPct >= grossDeviationPct && residualPct <= reversalTolerancePct
-      const severity = blockable ? context.config.severity : downgradeSeverity(context.config.severity, 'warning')
+      const ownMove = Math.min(Math.abs(current.close - previous.close), Math.abs(current.close - next.close))
+      const neighbourFar = !blockable && ownMove < OWN_MOVE_SHARE * Math.abs(current.close - center)
+      const severity = blockable
+        ? context.config.severity
+        : downgradeSeverity(context.config.severity, neighbourFar ? 'info' : 'warning')
 
       findings.push({
         rule: 'PRICE_SPIKE_INTRADAY',
@@ -227,7 +239,10 @@ export const priceSpikeIntraday: Rule = {
             `(${center}) and the next session closed at ${next.close}, ${(residualPct * 100).toFixed(1)}% from ` +
             `the median. It may be a bad tick, but it may also be a real move: a corrupt tick is blocked only ` +
             `when it is at least ${grossDeviationPct * 100}% from the median and the next close is back within ` +
-            `${reversalTolerancePct * 100}% of it. Check this close against a second source before using it.`,
+            `${reversalTolerancePct * 100}% of it. Check this close against a second source before using it.` +
+            (neighbourFar
+              ? ' (the close before or after it is also more than half that far, so a real move is more likely)'
+              : ''),
         evidence: {
           close: current.close,
           neighborhood_median: center,

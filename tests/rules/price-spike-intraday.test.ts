@@ -93,6 +93,8 @@ describe('PRICE_SPIKE_INTRADAY', () => {
         candidate: 80.8,
         after: [105.76, 100, 99, 96, 104],
         deviation: 19.2,
+        severity: 'warning',
+        action: 'flag',
       },
       {
         name: 'CAT-like: 10.3% below the median, next session recovers ~30% of the gap',
@@ -100,6 +102,8 @@ describe('PRICE_SPIKE_INTRADAY', () => {
         candidate: 89.7,
         after: [92.79, 100, 98, 102, 101],
         deviation: 10.3,
+        severity: 'info',
+        action: 'review',
       },
       {
         name: 'TSLA-like: 12.8% below the median, next session recovers ~29% of the gap',
@@ -107,16 +111,18 @@ describe('PRICE_SPIKE_INTRADAY', () => {
         candidate: 87.2,
         after: [90.912, 100, 97.5, 102.5, 101],
         deviation: 12.8,
+        severity: 'info',
+        action: 'review',
       },
     ]
 
-    it.each(cases)('$name: still detected, but warning / flag', ({ before, candidate, after, deviation }) => {
+    it.each(cases)('$name: still detected, but $severity / $action', ({ before, candidate, after, deviation, severity, action }) => {
       const findings = priceSpikeIntraday.check(aroundCandidate(before, candidate, after), ctx)
 
       expect(findings).toHaveLength(1)
       expect(findings[0]!.where).toEqual({ date: CANDIDATE_DATE })
-      expect(findings[0]!.severity).toBe('warning')
-      expect(findings[0]!.action).toBe('flag')
+      expect(findings[0]!.severity).toBe(severity)
+      expect(findings[0]!.action).toBe(action)
       expect(findings[0]!.evidence).toMatchObject({ neighborhood_median: 100, deviation_pct: deviation })
       expect(findings[0]!.explanation).toMatch(/real move/)
       expect(findings[0]!.explanation).toMatch(/second source/)
@@ -169,6 +175,37 @@ describe('PRICE_SPIKE_INTRADAY', () => {
       expect(priceSpikeIntraday.check(aroundCandidate(before, 90.01, [100, ...restAfterHigh]), ctx)).toEqual([])
       expect(tier(90, 100)).toEqual(['warning', 'flag'])
     })
+  })
+})
+
+describe('PRICE_SPIKE_INTRADAY next to another close that is also far', () => {
+  const at = (before: number[], candidate: number, after: number[]) =>
+    priceSpikeIntraday.check(aroundCandidate(before, candidate, after), ctx)
+  const before = [102, 104, 100, 97]
+  const after = [100, 101, 103, 98]
+
+  it.each([
+    ['the last step of a slide', [...before, 93], 88, [95, ...after]],
+    ['a turn that takes more than one day', [...before, 95], 88, [93, ...after]],
+    ['the peak of a climb', [98, 96, 100, 103, 107], 112, [105, 100, 101, 97, 102]],
+  ])('%s is info, and says why', (_, previous, candidate, next) => {
+    const findings = at(previous, candidate, next)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({ severity: 'info', action: 'review', where: { date: CANDIDATE_DATE } })
+    expect(findings[0]!.explanation).toContain('so a real move is more likely')
+  })
+
+  it('stays a warning when both moves are at least half of the distance', () => {
+    const [finding] = at([...before, 94], 88, [94, ...after])
+    expect(finding).toMatchObject({ severity: 'warning', evidence: { neighborhood_median: 100 } })
+    expect(finding!.explanation).not.toContain('more likely')
+    expect(at([...before, 93.9], 88, [94, ...after])[0]!.severity).toBe('info')
+    expect(at([...before, 94], 88, [93.9, ...after])[0]!.severity).toBe('info')
+  })
+
+  it('never lowers a critical', () => {
+    // From 65 to 40 is under half of the 60% distance, but the tick is gross and fully undone.
+    expect(at([90, 110, 100, 112, 65], 40, [100, 111, 88, 100, 109])[0]!.severity).toBe('critical')
   })
 })
 

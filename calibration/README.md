@@ -170,7 +170,7 @@ every symbol.
   The rule exists for gross bad ticks that fully revert, such as BRK.A on 2024-06-03 (−99.97%,
   fixture `tests/fixtures/berkshire-bad-tick.json`). Large real moves of 10–20% that two providers
   agree on were false positives at `critical`. This run is the evidence for the severity tiers
-  added in 1.9.0: such moves are now a `warning`.
+  added in 1.9.0: such moves became a `warning`.
 
 What this run cannot show: dividend, split and adjustment-factor rules, fundamentals and metadata
 (Alpha Vantage free does not provide them), and defects outside 24 large, liquid US symbols (see
