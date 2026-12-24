@@ -39,7 +39,7 @@ findings: 1 critical · 0 warning · 0 info
 
 ```python
 import yfinance as yf
-yf.download("AAPL", period="1y", auto_adjust=False, multi_level_index=False).to_csv("aapl.csv")
+yf.download("AAPL", period="1y", auto_adjust=False).to_csv("aapl.csv")
 ```
 
 ```bash
@@ -224,7 +224,7 @@ in lower-trust checkout content, not concurrent mutation by another local proces
 Fail a workflow when a data file is bad, with the score and finding counts in the job summary. It is listed on the [GitHub Marketplace](https://github.com/marketplace/actions/market-data-sanity-checker).
 
 ```yaml
-- uses: pacocartones/market-data-sanity-checker@80abc70b2b873bc7d7305acc058cb83ebeb02763 # v1.14.0
+- uses: pacocartones/market-data-sanity-checker@620b9ec4b58cf5dcb7127c284f43f28e096ecad8 # v1.15.0
   with:
     file: data/prices.csv
     fail-on: warning # critical (default) | warning | info

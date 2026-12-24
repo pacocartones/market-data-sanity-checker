@@ -19,10 +19,12 @@ interface SeriesOptions {
   splits?: Split[]
   /** adjustmentFactor [before the jump, from the jump on] */
   factors?: [number, number]
+  /** amount of a dividend with its ex-date on JUMP_DATE; the close before it is 100 */
+  dividend?: number
 }
 
 /** Twenty daily bars with small distinct moves and one level change on JUMP_DATE. */
-function series({ jump, splits, factors }: SeriesOptions): MarketDataSet {
+function series({ jump, splits, factors, dividend }: SeriesOptions): MarketDataSet {
   const start = Date.UTC(2024, 0, 1)
   return {
     symbol: 'TEST',
@@ -44,6 +46,7 @@ function series({ jump, splits, factors }: SeriesOptions): MarketDataSet {
       }
     }),
     ...(splits ? { splits } : {}),
+    ...(dividend ? { dividends: [{ exDate: JUMP_DATE, amount: dividend }] } : {}),
   }
 }
 
@@ -136,6 +139,73 @@ describe('SPLIT_NOT_ADJUSTED — factor that carries the split, and a large real
   ])('%s: no split finding', (_, splits, jump, factor) => {
     expect(verdicts(series({ jump, splits, factors: [factor, 1] }))).not.toContain('warning SPLIT_NOT_ADJUSTED')
     expect(verdicts(series({ jump, splits }))).toEqual(['warning SPLIT_NOT_ADJUSTED'])
+  })
+})
+
+describe('SPLIT_NOT_ADJUSTED — a dividend on the split day', () => {
+  // Worked by hand: 100 before; an $8 dividend and a 4:1 split leave (100 − 8) / 4 = 23, factor 0.23.
+  it.each<[string, SeriesOptions]>([
+    ['4:1 and 8%', { jump: 0.23, splits: [split(4)], factors: [0.23, 1], dividend: 8 }],
+    ['4:1 and 8%, amount per new share', { jump: 0.23, splits: [split(4)], factors: [0.23, 1], dividend: 2 }],
+    ['10:1 and 6%', { jump: 0.094, splits: [split(10)], factors: [0.094, 1], dividend: 6 }],
+    ['2:1 and 20%, −60% in all', { jump: 0.4, splits: [split(2)], factors: [0.4, 1], dividend: 20 }],
+    ['2:1 and a third, the size of a 3:1', { jump: 1 / 3, splits: [split(2)], factors: [1 / 3, 1], dividend: 100 / 3 }],
+    ['1:10 reverse and 8%', { jump: 9.2, splits: [split(1, 10)], factors: [9.2, 1], dividend: 8 }],
+    ['4:1 already in the prices, and 8%', { jump: 0.92, splits: [split(4)], factors: [0.92, 1], dividend: 8 }],
+    ['4:1 already in the prices, and a half, the size of a 2:1', { jump: 0.5, splits: [split(4)], factors: [0.5, 1], dividend: 50 }],
+  ])('stays silent when the factor carries both: %s', (_label, options) => {
+    expect(verdicts(series(options))).toEqual([])
+  })
+
+  it('stays silent on the split when a real −10% falls on that day too', () => {
+    const data = series({ jump: 0.207, splits: [split(4)], factors: [0.23, 1], dividend: 8 })
+    expect(verdicts(data)).not.toContain('warning SPLIT_NOT_ADJUSTED')
+  })
+
+  it('is still critical when the factor carries only the dividend, and still warns with no factor', () => {
+    const options = { jump: 0.23, splits: [split(4)], dividend: 8 }
+    expect(verdicts(series({ ...options, factors: [0.92, 1] }))).toEqual(['critical SPLIT_NOT_ADJUSTED'])
+    expect(verdicts(series({ ...options, factors: [1, 1] }))).toEqual(['critical SPLIT_NOT_ADJUSTED'])
+    expect(verdicts(series(options))).toEqual(['warning SPLIT_NOT_ADJUSTED'])
+  })
+
+  // A 4:5 raises the price ×1.25 and a 20% dividend lowers it ×0.8: together the factor does not change.
+  it.each<[string, Split, number]>([
+    ['4:5 and 15%', split(4, 5), 15],
+    ['4:5 and 20%', split(4, 5), 20],
+    ['2:3 and 33%', split(2, 3), 33],
+    ['1:2 and 50%', split(1, 2), 50],
+  ])('is still critical on an unadjusted reverse split with a dividend days away: %s', (_label, registered, amount) => {
+    for (const exDate of ['2024-01-14', '2024-01-16', '2024-01-18', '2024-01-20']) {
+      const data = series({ jump: registered.denominator / registered.numerator, splits: [registered], factors: [1, 1] })
+      const bars = data.bars.map((bar) => {
+        if (bar.timestamp < exDate) return bar
+        const kept = 1 - amount / 100
+        return { ...bar, open: bar.open * kept, high: bar.high * kept, low: bar.low * kept, close: bar.close * kept }
+      })
+      const dividends = [{ exDate, amount: bars.find((bar) => bar.timestamp === exDate)!.close / (1 - amount / 100) * (amount / 100) }]
+      const adjusted = bars.map((bar) => (bar.timestamp < exDate ? { ...bar, adjustmentFactor: 1 - amount / 100 } : bar))
+      for (const candidate of [bars, adjusted]) {
+        expect(verdicts({ ...data, bars: candidate, dividends })).toContain('critical SPLIT_NOT_ADJUSTED')
+      }
+    }
+  })
+
+  it('DIV_NOT_ADJUSTED does not judge a dividend through the factor of a reverse split', () => {
+    const rules = (factor: number) =>
+      runRules(series({ jump: 9.2, splits: [split(1, 10)], factors: [factor, 1], dividend: 8 })).map(({ rule }) => rule)
+    expect(rules(9.2)).not.toContain('DIV_NOT_ADJUSTED')
+    expect(rules(1)).toContain('DIV_NOT_ADJUSTED')
+  })
+
+  it('DIV_NOT_ADJUSTED still fires on a factor well above 1 with no reverse split to explain it', () => {
+    const findings = runRules(series({ jump: 0.98, factors: [10, 10], dividend: 2 }))
+    expect(findings.map(({ rule }) => rule)).toContain('DIV_NOT_ADJUSTED')
+  })
+
+  it('accepts null splits and dividends from a direct call', () => {
+    const data = { ...series({ jump: 1 }), splits: null, dividends: null } as unknown as MarketDataSet
+    expect(verdicts(data)).toEqual([])
   })
 })
 
