@@ -57,6 +57,60 @@ describe('CLOSE_DIVERGENCE', () => {
   })
 })
 
+describe('CLOSE_DIVERGENCE on a stretch of dates that the median does not see', () => {
+  const LONG = Array.from({ length: 100 }, (_, i) => 100 + i * 0.1)
+  const check = (from: number[], to: number[]) => {
+    const [a, b] = [dataset('yahoo', from), dataset('other', to)]
+    return [closeDivergence.check(a, b, ctxFor(a, b)), closeDivergence.check(b, a, ctxFor(b, a))]
+  }
+  const stretch = (dates: number, factor: (i: number) => number) => LONG.map((close, i) => (i >= 30 && i < 30 + dates ? close * factor(i) : close))
+
+  it('45 of 100 dates at double the price: one warning that names the stretch, in both orders', () => {
+    for (const findings of check(LONG, stretch(45, () => 2))) {
+      expect(findings).toHaveLength(1)
+      expect(findings[0]).toMatchObject({ rule: 'CLOSE_DIVERGENCE', severity: 'warning' })
+      expect(findings[0]!.explanation).toContain('on 45 dates in a row, from 2024-01-31 to 2024-03-15, out of 100 shared dates')
+      expect(findings[0]!.explanation).not.toContain('median')
+      expect(findings[0]!.evidence).toMatchObject({ median_divergence_pct: 0, run_dates: 45, run_start: '2024-01-31', run_end: '2024-03-15' })
+    }
+  })
+
+  it('needs 5 dates in a row', () => {
+    for (const findings of check(LONG, stretch(5, () => 2))) expect(findings).toHaveLength(1)
+    for (const findings of check(LONG, stretch(4, () => 2))) expect(findings).toEqual([])
+  })
+
+  it('stays silent on loose bad dates, however many in a row are apart by a different ratio', () => {
+    const loose = LONG.map((close, i) => (i % 5 === 0 ? close * 2 : close))
+    for (const findings of check(LONG, loose)) expect(findings).toEqual([])
+    for (const findings of check(LONG, stretch(20, (i) => (i % 2 === 0 ? 1.06 : 1.03)))) expect(findings).toEqual([])
+  })
+
+  it('stays silent on a stretch 1.9% apart, and fires on 6 shared dates all at double the price', () => {
+    for (const findings of check(LONG, stretch(45, () => 1.019))) expect(findings).toEqual([])
+    const six = LONG.slice(0, 6)
+    for (const findings of check(six, six.map((close) => close * 2))) expect(findings).toHaveLength(1)
+  })
+
+  it('old closes of a few cents, rounded in one feed: silent when rounding explains the gap, not when it is wider', () => {
+    // The first 30 dates grow from 0.0632 to 0.0647, a steady 5% to 7% above 0.06.
+    const exact = LONG.map((close, i) => (i < 30 ? Number((0.0632 + i * 0.00005).toFixed(5)) : close))
+    const cents = exact.map((close) => Number(close.toFixed(2)))
+    for (const findings of check(exact, cents)) expect(findings).toEqual([])
+    for (const findings of check(exact, cents.map(Math.fround))) expect(findings).toEqual([])
+    const wrong = exact.map((close, i) => (i < 30 ? 0.05 : close))
+    for (const findings of check(exact, wrong)) expect(findings).toHaveLength(1)
+    const tiny = LONG.map((close, i) => (i < 30 ? 6e-7 : close)) // printed with an exponent, not without decimals
+    for (const findings of check(tiny, tiny.map((close, i) => (i < 30 ? close * 2 : close)))) expect(findings).toHaveLength(1)
+  })
+
+  it('a params object from before 1.16 uses the default stretch', () => {
+    const [a, b] = [dataset('yahoo', LONG), dataset('other', stretch(45, () => 2))]
+    const params = { medianTolerancePct: 0.005, minSharedDates: 10 }
+    expect(closeDivergence.check(a, b, { ...ctxFor(a, b), config: { severity: 'warning', params } })).toHaveLength(1)
+  })
+})
+
 describe('CLOSE_DIVERGENCE skips dates whose closes are not finite and positive', () => {
   // SDK callers can pass datasets that never went through the schema; an infinite close made the
   // per-date divergence NaN (Infinity / Infinity), so the median depended on where the NaN landed.

@@ -1,6 +1,7 @@
 import { actionForSeverity, type Finding, type Severity } from '../../report/types'
 import type { Bar } from '../../schema/market-data'
 import {
+  decimalsOf,
   dividendExplainsJump,
   downgradeSeverity,
   matchSplitRatio,
@@ -14,16 +15,9 @@ import type { Rule } from '../types'
 /** 3:2, the smallest common split, changes the volume of an unadjusted series by this much. */
 const SUPPORTING_VOLUME_RATIO = 1.5
 
-/**
- * The price step of a series, from the most decimals in its closes. Seven
- * significant digits, because Yahoo's 32-bit prices print 0.02 as 0.019999999552965164.
- */
+/** The price step of a series, from the most decimals in its closes. */
 function priceTick(bars: readonly Bar[]): number {
-  const decimals = bars.map(({ close }) => {
-    const [mantissa = '', exponent = '0'] = String(Number(Number(close).toPrecision(7))).split('e')
-    return (mantissa.split('.')[1] ?? '').length - Number(exponent)
-  })
-  return 10 ** -decimals.reduce((most, count) => Math.max(most, count), 0)
+  return 10 ** -bars.reduce((most, { close }) => Math.max(most, decimalsOf(close)), 0)
 }
 
 /**

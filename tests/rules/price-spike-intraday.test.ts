@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { marketDataSetSchema, type MarketDataSet } from '../../src/schema/market-data'
+import { marketDataSetSchema, type Bar, type MarketDataSet } from '../../src/schema/market-data'
 import { priceSpikeIntraday } from '../../src/rules/price/price-spike-intraday'
 import type { RuleContext } from '../../src/rules/types'
 
@@ -169,5 +169,70 @@ describe('PRICE_SPIKE_INTRADAY', () => {
       expect(priceSpikeIntraday.check(aroundCandidate(before, 90.01, [100, ...restAfterHigh]), ctx)).toEqual([])
       expect(tier(90, 100)).toEqual(['warning', 'flag'])
     })
+  })
+})
+
+describe('PRICE_SPIKE_INTRADAY on a high or a low far from its close', () => {
+  const at = 10
+  const date = '2024-01-11'
+  const edited = (patch: Partial<Bar>, closes = STEADY_CLOSES, index = at) => {
+    const data = steadySeries(closes)
+    Object.assign(data.bars[index]!, patch)
+    return priceSpikeIntraday.check(data, ctx)
+  }
+  const close = STEADY_CLOSES[at]!
+
+  it.each([
+    ['a high 100 times the price', { high: close * 100 }, 'high'],
+    ['a stub-quote low of a cent', { low: 0.01 }, 'low'],
+    ['a stub-quote high of 100,000', { high: 100_000 }, 'high'],
+    ['a bad open that drags the high with it', { open: close * 100, high: close * 100 }, 'high'],
+  ] as Array<[string, Partial<Bar>, string]>)('%s is one warning on that bar', (_, patch, field) => {
+    const findings = edited(patch)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({ rule: 'PRICE_SPIKE_INTRADAY', severity: 'warning', action: 'flag', where: { date } })
+    expect(findings[0]!.explanation).toContain(`The ${field} of `)
+    expect(findings[0]!.evidence).toHaveProperty(field)
+  })
+
+  it('fires from twice the higher close, or half the lower one, also on the last bar', () => {
+    const flat = Array.from({ length: 30 }, (_, i) => (i % 2 === 0 ? 100 : 101))
+    expect(edited({ high: 202 }, flat)).toHaveLength(1)
+    expect(edited({ high: 201.9 }, flat)).toEqual([])
+    expect(edited({ low: 50 }, flat)).toHaveLength(1)
+    expect(edited({ low: 50.1 }, flat)).toEqual([])
+    expect(edited({ low: 1 }, flat, 29)).toHaveLength(1)
+  })
+
+  it.each([1, 0.9731, 100])('one tick on a stock worth a cent is silent, prices times %s; ten ticks are not', (factor) => {
+    const penny = steadySeries(Array.from({ length: 30 }, (_, i) => (i % 3 === 0 ? 0.02 : 0.01) * factor))
+    for (const bar of penny.bars) Object.assign(bar, { open: bar.close, low: 0.01 * factor, high: 0.02 * factor })
+    expect(priceSpikeIntraday.check(penny, ctx)).toEqual([])
+    penny.bars[at]!.high = 0.11 * factor
+    expect(priceSpikeIntraday.check(penny, ctx)).toHaveLength(1)
+  })
+
+  it('leaves closes outside their bars to OHLC_INCONSISTENT and a zero low to PRICE_NONPOSITIVE', () => {
+    const onlyCloseAdjusted = steadySeries(STEADY_CLOSES)
+    for (const bar of onlyCloseAdjusted.bars) bar.close *= 0.4
+    expect(priceSpikeIntraday.check(onlyCloseAdjusted, ctx)).toEqual([])
+    expect(edited({ low: 0 })).toEqual([])
+  })
+
+  it('still judges a bar whose close is below its low by adjustment rounding only', () => {
+    expect(edited({ low: close + 1e-14, high: close * 100 })).toHaveLength(1)
+  })
+
+  it('an unadjusted split moves the close too, so the range is not reported', () => {
+    const split = STEADY_CLOSES.map((price, i) => (i < at ? price : price / 4))
+    expect(priceSpikeIntraday.check(steadySeries(split), ctx)).toEqual([])
+  })
+
+  it('is shown before a milder close spike, and a params object from before 1.16 uses the default', () => {
+    const data = steadySeries([97, 103, 98, 102, 100, 80.8, 105.76, 100, 99, 96, 104])
+    data.bars[8]!.high = 9900
+    const { rangeFactor: _, ...params } = priceSpikeIntraday.meta.defaultParams
+    const findings = priceSpikeIntraday.check(data, { ...ctx, config: { severity: 'critical', params } })
+    expect(findings.map((finding) => finding.where?.date)).toEqual(['2024-01-09', '2024-01-06'])
   })
 })

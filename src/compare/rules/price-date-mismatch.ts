@@ -51,8 +51,8 @@ export const priceDateMismatch: CompareRule = {
         where: { date },
         explanation:
           `${a.source} and ${b.source} disagree on the ${a.symbol} close on ${date}: ` +
-          `${barA.close} vs ${barB.close} (${(divergence * 100).toFixed(2)}% apart). An isolated per-date gap ` +
-          `this size — while the feeds agree elsewhere — is typically a bad print from one of the two, a ` +
+          `${barA.close} vs ${barB.close} (${(divergence * 100).toFixed(2)}% apart). When the feeds agree ` +
+          `on the other dates, a gap this size is typically a bad print from one of the two, a ` +
           `failure mode Kibot documents when comparing vendors. Verify that session against a third source ` +
           `before trusting either close.`,
         evidence: {

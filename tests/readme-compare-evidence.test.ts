@@ -78,6 +78,11 @@ const PAIRS: Array<{ name: string; a: MarketDataSet; b: MarketDataSet }> = [
   { name: 'b ends three sessions later', a: dataset('x', { bars: bars(closes(12)) }), b: dataset('y') },
   { name: 'systematic close gap', a: dataset('x'), b: dataset('y', { bars: bars(closes(15).map((c) => c * 1.02)) }) },
   {
+    name: 'a stretch of closes at double the price',
+    a: dataset('x'),
+    b: dataset('y', { bars: bars(closes(15).map((c, i) => (i < 6 ? c * 2 : c))) }),
+  },
+  {
     name: 'one bad close',
     a: dataset('x'),
     b: dataset('y', { bars: bars(closes(15).map((c, i) => (i === 7 ? c * 1.1 : c))) }),
