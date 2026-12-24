@@ -56,6 +56,12 @@ jobs:
           # Version Packages pull request for it, so it does not make pending true.
           changesets=0
           empty=0
+          # As changesets/action counts them: in pre mode, .changeset/pre holds changesets that an
+          # rc already shipped; after `changeset pre exit` the final version is made from them.
+          dirs=(.changeset)
+          if [ -d .changeset/pre ] && ! grep -Eqs '"mode": *"pre"' .changeset/pre.json; then
+            dirs+=(.changeset/pre)
+          fi
           while IFS= read -r -d '' file; do
             if awk '{ sub(/\r$/, "") }
               /^[[:space:]]*$/ { next }
@@ -66,7 +72,7 @@ jobs:
             else
               changesets=$((changesets + 1))
             fi
-          done < <(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' -print0)
+          done < <(find "${dirs[@]}" -maxdepth 1 -name '*.md' ! -name 'README.md' -print0)
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
           # Only "not found" (code E404) means not published; any other failure

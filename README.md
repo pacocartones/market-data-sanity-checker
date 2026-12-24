@@ -314,6 +314,11 @@ A param key the rule does not have is ignored and the default is used; the SDK e
 warning with code `MDSC_UNKNOWN_PARAM`, once per rule and key. A config file rejects such a key,
 and from 2.0 the SDK rejects it too ([2.0 plan](docs/proposals/v2.0.md)).
 
+A rule id the function does not have is ignored too, with a `MDSC_UNKNOWN_RULE` warning, once per
+function and id; from 2.0 it is rejected, as in a config file. `checkMarketData` and
+`compareDatasets` have different rules, so give each its own object, like `rules` and `compareRules`
+in the file.
+
 ### Report shape
 
 ```json
