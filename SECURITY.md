@@ -21,11 +21,11 @@ A corrupted datum must never become executable markup. If you found a way to bre
 
 ## Supported versions
 
-Only the latest major release line receives security fixes. A fix ships as a patch on that line; upgrade to stay covered.
+Only the latest major release line receives security fixes, with one exception: after 2.0.0, the last 1.x minor receives them for 6 months. A fix ships as a patch; upgrade to stay covered.
 
 | Version | Supported |
 | ------- | --------- |
-| 1.x     | Yes       |
+| 1.x     | Yes; after 2.0.0, only its last minor, for 6 months |
 | < 1.0   | No        |
 
 ## Scope
