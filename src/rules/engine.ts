@@ -4,8 +4,10 @@ import { ACTION_FOR_SEVERITY, SEVERITY_ORDER } from '../report/types'
 import { simpleReturns, mad, median } from './stats'
 import { registry } from './registry'
 import { warnUnknownParams, warnUnknownRules } from './helpers'
+import { sortedBars } from './series'
 import { divDuplicated } from './corporate/div-duplicated'
 import { summarizeDuplicateDividends } from './corporate/div-duplicated-summary'
+import { tsUnordered } from './price/ts-unordered'
 import type { CheckerConfig, DataProfile, Rule, RuleContext } from './types'
 
 /**
@@ -74,9 +76,13 @@ function collapse(rule: Rule, occurrences: Finding[], forcedSeverity?: Severity)
  * Runs every enabled rule over the dataset and returns findings sorted
  * deterministically (severity, then rule id) — stable output for golden tests
  * and diffable reports.
+ *
+ * The rules read the bars by date, whatever the order of the file: read backwards,
+ * a fall of 19% is a rise of 23% on the wrong day. Only TS_UNORDERED gets them as delivered.
  */
-export function runRules(data: MarketDataSet, config: CheckerConfig = {}): Finding[] {
+export function runRules(input: MarketDataSet, config: CheckerConfig = {}): Finding[] {
   warnUnknownRules(config.rules, registry)
+  const data = { ...input, bars: sortedBars(input.bars) }
   const profile = buildDataProfile(data)
   const findings: Finding[] = []
 
@@ -89,7 +95,7 @@ export function runRules(data: MarketDataSet, config: CheckerConfig = {}): Findi
         const summary = summarizeDuplicateDividends(data, context)
         occurrences = summary ? [summary] : []
       } else {
-        occurrences = rule.check(data, context)
+        occurrences = rule.check(rule === tsUnordered ? input : data, context)
       }
     } catch (error) {
       throw new Error(

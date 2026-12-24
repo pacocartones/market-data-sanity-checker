@@ -6,8 +6,8 @@ import { DAY_MS } from './helpers'
  *
  * Chronology discipline: rules that reason about dates work on a SORTED COPY
  * of the bars (flag, don't delete — the input is never mutated). Whether the
- * original series was ordered is TS_UNORDERED's verdict, not ours; each rule
- * defends its own assumptions.
+ * original series was ordered is TS_UNORDERED's verdict, not ours. The engine
+ * already passes such a copy; these rules sort again for direct `check` calls.
  */
 
 /**

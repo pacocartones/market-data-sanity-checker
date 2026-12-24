@@ -33,7 +33,7 @@ export interface RuleMeta {
 
 /** Statistics computed once per dataset by the engine and shared with all rules. */
 export interface DataProfile {
-  /** Simple returns between consecutive closes, as given (never re-sorted). Length = bars − 1. */
+  /** Simple returns between consecutive closes, in the order of the bars given; the engine gives them by date. */
   returns: number[]
   medianReturn: number
   /** Median absolute deviation of returns. */
