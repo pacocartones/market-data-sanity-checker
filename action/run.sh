@@ -29,7 +29,7 @@ if [ -z "$version" ]; then
   version=$(jq -r '.version // empty' "$(dirname "$0")/../package.json" 2>/dev/null)
   [ -n "$version" ] || die "could not read the package version from the action's package.json"
 fi
-[[ $version =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || die "'version' must be a major, major.minor or exact version, got: $version"
+[[ $version =~ ^[0-9]+(\.[0-9]+(\.[0-9]+(-rc\.[0-9]+)?)?)?$ ]] || die "'version' must be a major, major.minor or exact version, got: $version"
 
 args=(check --file "$file" --format json)
 # Any case, as the CLI takes it (tr, not ${var,,}: macOS runners ship bash 3.2).
