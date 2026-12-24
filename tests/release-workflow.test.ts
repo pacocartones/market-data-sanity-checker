@@ -30,9 +30,9 @@ const decide = check.steps.find((step) => step.id === 'decide')!
 const changesets = (job: Job) => job.steps.find((step) => step.uses?.startsWith('changesets/action@'))!
 
 describe('release workflow contract', () => {
-  it('has unambiguous YAML, runs on main and grants nothing at workflow level', () => {
+  it('has unambiguous YAML, runs on main and 1.x and grants nothing at workflow level', () => {
     expect(document.errors).toEqual([])
-    expect(workflow.on).toEqual({ push: { branches: ['main'] } })
+    expect(workflow.on).toEqual({ push: { branches: ['main', '1.x'] } })
     expect(workflow.permissions).toEqual({})
     expect(workflow.env).toBeUndefined()
     expect(Object.keys(workflow.jobs)).toEqual(['check', 'version-pr', 'release'])
@@ -64,8 +64,8 @@ describe('release workflow contract', () => {
     expect(JSON.stringify(check)).not.toContain('secrets.')
     expect(gate.run).not.toContain('${{')
     expect(gate.run).toContain('commits/$SHA/pulls')
-    expect(gate.run).toContain('select(.merged_at != null and .base.ref == "main")')
-    expect(gate.run).toContain('changeset-release/main')
+    expect(gate.run).toContain('select(.merged_at != null and .base.ref == env.GITHUB_REF_NAME)')
+    expect(gate.run).toContain('[ "$head_ref" != "changeset-release/$GITHUB_REF_NAME" ]')
     expect(gate.run).toContain('check_name=release-reason%20/%20Release%20reason&filter=all&per_page=100')
     expect(gate.run).toContain('max_by(.id)')
     expect(gate.run).toContain('milestone="v${version%%-*}"')
@@ -113,7 +113,7 @@ describe('release workflow contract', () => {
       "${{ vars.NPM_PUBLISH_ENABLED == 'true' && needs.check.outputs.pending == 'false' && (needs.check.outputs.unpublished == 'true' || needs.check.outputs.unfinished == 'true') }}",
     )
     const step = changesets(release)
-    expect(step.with).toEqual({ 'publish-script': 'pnpm changeset publish', 'push-git-tags': false, 'create-github-releases': false })
+    expect(step.with).toEqual({ 'publish-script': 'pnpm changeset publish ${{ steps.dist-tag.outputs.flag }}', 'push-git-tags': false, 'create-github-releases': false })
     expect(step.env).toEqual({ PNPM_CONFIG_PROVENANCE: 'true', GITHUB_TOKEN: '${{ github.token }}' })
     expect(release.steps.some((s) => s.run === 'pnpm build')).toBe(true)
     expect(release.steps.some((s) => s.name === 'Release notes in the house format')).toBe(false)
@@ -318,6 +318,41 @@ describe.skipIf(process.platform === 'win32')('release workflow decide step, on 
     expect(result.code).not.toBe(0)
     expect(result.outputs).toEqual({})
     expect(result.stdout).toContain(message)
+  })
+})
+
+// The dist-tag step's shell, with a fake npm first on PATH that prints `latest`.
+async function runDistTag(version: string, latest: string, code = 0) {
+  const dir = await mkdtemp(join(tmpdir(), 'mdsc-dist-tag-'))
+  try {
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'market-data-sanity-checker', version }))
+    await writeFile(join(dir, 'npm'), `#!/bin/sh\necho "${latest}"\nexit ${code}\n`)
+    await chmod(join(dir, 'npm'), 0o755)
+    await writeFile(join(dir, 'step.sh'), release.steps.find((s) => s.id === 'dist-tag')!.run!)
+    const env = { PATH: `${dir}:${process.env.PATH ?? ''}`, GITHUB_OUTPUT: join(dir, 'output') }
+    await writeFile(env.GITHUB_OUTPUT, '')
+    const failed = await execFileAsync('bash', ['-e', join(dir, 'step.sh')], { cwd: dir, env }).then(() => false, () => true)
+    return failed ? 'failed' : (await readFile(env.GITHUB_OUTPUT, 'utf8')).trim()
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+describe.skipIf(process.platform === 'win32')('release workflow dist-tag step', () => {
+  it.each([
+    ['1.16.1', '1.16.0', ''],
+    ['1.16.1', '2.0.0', '--tag latest-1'],
+    ['1.16.1', '10.0.0', '--tag latest-1'],
+    ['2.0.0-rc.0', '1.16.0', ''],
+    ['2.0.0', '1.16.0', ''],
+    ['2.0.1', '2.1.0', ''],
+  ])('publishes %s with latest at %s with the flag "%s"', async (version, latest, flag) => {
+    expect(await runDistTag(version, latest)).toBe(flag && `flag=${flag}`)
+  })
+
+  it('fails when latest cannot be read, instead of publishing as latest', async () => {
+    expect(await runDistTag('1.16.1', '')).toBe('failed')
+    expect(await runDistTag('1.16.1', '2.0.0', 1)).toBe('failed')
   })
 })
 

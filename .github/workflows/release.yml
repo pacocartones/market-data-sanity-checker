@@ -2,7 +2,8 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    # 1.x: security fixes for the last 1.x minor once main is 2.x (SECURITY.md).
+    branches: [main, 1.x]
 
 # No workflow-level concurrency: each job has its own group (see version-pr and
 # release). A single workflow-level group made every later run wait behind a
@@ -36,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read # find the pull request that put this commit on main and read its milestone
+      pull-requests: read # find the pull request that put this commit on the branch and read its milestone
       checks: read # read the Release reason runs on that pull request's head commit
     outputs:
       pending: ${{ steps.decide.outputs.pending }}
@@ -138,8 +139,8 @@ jobs:
           # as the shared Release reason check does: 2.0.0-rc.1 needs v2.0.0.
           milestone="v${version%%-*}"
           rule4="re-run the release workflow run of the original Version Packages merge (RELEASING.md, rule 4)"
-          # Merged pull requests that put this commit on main (merge, squash or rebase).
-          prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")]')
+          # Merged pull requests that put this commit on this branch (merge, squash or rebase).
+          prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == env.GITHUB_REF_NAME)]')
           count=$(jq length <<<"$prs")
           if [ "$count" -eq 0 ]; then
             echo "::error::Refusing to publish or finish $version: $SHA is not the merge of a Version Packages pull request (no merged pull request found; a version pushed without a pull request?); $rule4"
@@ -153,8 +154,8 @@ jobs:
           head_ref=$(jq -r '.[0].head.ref' <<<"$prs")
           head_sha=$(jq -r '.[0].head.sha' <<<"$prs")
           title=$(jq -r '.[0].milestone.title // ""' <<<"$prs")
-          if [ "$head_ref" != changeset-release/main ]; then
-            echo "::error::Refusing to publish or finish $version: $SHA is the merge of pull request #$number ($head_ref), not of a Version Packages pull request (changeset-release/main); $rule4"
+          if [ "$head_ref" != "changeset-release/$GITHUB_REF_NAME" ]; then
+            echo "::error::Refusing to publish or finish $version: $SHA is the merge of pull request #$number ($head_ref), not of a Version Packages pull request (changeset-release/$GITHUB_REF_NAME); $rule4"
             exit 1
           fi
           missing=()
@@ -191,7 +192,7 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
-      contents: write # push the "Version Packages" commit to changeset-release/main
+      contents: write # push the "Version Packages" commit to changeset-release/<branch>
       pull-requests: write # open/update the "Version Packages" PR
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -279,6 +280,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Build dist/ upfront: publishing happens inside the changesets step below.
       - run: pnpm build
+      # changesets publishes as latest unless told otherwise, and ignores publishConfig.tag. A major
+      # line older than latest gets its own dist-tag, such as latest-1 (npm refuses v1 or 1.x).
+      - name: npm dist-tag
+        id: dist-tag
+        run: |
+          version=$(node -p "require('./package.json').version")
+          latest=$(npm view "$(node -p "require('./package.json').name")" dist-tags.latest)
+          if ! [[ "$latest" =~ ^[0-9]+\. ]]; then
+            echo "::error::Could not read the latest dist-tag from the npm registry (got: $latest)"
+            exit 1
+          fi
+          if [ "${version%%.*}" -lt "${latest%%.*}" ]; then
+            echo "flag=--tag latest-${version%%.*}" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publish to npm
         id: changesets
         uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
@@ -291,7 +306,7 @@ jobs:
           # pnpm 11 reads PNPM_CONFIG_* env vars and IGNORES NPM_CONFIG_* —
           # verified locally: PNPM_CONFIG_PROVENANCE=true surfaces in
           # `pnpm config get provenance`, NPM_CONFIG_PROVENANCE does not.
-          publish-script: pnpm changeset publish
+          publish-script: pnpm changeset publish ${{ steps.dist-tag.outputs.flag }}
           # Its tags are lightweight; the next step creates the annotated tag and the release.
           push-git-tags: false
           create-github-releases: false
