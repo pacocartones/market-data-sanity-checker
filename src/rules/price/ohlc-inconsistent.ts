@@ -1,12 +1,16 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import type { Rule } from '../types'
 
+/** Relative to the high: far above binary rounding, far below any price tick. */
+const ROUNDING_SLACK = 1e-9
+
 /**
  * OHLC_INCONSISTENT — the four prices of a bar must satisfy low ≤ open ≤ high
  * and low ≤ close ≤ high. Real feeds break this: Yahoo delivered 2020.OL bars
  * with Close < Low after a double price adjustment (documented in yfinance's
- * price-repair notes). Comparisons are exact — real dirty data is gross, not
- * epsilon-sized. Bars with any non-finite field are skipped: that is
+ * price-repair notes). Differences below ROUNDING_SLACK do not count: applying an
+ * adjustment factor leaves some near 1e-16 (the AAPL case of yfinance #2857), and
+ * real dirty data is gross. Bars with any non-finite field are skipped: that is
  * PRICE_NONPOSITIVE's job.
  */
 export const ohlcInconsistent: Rule = {
@@ -39,7 +43,8 @@ export const ohlcInconsistent: Rule = {
         evidence: { open, high, low, close },
       } as const
 
-      if (high < low) {
+      const slack = ROUNDING_SLACK * Math.abs(high)
+      if (high < low - slack) {
         findings.push({
           ...base,
           explanation:
@@ -49,7 +54,7 @@ export const ohlcInconsistent: Rule = {
             `Block this bar and re-fetch it from the source.`,
         })
       }
-      if (open < low || open > high) {
+      if (open < low - slack || open > high + slack) {
         findings.push({
           ...base,
           explanation:
@@ -59,7 +64,7 @@ export const ohlcInconsistent: Rule = {
             `their own range after a double adjustment. Block this bar and re-fetch it from the source.`,
         })
       }
-      if (close < low || close > high) {
+      if (close < low - slack || close > high + slack) {
         findings.push({
           ...base,
           explanation:

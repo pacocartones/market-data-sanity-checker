@@ -1,5 +1,7 @@
 import { actionForSeverity, type Finding, type Severity } from '../../report/types'
+import type { Bar } from '../../schema/market-data'
 import {
+  dividendExplainsJump,
   downgradeSeverity,
   matchSplitRatio,
   readRegisteredSplitJump,
@@ -8,6 +10,21 @@ import {
   splitRatioLabel,
 } from '../helpers'
 import type { Rule } from '../types'
+
+/** 3:2, the smallest common split, changes the volume of an unadjusted series by this much. */
+const SUPPORTING_VOLUME_RATIO = 1.5
+
+/**
+ * The price step of a series, from the most decimals in its closes. Seven
+ * significant digits, because Yahoo's 32-bit prices print 0.02 as 0.019999999552965164.
+ */
+function priceTick(bars: readonly Bar[]): number {
+  const decimals = bars.map(({ close }) => {
+    const [mantissa = '', exponent = '0'] = String(Number(Number(close).toPrecision(7))).split('e')
+    return (mantissa.split('.')[1] ?? '').length - Number(exponent)
+  })
+  return 10 ** -decimals.reduce((most, count) => Math.max(most, count), 0)
+}
 
 /**
  * SPLIT_NOT_ADJUSTED — the flagship check.
@@ -19,7 +36,13 @@ import type { Rule } from '../types'
  * data (documented cases: MOB.ST on Yahoo, BCAN in yfinance issue #2002).
  *
  * Supporting evidence: unadjusted feeds usually leave volume unadjusted too,
- * so volume often jumps by the same factor the price fell.
+ * so volume often jumps by the same factor the price fell. It is cited only
+ * when volume did move the other way, by SUPPORTING_VOLUME_RATIO or more.
+ *
+ * Two jumps have a simpler explanation than a split nobody registered:
+ *   - a move of one price tick (0.01 to 0.02 is +100%), the smallest a price can make;
+ *   - a dividend with its ex-date that day that leaves less than 7.5% unexplained
+ *     (dividendExplainsJump). RETURN_SPIKE then judges what is left.
  *
  * A registered split does not excuse the jump by itself: recording the split
  * and leaving the prices as they were is exactly what MOB.ST looked like. With
@@ -68,6 +91,7 @@ export const splitNotAdjusted: Rule = {
       splitWindowDays: number
     }
     const findings: Finding[] = []
+    const tick = priceTick(data.bars)
 
     for (let index = 0; index < data.bars.length - 1; index += 1) {
       const previous = data.bars[index]!
@@ -85,11 +109,17 @@ export const splitNotAdjusted: Rule = {
         continue
       }
       if (!ratio) continue
+      // Half a tick of slack for binary rounding.
+      if (Math.abs(current.close - previous.close) < 1.5 * tick) continue
+      if (dividendExplainsJump(jump)) continue
 
       const volumeRatio =
         previous.volume && current.volume && previous.volume > 0
           ? current.volume / previous.volume
           : undefined
+      const volumeAgrees =
+        volumeRatio !== undefined &&
+        (observedReturn < 0 ? volumeRatio >= SUPPORTING_VOLUME_RATIO : volumeRatio <= 1 / SUPPORTING_VOLUME_RATIO)
 
       findings.push({
         rule: 'SPLIT_NOT_ADJUSTED',
@@ -101,7 +131,7 @@ export const splitNotAdjusted: Rule = {
           `Price moved ${(observedReturn * 100).toFixed(1)}% in one session, matching an unadjusted ${ratio} split, ` +
           `but no split is registered near this date. Hypothesis: the vendor recorded the split without adjusting ` +
           `historical prices.` +
-          (volumeRatio !== undefined
+          (volumeAgrees
             ? ` Supporting evidence: volume moved ${volumeRatio.toFixed(1)}× in the opposite direction, as unadjusted feeds typically do.`
             : ''),
         evidence: {

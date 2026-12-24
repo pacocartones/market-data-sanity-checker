@@ -105,6 +105,15 @@ describe('OHLC_INCONSISTENT', () => {
     expect(findings[1]!.where).toEqual({ date: '2024-01-03' })
   })
 
+  it('ignores the rounding noise that adjusting prices leaves, but not a real gap of 0.0001%', () => {
+    const low = 49.47600173950196
+    const noisy = dataset([{ timestamp: '2024-01-02', open: 50, high: 51, low, close: 49.47600173950195 }])
+    expect(ohlcInconsistent.check(noisy, ctxFor(ohlcInconsistent))).toEqual([])
+
+    const off = dataset([{ timestamp: '2024-01-02', open: 50, high: 51, low, close: low * (1 - 1e-6) }])
+    expect(ohlcInconsistent.check(off, ctxFor(ohlcInconsistent))).toHaveLength(1)
+  })
+
   it('skips bars with non-finite fields (PRICE_NONPOSITIVE owns those)', () => {
     const data = dataset([
       { timestamp: '2024-01-02', open: 10, high: Number.NaN, low: 9, close: 9.5 },

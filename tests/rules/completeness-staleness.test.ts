@@ -293,6 +293,27 @@ describe('STALE_PRICE', () => {
     expect(findings[1]!.evidence).toMatchObject({ sessions: 3, close: 44 })
   })
 
+  it('does NOT fire when the close repeats but the range moves (a cheap stock with a coarse tick)', () => {
+    const data = makeDataSet(
+      ['2024-01-02', '2024-01-03', '2024-01-04', '2024-01-05'].map((timestamp) => ({ timestamp, close: 2, volume: 1000 })),
+    )
+    data.bars.forEach((bar, index) => {
+      bar.high = index % 2 === 0 ? 2.01 : 2.02
+    })
+    expect(stalePrice.check(data, ctx)).toEqual([])
+  })
+
+  it.each([
+    [10, []],
+    [11, ['warning']],
+    [40, ['warning']],
+  ])('COPEC.SN shape: a traded session, then its close flat with volume 0 for %d sessions', (sessions, severities) => {
+    // incidents/santiago-daily-bars-frozen-at-pre-migration-close.md: 40 sessions after 2026-07-17.
+    const data = makeDataSet([{ timestamp: '2026-07-17', close: 1520.5, volume: 1_212_695 }, ...zeroVolumeRun(sessions)])
+    for (const bar of data.bars.slice(1)) bar.high = bar.low = bar.close
+    expect(stalePrice.check(data, ctx).map((finding) => finding.severity)).toEqual(severities)
+  })
+
   it('returns [] on degenerate datasets and never throws on NaN closes', () => {
     expect(stalePrice.check(makeDataSet([]), ctx)).toEqual([])
     expect(stalePrice.check(makeDataSet([{ timestamp: '2024-01-02', close: 42 }]), ctx)).toEqual([])

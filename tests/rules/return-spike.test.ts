@@ -140,3 +140,36 @@ describe('RETURN_SPIKE — configurable full-severity caps', () => {
     expect(findings[0]!.severity).toBe('warning')
   })
 })
+
+describe('RETURN_SPIKE — a dividend registered that day', () => {
+  const spikes = (jump: number, amountPct: number, exBar = 15) => {
+    const closes = STEADY_CLOSES.map((close, index) => (index >= 15 ? close * jump : close))
+    const data = steadySeries(closes)
+    const dividends = [{ exDate: data.bars[exBar]!.timestamp, amount: closes[14]! * amountPct }]
+    return runRules({ ...data, dividends }).filter((finding) => finding.rule === 'RETURN_SPIKE')
+  }
+
+  it('is silent when the dividend explains the drop', () => {
+    expect(spikes(0.88, 0.12)).toEqual([])
+  })
+
+  it('still fires on what the dividend leaves unexplained, and names the dividend', () => {
+    const findings = spikes(0.75, 0.02)
+    expect(findings.map((finding) => finding.severity)).toEqual(['warning'])
+    expect(findings[0]!.explanation).toContain('that the dividend registered that day does not explain')
+  })
+
+  it('judges what the dividend leaves of a split-sized drop', () => {
+    const findings = spikes(0.667, 0.29) // -33.3%, of which -6% is not the dividend
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.explanation).toContain('-33.3%, -6.0% after the dividend of that day,')
+  })
+
+  it('names a dividend that is above the price', () => {
+    expect(spikes(0.88, 2)[0]!.explanation).toContain('that the dividend registered that day does not explain')
+  })
+
+  it('does not excuse a drop on another day', () => {
+    expect(spikes(0.88, 0.12, 20)).toHaveLength(1)
+  })
+})
