@@ -463,6 +463,7 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
       const clean = fixture('ohlcv-valid.csv')
       expect((await runAction({ MDSC_FILE: clean })).stdout).toContain(`market-data-sanity-checker@${pkg.version}\n`)
       expect((await runAction({ MDSC_FILE: clean, MDSC_VERSION: '1' })).stdout).toContain('market-data-sanity-checker@1\n')
+      expect((await runAction({ MDSC_FILE: clean, MDSC_VERSION: '2.0.0-rc.0' })).stdout).toContain('market-data-sanity-checker@2.0.0-rc.0\n')
     },
     TIMEOUT_MS,
   )
@@ -472,6 +473,8 @@ describe.skipIf(process.platform === 'win32')('GitHub Action wrapper', () => {
     [{ MDSC_FILE: 'missing.csv' }, 'file not found'],
     [{ MDSC_VERSION: '1 --registry=http://evil' }, "'version' must be"],
     [{ MDSC_VERSION: 'latest' }, "'version' must be"],
+    [{ MDSC_VERSION: '2.0-rc.0' }, "'version' must be"],
+    [{ MDSC_VERSION: '2.0.0-rc.0 --registry=http://evil' }, "'version' must be"],
     [{ MDSC_FAIL_ON: 'error' }, "'fail-on' must be"],
     [{ MDSC_MIN_SCORE: '101' }, "'min-score' must be"],
     [{ MDSC_MIN_SCORE: '80; ls' }, "'min-score' must be"],
