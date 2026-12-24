@@ -14,8 +14,8 @@ const samePrices = (a: Bar, b: Bar): boolean => a.close === b.close && a.high ==
  * volume 0 is excused — that pattern matches a legitimate trading halt, not a stuck
  * feed — while absent volume data cannot prove a halt, so it still counts as
  * suspicious, but the text does not claim that it traded. NaN prices never compare
- * equal, so they break runs instead of extending them. A close of zero or less is left
- * to PRICE_NONPOSITIVE, which reports every bar of the run.
+ * equal, so they break runs instead of extending them. A close of zero is left to
+ * PRICE_NONPOSITIVE, which reports every bar of the run; a negative one can be a real rate or spread.
  *
  * The halt excuse has a limit. A zero-volume run longer than maxHaltSessions is
  * reported, by default at `info` (review, don't block): a frozen feed can print volume 0 every
@@ -66,7 +66,7 @@ export const stalePrice: Rule = {
       const hasVolume = run.some((bar) => bar.volume !== undefined && bar.volume > 0)
       const first = bars[runStart]!
       const last = bars[index - 1]!
-      if (first.close <= 0) {
+      if (first.close === 0) {
         // PRICE_NONPOSITIVE's job: see above.
       } else if (sessions >= consecutiveSessions && traded) {
         findings.push({

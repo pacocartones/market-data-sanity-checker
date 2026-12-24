@@ -258,6 +258,12 @@ describe('STALE_PRICE', () => {
     expect(runRules(data).map((finding) => finding.rule)).toContain('PRICE_NONPOSITIVE')
   })
 
+  it('still reports a frozen negative value, which a rate or a spread can have', () => {
+    const bars = [2, 3, 4, 5, 8].map((day) => ({ timestamp: `2024-01-0${day}`, close: -0.5 }))
+    const findings = runRules(makeDataSet(bars), { rules: { PRICE_NONPOSITIVE: { enabled: false } } })
+    expect(findings.find((finding) => finding.rule === 'STALE_PRICE')).toMatchObject({ severity: 'warning', evidence: { sessions: 5, close: -0.5 } })
+  })
+
   it('does NOT fire below the consecutiveSessions threshold', () => {
     const findings = stalePrice.check(
       makeDataSet([
