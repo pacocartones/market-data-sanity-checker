@@ -8,6 +8,8 @@ import { URL } from 'node:url'
  *
  * - MDSC_TEST_YAHOO_CURRENCY: Yahoo's `meta.currency`; unset or empty sends none.
  * - MDSC_TEST_ALPHA_SCALE: factor applied to every Alpha Vantage price (default 1, the same closes).
+ * - MDSC_TEST_ALPHA_MISSING_OPENS: how many of Alpha Vantage's first days lack an open (default 0). The
+ *   connector reads a missing open as NaN, which the dataset schema rejects: one issue per day.
  * - MDSC_TEST_FETCH_LOG: when set, the host of every request is appended to this file.
  *
  * Both feeds carry the same 20 daily closes (100, 100.5, …), Alpha Vantage's times the scale.
@@ -38,11 +40,13 @@ function yahooPayload() {
 
 function alphaPayload() {
   const scale = Number(process.env.MDSC_TEST_ALPHA_SCALE ?? '1')
+  const missingOpens = Number(process.env.MDSC_TEST_ALPHA_MISSING_OPENS ?? '0')
   const series = {}
   for (let index = 0; index < DAYS; index++) {
     const date = new Date(FIRST + index * DAY_MS).toISOString().slice(0, 10)
     const price = String(closeOn(index) * scale)
-    series[date] = { '1. open': price, '2. high': price, '3. low': price, '4. close': price, '5. volume': '1000000' }
+    const open = index < missingOpens ? {} : { '1. open': price }
+    series[date] = { ...open, '2. high': price, '3. low': price, '4. close': price, '5. volume': '1000000' }
   }
   return { 'Meta Data': {}, 'Time Series (Daily)': series }
 }
