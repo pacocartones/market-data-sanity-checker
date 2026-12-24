@@ -13,8 +13,9 @@ const samePrices = (a: Bar, b: Bar): boolean => a.close === b.close && a.high ==
  * often closes at the same price while its range moves. A run where every bar has
  * volume 0 is excused — that pattern matches a legitimate trading halt, not a stuck
  * feed — while absent volume data cannot prove a halt, so it still counts as
- * suspicious. NaN prices never compare equal, so they break runs instead of
- * extending them.
+ * suspicious, but the text does not claim that it traded. NaN prices never compare
+ * equal, so they break runs instead of extending them. A close of zero or less is left
+ * to PRICE_NONPOSITIVE, which reports every bar of the run.
  *
  * The halt excuse has a limit. A zero-volume run longer than maxHaltSessions is
  * reported, by default at `info` (review, don't block): a frozen feed can print volume 0 every
@@ -33,7 +34,7 @@ export const stalePrice: Rule = {
     block: 'price',
     severity: 'warning',
     dimension: 'timeliness',
-    description: 'Identical high, low and close repeated for several sessions with trading volume',
+    description: 'Identical high, low and close repeated for several sessions',
     defaultParams: {
       /** Consecutive identical bars (high, low and close) required to flag a run as stale. */
       consecutiveSessions: 3,
@@ -60,12 +61,14 @@ export const stalePrice: Rule = {
       if (index < bars.length && samePrices(bars[runStart]!, bars[index]!)) continue
 
       const sessions = index - runStart
-      const traded = bars
-        .slice(runStart, index)
-        .some((bar) => bar.volume === undefined || bar.volume > 0)
+      const run = bars.slice(runStart, index)
+      const traded = run.some((bar) => bar.volume === undefined || bar.volume > 0)
+      const hasVolume = run.some((bar) => bar.volume !== undefined && bar.volume > 0)
       const first = bars[runStart]!
       const last = bars[index - 1]!
-      if (sessions >= consecutiveSessions && traded) {
+      if (first.close <= 0) {
+        // PRICE_NONPOSITIVE's job: see above.
+      } else if (sessions >= consecutiveSessions && traded) {
         findings.push({
           rule: 'STALE_PRICE',
           severity: context.config.severity,
@@ -74,8 +77,12 @@ export const stalePrice: Rule = {
           where: { date: last.timestamp },
           explanation:
             `The close was exactly ${last.close}, with the same high and low, for ${sessions} consecutive sessions ` +
-            `(${first.timestamp} → ${last.timestamp}) while trading volume was present. ` +
-            `Hypothesis: a stale or frozen feed repeating the last known price, not a genuinely flat market — ` +
+            `(${first.timestamp} → ${last.timestamp})` +
+            (hasVolume
+              ? ` while trading volume was present. Hypothesis: a stale or frozen feed repeating the last known ` +
+                `price, not a genuinely flat market — `
+              : `, and no volume shows that it traded. It may be a stale or frozen feed repeating the last known ` +
+                `price, a trading halt, or a price that is held fixed, such as a pegged currency — `) +
             `verify data freshness against the source before consuming these bars.`,
           evidence: {
             sessions,
