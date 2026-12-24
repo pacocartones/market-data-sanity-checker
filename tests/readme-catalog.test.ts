@@ -34,8 +34,8 @@ const TABLE_FOR_BLOCK: Record<RuleBlock | 'compare', string> = {
 const EXTRA_SEVERITIES: Record<string, Severity[]> = {
   // src/rules/price/return-spike.ts:94: `fullSeverity ? context.config.severity : 'info'`
   RETURN_SPIKE: ['info'],
-  // src/rules/price/price-spike-intraday.ts:164: `blockable ? context.config.severity : 'warning'` (and a high or low far from its close)
-  PRICE_SPIKE_INTRADAY: ['warning'],
+  // src/rules/price/price-spike-intraday.ts: 'warning' when not blockable (and a high or low far from its close), 'info' next to another far close
+  PRICE_SPIKE_INTRADAY: ['warning', 'info'],
   // src/rules/price/split-not-adjusted.ts: `downgradeSeverity(configured, 'warning')` (split registered nearby)
   SPLIT_NOT_ADJUSTED: ['warning'],
   // src/rules/price/insufficient-data.ts:36: `count === 0 ? 'critical' : context.config.severity`
