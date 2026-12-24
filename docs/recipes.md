@@ -9,11 +9,11 @@ in each recipe.
 
 You need Node.js 22.12 or newer, but not a Node project: `npx` downloads `mdsc` and runs it.
 
-**One ticker** (yfinance 0.2.47 or newer, for `multi_level_index`):
+**One ticker:**
 
 ```python
 import yfinance as yf
-yf.download("AAPL", period="1y", auto_adjust=False, multi_level_index=False).to_csv("aapl.csv")
+yf.download("AAPL", period="1y", auto_adjust=False).to_csv("aapl.csv")
 ```
 
 ```bash
@@ -31,7 +31,7 @@ import yfinance as yf
 npx = shutil.which("npx")  # finds npx.cmd on Windows
 for ticker in ["AAPL", "MSFT"]:
     path = f"{ticker}.csv"
-    yf.download(ticker, period="1y", auto_adjust=False, multi_level_index=False).to_csv(path)
+    yf.download(ticker, period="1y", auto_adjust=False).to_csv(path)
     run = subprocess.run(
         [npx, "--yes", "market-data-sanity-checker", "check", "--file", path,
          "--symbol", ticker, "--currency", "USD", "--format", "json"],
