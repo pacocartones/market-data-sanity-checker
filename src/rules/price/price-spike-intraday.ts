@@ -1,6 +1,7 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import { downgradeSeverity } from '../helpers'
 import { isHampelOutlier, mad, median } from '../stats'
+import type { Bar } from '../../schema/market-data'
 import type { Rule } from '../types'
 
 /**
@@ -52,6 +53,16 @@ import type { Rule } from '../types'
  *     calibration cases left 7%–9% (partial reversal) or overshot by 6%.
  * A degraded finding still flags the datum; its explanation says it may be a
  * real move and should be checked against a second source.
+ *
+ * A bad tick can also stay inside the bar: a high or a low that neither its
+ * close nor the previous one comes near (the open is not asked, because a bad
+ * open drags the high or the low with it). On 6-May-2010 orders ran into
+ * stub quotes, such as a bid at a penny or an offer at $100,000, and trades more
+ * than 60% away from the prices before the fall were broken afterwards (SEC
+ * Release 34-63342). `rangeFactor` flags a high at least twice the higher of
+ * the two closes, or a low at most half the lower: the halving that
+ * `grossDeviationPct` already calls gross, and its mirror. Always a 'warning',
+ * because thin stocks do trade that far and come back.
  */
 export const priceSpikeIntraday: Rule = {
   meta: {
@@ -59,7 +70,7 @@ export const priceSpikeIntraday: Rule = {
     block: 'price',
     severity: 'critical',
     dimension: 'accuracy',
-    description: 'Isolated bad tick: close far outside its neighbourhood that reverts the next session',
+    description: 'Isolated bad tick: close far outside its neighbourhood that reverts the next session, or high or low far from the rest of its bar',
     defaultParams: {
       /** Closes taken on each side of the candidate to build its neighbourhood. */
       window: 5,
@@ -91,12 +102,15 @@ export const priceSpikeIntraday: Rule = {
        * calibration's real moves left 7%–9% of the median, or overshot by 6%.
        */
       reversalTolerancePct: 0.03,
+      /** A high this many times above, or a low this many times below, both its close and the previous one. */
+      rangeFactor: 2,
     },
     references: [
       'https://www.thestack.technology/nyse-glitch-cause/',
       'https://real-statistics.com/time-series-analysis/stochastic-processes/hampel-filter-outliers/',
       'https://www.finra.org/rules-guidance/rulebooks/finra-rules/11892',
       'https://www.investor.gov/introduction-investing/investing-basics/glossary/stock-market-circuit-breakers',
+      'https://www.govinfo.gov/content/pkg/FR-2010-11-24/pdf/2010-29614.pdf',
     ],
   },
 
@@ -109,8 +123,40 @@ export const priceSpikeIntraday: Rule = {
       grossDeviationPct: number
       reversalTolerancePct: number
     }
+    // Added in 1.16: direct callers may still pass a params object without it.
+    const rangeFactor = context.config.params.rangeFactor ?? priceSpikeIntraday.meta.defaultParams.rangeFactor!
     const findings: Finding[] = []
     const bars = data.bars
+
+    // Before the closes: the report shows the first occurrence, and these are always gross.
+    bars.forEach((bar, index) => {
+      const near = [bar.close, bars[index - 1]?.close ?? bar.close].filter(isPrice)
+      // A close outside [low, high] is OHLC_INCONSISTENT's: that bar is already blocked.
+      if (near.length === 0 || bar.close > bar.high || bar.close < bar.low) return
+      const severity = downgradeSeverity(context.config.severity, 'warning')
+      for (const field of ['high', 'low'] as const) {
+        const value = bar[field]
+        const reference = field === 'high' ? Math.max(...near) : Math.min(...near)
+        if (!isPrice(value)) continue // PRICE_NONPOSITIVE's
+        const times = field === 'high' ? value / reference : reference / value
+        if (times < rangeFactor) continue
+        // One price step can double a stock worth a cent, also after a reverse split rescaled it.
+        if (Math.abs(value - reference) < 1.5 * priceStepBefore(bars, index, window, reference)) continue
+        findings.push({
+          rule: 'PRICE_SPIKE_INTRADAY',
+          severity,
+          action: actionForSeverity(severity),
+          dimension: 'accuracy',
+          where: { date: bar.timestamp },
+          explanation:
+            `The ${field} of ${value} is ${times.toFixed(1)} times ${field === 'high' ? 'above' : 'below'} ${reference}, the ` +
+            `${field === 'high' ? 'higher' : 'lower'} of that session's close and the previous one. It may be a bad tick, ` +
+            `like the stub-quote trades of 6-May-2010 that exchanges later broke, or a real trade in a thin market. ` +
+            `Check this ${field} against a second source before using it.`,
+          evidence: { [field]: value, reference_close: reference, times: Number(times.toFixed(2)) },
+        })
+      }
+    })
 
     // First and last bars are never candidates: an inverted V needs context
     // on both sides, and the reversal check needs a next session anyway.
@@ -192,4 +238,24 @@ export const priceSpikeIntraday: Rule = {
 
     return findings
   },
+}
+
+function isPrice(value: number): boolean {
+  return Number.isFinite(value) && value > 0
+}
+
+/**
+ * The smallest move up to bar `index`, in the range of the `window` bars before it or from one close to the
+ * next: for a stock worth a few ticks, the tick. Not read from the whole series, nor from the bars after,
+ * because an adjustment factor changes its size. Never more than `price`, which is at least one tick.
+ */
+function priceStepBefore(bars: readonly Bar[], index: number, window: number, price: number): number {
+  let step = price
+  for (let at = Math.max(0, index - window); at <= index; at += 1) {
+    const { high, low, close } = bars[at]!
+    const range = at === index ? 0 : high - low
+    const change = Math.abs(close - (bars[at - 1]?.close ?? close))
+    for (const move of [range, change]) if (move > 0 && move < step) step = move
+  }
+  return step
 }

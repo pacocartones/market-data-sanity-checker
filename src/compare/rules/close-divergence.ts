@@ -13,6 +13,12 @@ import { currenciesDiffer } from '../currency'
  * a currency/scale mismatch. Documented systematically by Kibot against
  * Yahoo/Bloomberg, and by definition differences like fully-diluted vs basic
  * shares (MSTR on Yahoo).
+ *
+ * The median is 0 while more than half of the dates agree, so a stretch at
+ * double the price (a split that only one feed applied) needs its own test:
+ * `minRunDates` dates in a row more than `dateTolerancePct` apart, by a ratio
+ * that moves no more than that from one date to the next. Feeds that only
+ * close at different times are apart by a different amount every day.
  */
 export const closeDivergence: CompareRule = {
   meta: {
@@ -25,6 +31,10 @@ export const closeDivergence: CompareRule = {
       medianTolerancePct: 0.005,
       /** Minimum shared dates required for the median to be meaningful. */
       minSharedDates: 10,
+      /** Per-date divergence (fraction) that counts for a run, as in PRICE_DATE_MISMATCH, and the most its ratio may move per date. */
+      dateTolerancePct: 0.02,
+      /** Consecutive shared dates apart by a steady ratio that are systematic whatever the median: a trading week. */
+      minRunDates: 5,
     },
     references: ['https://www.kibot.com/quality/data-comparison.html'],
   },
@@ -34,21 +44,29 @@ export const closeDivergence: CompareRule = {
       medianTolerancePct: number
       minSharedDates: number
     }
+    // Added in 1.16: direct callers may still pass a params object without them.
+    const defaults = closeDivergence.meta.defaultParams
+    const dateTolerancePct = context.config.params.dateTolerancePct ?? defaults.dateTolerancePct!
+    const minRunDates = context.config.params.minRunDates ?? defaults.minRunDates!
     // Two different currency labels: CURRENCY_MISMATCH owns this pair, the gap is a unit difference.
     if (currenciesDiffer(a, b)) return []
-    if (context.shared.length < minSharedDates) return []
-
     const divergences = context.shared
       .map(({ date, a: barA, b: barB }) => {
         // Finite and positive on both sides, as in CURRENCY_MISMATCH: an infinite close would make the divergence NaN.
         if (!(Number.isFinite(barA.close) && barA.close > 0) || !(Number.isFinite(barB.close) && barB.close > 0)) return undefined
-        return { date, divergence: Math.abs(barA.close - barB.close) / Math.max(barA.close, barB.close) }
+        return {
+          date,
+          divergence: Math.abs(barA.close - barB.close) / Math.max(barA.close, barB.close),
+          logRatio: Math.log(barA.close) - Math.log(barB.close),
+        }
       })
-      .filter((entry): entry is { date: string; divergence: number } => entry !== undefined)
-    if (divergences.length < minSharedDates) return []
+      .filter((entry): entry is Divergence => entry !== undefined)
+    if (divergences.length === 0) return []
 
     const medianDivergence = median(divergences.map((entry) => entry.divergence))
-    if (medianDivergence <= medianTolerancePct) return []
+    const byMedian = divergences.length >= minSharedDates && medianDivergence > medianTolerancePct
+    const run = byMedian ? [] : longestSteadyRun(divergences, dateTolerancePct)
+    if (!byMedian && (run.length === 0 || run.length < minRunDates)) return []
 
     const worst = divergences.reduce((max, entry) => (entry.divergence > max.divergence ? entry : max))
 
@@ -59,8 +77,11 @@ export const closeDivergence: CompareRule = {
       dimension: 'consistency',
       where: { date: worst.date },
       explanation:
-        `${a.source} and ${b.source} disagree on ${a.symbol} closes by a median of ` +
-        `${(medianDivergence * 100).toFixed(2)}% across ${divergences.length} shared dates ` +
+        `${a.source} and ${b.source} disagree on ${a.symbol} closes ` +
+        (byMedian
+          ? `by a median of ${(medianDivergence * 100).toFixed(2)}% across ${divergences.length} shared dates `
+          : `by a steady ratio on ${run.length} dates in a row, from ${run[0]!.date} to ${run.at(-1)!.date}, ` +
+            `out of ${divergences.length} shared dates `) +
         `(worst: ${(worst.divergence * 100).toFixed(2)}% on ${worst.date}). Systematic divergence usually means ` +
         `different adjustment policies, different venues, or a currency/scale mismatch — reconcile before ` +
         `mixing the feeds in one pipeline.`,
@@ -69,8 +90,29 @@ export const closeDivergence: CompareRule = {
         shared_dates: divergences.length,
         worst_date: worst.date,
         worst_divergence_pct: Number((worst.divergence * 100).toFixed(3)),
+        ...(byMedian ? {} : { run_dates: run.length, run_start: run[0]!.date, run_end: run.at(-1)!.date }),
       },
     }
     return [finding]
   },
+}
+
+interface Divergence {
+  date: string
+  divergence: number
+  /** ln(close_a) − ln(close_b): swapping a and b only changes its sign. */
+  logRatio: number
+}
+
+/** The longest run of consecutive dates more than `tolerance` apart whose ratio moves at most that much per date. */
+function longestSteadyRun(entries: readonly Divergence[], tolerance: number): Divergence[] {
+  let longest: Divergence[] = []
+  let start = 0
+  entries.forEach((entry, index) => {
+    const previous = entries[index - 1]
+    if (previous && Math.abs(entry.logRatio - previous.logRatio) > tolerance) start = index
+    if (entry.divergence <= tolerance) start = index + 1
+    if (index + 1 - start > longest.length) longest = entries.slice(start, index + 1)
+  })
+  return longest
 }

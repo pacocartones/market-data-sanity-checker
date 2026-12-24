@@ -414,7 +414,7 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 | Rule | Severity | What it catches |
 |---|---|---|
 | `SPLIT_NOT_ADJUSTED` ⭐ | critical / warning | Price jump the size of a split (phantom −50% "crashes") with no split registered, or with the split registered but not applied. `warning` when the split is registered and the file has no `adjustmentFactor` (correct raw prices look the same), or when the jump is not the registered ratio. Silent on a move of one price tick and on a drop that a dividend registered that day explains to within 7.5% |
-| `PRICE_SPIKE_INTRADAY` | critical / warning | Isolated bad ticks: far outside the neighbourhood AND reverted next session (Berkshire 2024). `critical` only for a gross tick (≥ 50% from the median) that fully reverts (next close within 3%); otherwise `warning`, since it may be a real move to check against a second source |
+| `PRICE_SPIKE_INTRADAY` | critical / warning | Isolated bad ticks: far outside the neighbourhood AND reverted next session (Berkshire 2024). `critical` only for a gross tick (≥ 50% from the median) that fully reverts (next close within 3%); otherwise `warning`, since it may be a real move to check against a second source. Also a `warning`: a high at least twice, or a low at most half, both its close and the previous one, unless it is one price step away |
 | `PRICE_NONPOSITIVE` | critical | Zero/negative/NaN prices |
 | `OHLC_INCONSISTENT` | critical | `high < low`, open/close outside [low, high], beyond rounding noise |
 | `VOLUME_NEGATIVE` | critical | Negative or non-finite volume |
@@ -469,7 +469,7 @@ Rules that compare a dividend amount with prices read it in the unit of the pric
 | `INSUFFICIENT_OVERLAP` | warning / critical | Too few shared dates between sources — agreement cannot be evaluated (critical when they share none) |
 | `CURRENCY_MISMATCH` | warning / info | The two sources carry different currencies, or one has none; GBX/GBP, ZAC/ZAR and ILA/ILS recognised with their ×100 factor (info when the close ratio is within `scaleTolerance` of the factor and the median gap after rescaling within `residualTolerance`, 0.5%, or one side is unlabelled, or a sub-unit pair shares no date; warning `sub_unit_residual` above it; nothing when one side is unlabelled and the median close gap over at least `minSharedDates` dates is within `residualTolerance`; a label the schema rejects counts as none, shown as `invalid`) |
 | `SERIES_TAIL_TRUNCATED` | warning | One source ends sessions before the other — its most recent bars are missing |
-| `CLOSE_DIVERGENCE` | warning | Systematic close disagreement between two sources |
+| `CLOSE_DIVERGENCE` | warning | Systematic close disagreement between two sources: a median above 0.5% over 10+ shared dates, or 5+ dates in a row more than 2% apart by a steady ratio |
 | `DIVIDEND_MISMATCH` | warning / info | Dividend missing from the other source within the days both cover, or with a different amount (info for differing valid explicit dividend currencies when no series currency difference is known) |
 | `SPLIT_MISMATCH` | warning | Split missing from the other source within the days both cover, or with a different ratio (phantom-crash factory) |
 | `PRICE_DATE_MISMATCH` | info | Specific dates where the sources disagree beyond tolerance |
@@ -503,6 +503,7 @@ Each compare finding's `evidence` holds only the keys listed for its rule. Dates
 | `shared_dates` | CLOSE_DIVERGENCE | integer: shared dates with positive closes on both sides behind the median | — |
 | `worst_date` | CLOSE_DIVERGENCE | date: the shared date with the largest divergence (also `where.date`) | — |
 | `worst_divergence_pct` | CLOSE_DIVERGENCE | percentage: the divergence on `worst_date` | — |
+| `run_dates`, `run_start`, `run_end` | CLOSE_DIVERGENCE | integer, date, date: the longest run of dates apart by a steady ratio; only when the median alone does not fire | — |
 | `reason` | DIVIDEND_MISMATCH | string: `missing_in_a`, `missing_in_b`, `amount_differs` or `currency_differs` | every |
 | `exDate` | DIVIDEND_MISMATCH | the dividend's `exDate`, the dataset's own text (B's for `missing_in_a`, A's otherwise) | every |
 | `exDate_b` | DIVIDEND_MISMATCH | B's `exDate` text, only when it differs from A's | `amount_differs`, `currency_differs` |
