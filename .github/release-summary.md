@@ -10,6 +10,7 @@ Reports two price errors it used to miss, and gives fewer false findings. **The 
 - No longer `critical`, but silent: `SPLIT_NOT_ADJUSTED` on a move of one price step or when a dividend of that day explains it, `OHLC_INCONSISTENT` on rounding noise, and `SYMBOL_MISMATCH` when only one of the two files names its symbol.
 - Now `info`, not `warning`: `SYMBOL_MAPPING_SUSPECT` when the country of the ISIN is not the one of the exchange, and `BAR_MISSING` for gaps of 5 or 6 weekdays around the two long holidays in Shanghai and Shenzhen.
 - `STALE_PRICE`, `ZERO_VOLUME_MOVED`, `EXDATE_MISPLACED`, `DIV_NOT_ADJUSTED` and `RETURN_SPIKE` fire less often on correct data.
+- A run of zero prices gets only `PRICE_NONPOSITIVE` (critical), no longer a second finding from `STALE_PRICE`, and that rule no longer speaks of trading volume when the data has none.
 - Some real errors are now silent too, among them a price frozen with volume 0 for up to 10 sessions, a freeze of only the close, a stock whose volume is always 0, a misplaced ex-date whose drop does not stand out from the usual daily moves, and a wrong file that names no symbol.
 
 **What to do**
