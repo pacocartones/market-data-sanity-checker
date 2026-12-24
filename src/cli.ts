@@ -662,6 +662,10 @@ program
         }
         a = await fetchSide(nameA, currencyA)
         b = await fetchSide(nameB, currencyB)
+        // 1.x compares provider data without validating it; 2.0 validates both sides, as with --files.
+        if (![a, b].every((dataset) => marketDataSetSchema.safeParse(dataset).success)) {
+          console.error(NOTE_COMPARE_INVALID_INPUT)
+        }
       }
 
       const report = compareDatasets(a, b, config.compare)

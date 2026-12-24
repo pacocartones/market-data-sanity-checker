@@ -149,8 +149,10 @@ CSV-export form `2024-01-02 14:30:00`) is still accepted and read in the local t
 process running `mdsc`, so set `TZ` or add the zone when it matters. Bar timestamps in compact `YYYYMMDD` or plausible epoch
 seconds are normalized when CSV or JSON files are ingested. Invalid dates produce a
 `SCHEMA_INVALID` finding and fail the data gate in `mdsc check`. In 1.x, `mdsc compare` reports
-structurally invalid input (invalid dates included) as an operational error on stderr and exits
-`2`, with nothing on stdout; from 2.0 it reports `SCHEMA_INVALID` and exits `1`, like `check`.
+structurally invalid files (invalid dates included) as an operational error on stderr and exits
+`2`, with nothing on stdout, and does not check provider data; from 2.0 it checks both, reports
+`SCHEMA_INVALID` and exits `1`, like `check`. To see what is wrong with a provider's data today,
+run `mdsc check --provider <name> --symbol <symbol>`.
 
 Exit codes: `0` gate passed · `1` gate failed (critical findings, or `--fail-on`/`--min-score`)
 · `2` operational error (file unreadable, a bad value of a known flag, provider unavailable, invalid config).
@@ -375,7 +377,9 @@ schemas write as a type array, and strict Ajv refuses that without the option.
 **Stability:** the v1 schemas describe the 1.x output. A 1.x minor release may add optional
 fields (objects allow extra properties, so v1 still validates), but never removes, renames or
 retypes one. A breaking change to the output comes with a v2 schema and a major version
-([RELEASING.md](RELEASING.md), rule 11).
+([RELEASING.md](RELEASING.md), rule 11). From 2.0, `checkReportSchema`, `compareReportSchema` and
+`mdsc schema` give the v2 schemas, where every finding must have `references` and `occurrences`.
+The v1 files keep shipping, for reports stored by an older version.
 
 ### The sanity score
 
