@@ -123,3 +123,15 @@ describe('(e) scale invariance', () => {
     expect(fires(pence)).toBe(true)
   })
 })
+
+describe('(f) row order', () => {
+  // WHY: the order of the file is TS_UNORDERED's verdict; every other rule reads the bars by date.
+  it('a newest-first file gives the findings of the same file oldest first, plus TS_UNORDERED', () => {
+    check(
+      fc.property(validDataset({ maxBars: 40 }), (data) => {
+        const findings = runRules({ ...data, bars: [...data.bars].reverse() })
+        expect(findings.filter((finding) => finding.rule !== 'TS_UNORDERED')).toEqual(runRules(data))
+      }),
+    )
+  })
+})
