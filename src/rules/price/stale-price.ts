@@ -17,7 +17,7 @@ const samePrices = (a: Bar, b: Bar): boolean => a.close === b.close && a.high ==
  * extending them.
  *
  * The halt excuse has a limit. A zero-volume run longer than maxHaltSessions is
- * reported at `info` (review, don't block): a frozen feed can print volume 0 every
+ * reported, by default at `info` (review, don't block): a frozen feed can print volume 0 every
  * day, as in yfinance #2966, where Santiago stocks stayed at their 2026-07-17
  * close for weeks. The default of 10 sessions is the longest summary trading
  * suspension the SEC may order on its own (Exchange Act §12(k)(1)(A), "not
@@ -37,7 +37,7 @@ export const stalePrice: Rule = {
     defaultParams: {
       /** Consecutive identical bars (high, low and close) required to flag a run as stale. */
       consecutiveSessions: 3,
-      /** A zero-volume run longer than this is no longer excused as a halt and is reported at `info`. */
+      /** A zero-volume run longer than this is no longer excused as a halt: `info`, or the rule's severity right after a traded session at that close. */
       maxHaltSessions: 10,
     },
     references: [
