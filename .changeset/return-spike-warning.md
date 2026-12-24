@@ -1,5 +1,5 @@
 ---
-"market-data-sanity-checker": minor
+"market-data-sanity-checker": patch
 ---
 
 `RETURN_SPIKE` gives a `warning` only when the move looks like an error or cannot be checked yet: the next close undoes it, it is 20% or more, or it is on the latest bar. A smaller move that stays, such as a real fall after bad results, is now `info`. No finding disappears, but scores can go up, and `--fail-on warning` stops less often.
