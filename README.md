@@ -418,7 +418,7 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 
 | Rule | Severity | What it catches |
 |---|---|---|
-| `SPLIT_NOT_ADJUSTED` ⭐ | critical / warning | Price jump the size of a split (phantom −50% "crashes") with no split registered, or with the split registered but not applied. `warning` when the split is registered and the file has no `adjustmentFactor` (correct raw prices look the same), or when the jump is not the registered ratio. Silent on a move of one price tick and on a drop that a dividend registered that day explains to within 7.5% |
+| `SPLIT_NOT_ADJUSTED` ⭐ | critical / warning | Price jump the size of a split (phantom −50% "crashes") with no split registered, or with the split registered but not applied. `warning` when the split is registered and the file has no `adjustmentFactor` (correct raw prices look the same), or when the jump is not the registered ratio, or when it is the size of a 3:2 that nobody registered (a real fall of a third looks the same). Silent on a move of one price tick and on a drop that a dividend registered that day explains to within 7.5% |
 | `PRICE_SPIKE_INTRADAY` | critical / warning | Isolated bad ticks: far outside the neighbourhood AND reverted next session (Berkshire 2024). `critical` only for a gross tick (≥ 50% from the median) that fully reverts (next close within 3%); otherwise `warning`, since it may be a real move to check against a second source. Also a `warning`: a high at least twice, or a low at most half, both its close and the previous one, unless it is one price step away. On the first bar, or after bars that did not move, only a high from 2.5 times is seen |
 | `PRICE_NONPOSITIVE` | critical | Zero/negative/NaN prices |
 | `OHLC_INCONSISTENT` | critical | `high < low`, open/close outside [low, high], beyond rounding noise |
@@ -556,7 +556,8 @@ resource planning.
 **Why does Yahoo Finance show −50% crashes that never happened — and does `mdsc` catch them?**
 Those are unadjusted splits: the vendor records the split but doesn't adjust historical
 prices, so a 2:1 split looks like a −50% crash. `SPLIT_NOT_ADJUSTED` (critical) matches the
-jump against plausible split ratios and cites the volume when it moved the other way. If the split is
+jump against plausible split ratios and cites the volume when it moved the other way. A drop the
+size of a 3:2 is only a warning, because a real fall of a third looks the same. If the split is
 registered in your file and the price still jumps, it is a warning, because correct raw prices look
 the same; it stays critical when `adjustmentFactor` ignores the split, and is silent when the
 factor carries it. The compare rule `SPLIT_MISMATCH` catches sources that disagree on the split itself.
