@@ -4,6 +4,7 @@ import { ACTION_FOR_SEVERITY, SEVERITY_ORDER } from '../report/types'
 import type { CompareConfig, CompareContext, CompareRule } from './types'
 import { compareRegistry } from './registry'
 import { warnUnknownParams } from '../rules/helpers'
+import { UNKNOWN_SYMBOL } from '../report/envelope'
 
 /**
  * The comparison engine: aligns two datasets by date and runs the compare
@@ -74,7 +75,15 @@ function collapseCompare(
   }
 }
 
-export function runCompareRules(a: MarketDataSet, b: MarketDataSet, config: CompareConfig = {}): Finding[] {
+/** A file that names no symbol takes the other side's: a missing name is not a different instrument. */
+export function shareSymbol(a: MarketDataSet, b: MarketDataSet): [MarketDataSet, MarketDataSet] {
+  if (a.symbol === UNKNOWN_SYMBOL) return [{ ...a, symbol: b.symbol }, b]
+  if (b.symbol === UNKNOWN_SYMBOL) return [a, { ...b, symbol: a.symbol }]
+  return [a, b]
+}
+
+export function runCompareRules(left: MarketDataSet, right: MarketDataSet, config: CompareConfig = {}): Finding[] {
+  const [a, b] = shareSymbol(left, right)
   const alignment = buildCompareContext(a, b)
   const findings: Finding[] = []
 

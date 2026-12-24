@@ -1,7 +1,7 @@
 import type { MarketDataSet } from '../schema/market-data'
 import type { Finding, Severity } from '../report/types'
 import { computeSanityScore, summarize } from '../scoring/score'
-import { runCompareRules, buildCompareContext } from './engine'
+import { runCompareRules, buildCompareContext, shareSymbol } from './engine'
 import type { CompareConfig } from './types'
 
 /** The comparison report: how well two sources agree on one symbol. */
@@ -33,7 +33,7 @@ export function compareDatasets(
   const [labelA, labelB] =
     a.source === b.source ? [`${a.source} (A)`, `${b.source} (B)`] : [a.source, b.source]
   return {
-    symbol: a.symbol,
+    symbol: shareSymbol(a, b)[0].symbol,
     sources: [labelA, labelB],
     consistency_score: computeSanityScore(findings),
     compared_dates: alignment.shared.length,
