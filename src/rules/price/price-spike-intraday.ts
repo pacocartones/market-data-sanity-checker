@@ -23,7 +23,7 @@ import type { Rule } from '../types'
  * (> $50) away from the reference price (FINRA Rule 11892). Our default band
  * (10%) deliberately EXCEEDS even the loosest tier — and far exceeds the 3%
  * large-cap tier — because a false positive here blocks a real datum: better
- * to miss a borderline tick and leave it to RETURN_SPIKE (warning) than to
+ * to miss a borderline tick and leave it to RETURN_SPIKE (a warning at most) than to
  * cry wolf on a plausible move. The candidate must also be isolated: if the
  * previous bar is an outlier against the same neighbourhood, this is a
  * block-level shift (CURRENCY_SCALE_SUSPECT territory), not a tick. The first

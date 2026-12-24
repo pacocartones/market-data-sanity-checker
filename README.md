@@ -424,7 +424,7 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 | `OHLC_INCONSISTENT` | critical | `high < low`, open/close outside [low, high], beyond rounding noise |
 | `VOLUME_NEGATIVE` | critical | Negative or non-finite volume |
 | `TS_DUPLICATED` | critical | Two bars for the same timestamp |
-| `RETURN_SPIKE` | warning / info | Robust statistical outlier returns (modified z-score), deduplicated against splits. With a dividend registered that day, it judges only the move left after it |
+| `RETURN_SPIKE` | warning / info | Robust statistical outlier returns (modified z-score), deduplicated against splits. `warning` only when the next close undoes more than half of the move, when it is 20% or more, or at the first or last bar; a smaller move that stays is `info`. With a dividend registered that day, it judges only the move left after it |
 | `CURRENCY_SCALE_SUSPECT` | warning | Persistent ~100× level shifts — pence/pounds (GBX/GBP) block confusion |
 | `STALE_PRICE` | warning / info | Identical high, low and close for 3+ sessions with volume, or with none recorded — frozen feed. A close of zero is left to `PRICE_NONPOSITIVE`. With volume 0 it may be a halt: silent up to 10 sessions; longer is a `warning` right after a traded session with the same close, `info` otherwise |
 | `BAR_MISSING` | warning / info | Gaps of a full trading week or more. `info` for 5 or 6 weekdays around National Day or the Lunar New Year in Shanghai and Shenzhen (`.SS`, `.SZ`) |
