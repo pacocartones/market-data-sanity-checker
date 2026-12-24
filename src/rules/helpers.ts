@@ -230,3 +230,27 @@ export function warnUnknownParams(
     )
   }
 }
+
+/** Rule ids already warned about in this process. */
+const warnedUnknownRules = new Set<string>()
+
+/**
+ * The same for override ids that are not in the engine's registry (code `MDSC_UNKNOWN_RULE`), once
+ * per id and in one warning per call. An id of the other engine counts as unknown: it does nothing
+ * here, and a config file rejects it too.
+ */
+export function warnUnknownRules(
+  overrides: Record<string, unknown> | undefined,
+  rules: readonly { meta: { id: string } }[],
+): void {
+  const validIds = rules.map((rule) => rule.meta.id)
+  const unknown = Object.keys(overrides ?? {}).filter((id) => !validIds.includes(id) && !warnedUnknownRules.has(id))
+  if (unknown.length === 0) return
+  for (const id of unknown) warnedUnknownRules.add(id)
+  process.emitWarning(
+    `Unknown rule id(s) in the config passed to the SDK: ${unknown.join(', ')}. Valid ids here: ${validIds.join(', ')}. ` +
+      'checkMarketData takes only the ids of "rules" in a config file, and compareDatasets only those of "compareRules". ' +
+      'Unknown ids are ignored for now; from 2.0 they are rejected, as in a config file.',
+    { code: 'MDSC_UNKNOWN_RULE' },
+  )
+}
