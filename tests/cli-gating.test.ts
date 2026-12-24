@@ -1451,6 +1451,7 @@ describe('compare --providers --currency (stubbed fetch, no network)', () => {
     delete env.ALPHA_VANTAGE_PREMIUM
     if (!('MDSC_TEST_YAHOO_CURRENCY' in extra)) delete env.MDSC_TEST_YAHOO_CURRENCY
     if (!('MDSC_TEST_ALPHA_SCALE' in extra)) delete env.MDSC_TEST_ALPHA_SCALE
+    if (!('MDSC_TEST_ALPHA_MISSING_OPENS' in extra)) delete env.MDSC_TEST_ALPHA_MISSING_OPENS
     return env
   }
   const compare = (providers: string, extraArgs: string[], extra: Record<string, string>) =>
@@ -1527,4 +1528,22 @@ describe('compare --providers --currency (stubbed fetch, no network)', () => {
     const result = await compare('yahoo,alpha-vantage', gate, { MDSC_TEST_YAHOO_CURRENCY: 'USD' })
     expect(result.code, result.stdout).toBe(0)
   }, CLI_TIMEOUT_MS)
+
+  it.each([
+    ['the first side', 'alpha-vantage,yahoo', 'USD'],
+    ['the second side', 'yahoo,alpha-vantage', 'USD'],
+    ['both sides', 'yahoo,alpha-vantage', 'Euro'],
+  ])('data the dataset schema rejects on %s: one 2.0 notice, same report and exit code', async (_, providers, currency) => {
+    const env = { MDSC_TEST_YAHOO_CURRENCY: currency }
+    const invalid = await compare(providers, [], { ...env, MDSC_TEST_ALPHA_MISSING_OPENS: '2' })
+    expect(invalid.stderr.replace(/\r\n/g, '\n')).toBe(
+      'mdsc: note: from 2.0 invalid input to compare is reported as SCHEMA_INVALID and exits 1, like check.\n',
+    )
+    // No compare rule reads the open, so the report must equal the one for complete data.
+    const complete = await compare(providers, [], env)
+    const untimed = (stdout: string) => stdout.replace(/"generated_at": "[^"]+"/, '')
+    expect(untimed(invalid.stdout)).toBe(untimed(complete.stdout))
+    expect(invalid.code).toBe(0)
+    expect(complete.code).toBe(0)
+  }, CLI_TIMEOUT_MS * 2)
 })
