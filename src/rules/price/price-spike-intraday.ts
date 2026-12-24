@@ -1,5 +1,6 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import { downgradeSeverity } from '../helpers'
+import { ROUNDING_SLACK } from './ohlc-inconsistent'
 import { isHampelOutlier, mad, median } from '../stats'
 import type { Bar } from '../../schema/market-data'
 import type { Rule } from '../types'
@@ -132,7 +133,8 @@ export const priceSpikeIntraday: Rule = {
     bars.forEach((bar, index) => {
       const near = [bar.close, bars[index - 1]?.close ?? bar.close].filter(isPrice)
       // A close outside [low, high] is OHLC_INCONSISTENT's: that bar is already blocked.
-      if (near.length === 0 || bar.close > bar.high || bar.close < bar.low) return
+      const slack = ROUNDING_SLACK * Math.abs(bar.high)
+      if (near.length === 0 || bar.close > bar.high + slack || bar.close < bar.low - slack) return
       const severity = downgradeSeverity(context.config.severity, 'warning')
       for (const field of ['high', 'low'] as const) {
         const value = bar[field]

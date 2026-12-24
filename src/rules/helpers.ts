@@ -21,6 +21,15 @@ export function downgradeSeverity(configured: Severity, target: Severity): Sever
 }
 
 /**
+ * The decimals a price is written with. Seven significant digits, because
+ * Yahoo's 32-bit prices print 0.02 as 0.019999999552965164.
+ */
+export function decimalsOf(price: number): number {
+  const [mantissa = '', exponent = '0'] = String(Number(Number(price).toPrecision(7))).split('e')
+  return (mantissa.split('.')[1] ?? '').length - Number(exponent)
+}
+
+/**
  * Common split ratios and the one-session price return they imply when the
  * series has NOT been adjusted (a 2:1 split shows as a −50% "crash").
  * Reverse splits included: a 1:5 reverse split shows as +400%.

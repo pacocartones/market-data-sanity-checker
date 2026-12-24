@@ -1,4 +1,5 @@
 import { actionForSeverity, type Finding } from '../../report/types'
+import { decimalsOf } from '../../rules/helpers'
 import { median } from '../../rules/stats'
 import type { CompareRule } from '../types'
 import { currenciesDiffer } from '../currency'
@@ -18,7 +19,9 @@ import { currenciesDiffer } from '../currency'
  * double the price (a split that only one feed applied) needs its own test:
  * `minRunDates` dates in a row more than `dateTolerancePct` apart, by a ratio
  * that moves no more than that from one date to the next. Feeds that only
- * close at different times are apart by a different amount every day.
+ * close at different times are apart by a different amount every day. A date
+ * that rounding explains does not count: old closes of a few cents, 0.064 in
+ * one feed and 0.06 in the other.
  */
 export const closeDivergence: CompareRule = {
   meta: {
@@ -58,6 +61,7 @@ export const closeDivergence: CompareRule = {
           date,
           divergence: Math.abs(barA.close - barB.close) / Math.max(barA.close, barB.close),
           logRatio: Math.log(barA.close) - Math.log(barB.close),
+          rounded: isRounding(barA.close, barB.close),
         }
       })
       .filter((entry): entry is Divergence => entry !== undefined)
@@ -102,6 +106,12 @@ interface Divergence {
   divergence: number
   /** ln(close_a) − ln(close_b): swapping a and b only changes its sign. */
   logRatio: number
+  rounded: boolean
+}
+
+/** Whether two closes differ by at most half the last decimal of the one with fewer (0.501: binary noise). */
+function isRounding(a: number, b: number): boolean {
+  return Math.abs(a - b) <= 0.501 * 10 ** -Math.min(decimalsOf(a), decimalsOf(b))
 }
 
 /** The longest run of consecutive dates more than `tolerance` apart whose ratio moves at most that much per date. */
@@ -111,7 +121,7 @@ function longestSteadyRun(entries: readonly Divergence[], tolerance: number): Di
   entries.forEach((entry, index) => {
     const previous = entries[index - 1]
     if (previous && Math.abs(entry.logRatio - previous.logRatio) > tolerance) start = index
-    if (entry.divergence <= tolerance) start = index + 1
+    if (entry.divergence <= tolerance || entry.rounded) start = index + 1
     if (index + 1 - start > longest.length) longest = entries.slice(start, index + 1)
   })
   return longest

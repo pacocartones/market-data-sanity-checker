@@ -92,6 +92,18 @@ describe('CLOSE_DIVERGENCE on a stretch of dates that the median does not see', 
     for (const findings of check(six, six.map((close) => close * 2))) expect(findings).toHaveLength(1)
   })
 
+  it('old closes of a few cents, rounded in one feed: silent when rounding explains the gap, not when it is wider', () => {
+    // The first 30 dates grow from 0.0632 to 0.0647, a steady 5% to 7% above 0.06.
+    const exact = LONG.map((close, i) => (i < 30 ? Number((0.0632 + i * 0.00005).toFixed(5)) : close))
+    const cents = exact.map((close) => Number(close.toFixed(2)))
+    for (const findings of check(exact, cents)) expect(findings).toEqual([])
+    for (const findings of check(exact, cents.map(Math.fround))) expect(findings).toEqual([])
+    const wrong = exact.map((close, i) => (i < 30 ? 0.05 : close))
+    for (const findings of check(exact, wrong)) expect(findings).toHaveLength(1)
+    const tiny = LONG.map((close, i) => (i < 30 ? 6e-7 : close)) // printed with an exponent, not without decimals
+    for (const findings of check(tiny, tiny.map((close, i) => (i < 30 ? close * 2 : close)))) expect(findings).toHaveLength(1)
+  })
+
   it('a params object from before 1.16 uses the default stretch', () => {
     const [a, b] = [dataset('yahoo', LONG), dataset('other', stretch(45, () => 2))]
     const params = { medianTolerancePct: 0.005, minSharedDates: 10 }

@@ -219,6 +219,10 @@ describe('PRICE_SPIKE_INTRADAY on a high or a low far from its close', () => {
     expect(edited({ low: 0 })).toEqual([])
   })
 
+  it('still judges a bar whose close is below its low by adjustment rounding only', () => {
+    expect(edited({ low: close + 1e-14, high: close * 100 })).toHaveLength(1)
+  })
+
   it('an unadjusted split moves the close too, so the range is not reported', () => {
     const split = STEADY_CLOSES.map((price, i) => (i < at ? price : price / 4))
     expect(priceSpikeIntraday.check(steadySeries(split), ctx)).toEqual([])

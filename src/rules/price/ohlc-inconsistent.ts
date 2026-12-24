@@ -2,7 +2,7 @@ import { actionForSeverity, type Finding } from '../../report/types'
 import type { Rule } from '../types'
 
 /** Relative to the high: far above binary rounding, far below any price tick. */
-const ROUNDING_SLACK = 1e-9
+export const ROUNDING_SLACK = 1e-9
 
 /**
  * OHLC_INCONSISTENT — the four prices of a bar must satisfy low ≤ open ≤ high
