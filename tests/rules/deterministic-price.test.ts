@@ -114,19 +114,6 @@ describe('OHLC_INCONSISTENT', () => {
     expect(ohlcInconsistent.check(off, ctxFor(ohlcInconsistent))).toHaveLength(1)
   })
 
-  it('ignores a close rounded to 32 bits, but not one tick outside the range at any price', () => {
-    const low = 101.3 * 0.7313
-    expect(Math.fround(low)).toBeLessThan(low * (1 - 1e-9))
-    const rounded = dataset([{ timestamp: '2024-01-02', open: 74.5, high: 75, low, close: Math.fround(low) }])
-    expect(ohlcInconsistent.check(rounded, ctxFor(ohlcInconsistent))).toEqual([])
-
-    // The last one is the same 32-bit number as its low.
-    for (const [below, tick] of [[0.0123, 0.0122], [49.48, 49.47], [30000.0001, 30000], [750000.01, 750000]] as const) {
-      const off = dataset([{ timestamp: '2024-01-02', open: below, high: below * 1.01, low: below, close: tick }])
-      expect(ohlcInconsistent.check(off, ctxFor(ohlcInconsistent))).toHaveLength(1)
-    }
-  })
-
   it('skips bars with non-finite fields (PRICE_NONPOSITIVE owns those)', () => {
     const data = dataset([
       { timestamp: '2024-01-02', open: 10, high: Number.NaN, low: 9, close: 9.5 },

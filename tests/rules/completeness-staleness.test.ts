@@ -96,6 +96,13 @@ describe('BAR_MISSING', () => {
     expect(findings[0]!.explanation.includes('too long to be explained')).toBe(severity === 'warning')
   })
 
+  it('does not take a gap shorter than a holiday closure for one when minMissingWeekdays is lower', () => {
+    const custom = { ...ctx, config: { ...ctx.config, params: { minMissingWeekdays: 1 } } }
+    const bars = [{ timestamp: '2025-02-11', close: 100 }, { timestamp: '2025-02-13', close: 101 }]
+    const findings = barMissing.check({ ...makeDataSet(bars), symbol: '600000.SS' }, custom)
+    expect(findings.map((finding) => finding.severity)).toEqual(['warning'])
+  })
+
   it('ignores out-of-order pairs (that is TS_UNORDERED territory)', () => {
     const findings = barMissing.check(
       makeDataSet([

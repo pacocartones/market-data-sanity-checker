@@ -268,14 +268,18 @@ describe('EXDATE_MISPLACED', () => {
     expect(exdateMisplaced.check(misplacedDataset(5, 88.89), ctxMisplaced)).toEqual([])
   })
 
-  it('needs a later drop that stands out from the daily moves of the series', () => {
-    // A 5.3% drop is 3.5 robust deviations when the MAD of the returns is 1%, and 1.8 when it is 2%.
-    const withMad = (madReturn: number): RuleContext => ({
-      ...ctxMisplaced,
-      profile: { returns: [], medianReturn: 0, madReturn },
-    })
-    expect(exdateMisplaced.check(misplacedDataset(5, 95), withMad(0.01))).toHaveLength(1)
-    expect(exdateMisplaced.check(misplacedDataset(5, 95), withMad(0.02))).toEqual([])
+  it('needs a later drop that stands out from the daily moves of the series, in any bar order', () => {
+    // Every third close is `swing` above 100; prices fall 5% five sessions after the ex-date.
+    function moving(swing: number) {
+      const data = misplacedDataset(41, 100)
+      const bars = data.bars.map((bar, i) => ({ ...bar, close: (100 + (i % 3 === 1 ? swing : 0)) * (i >= 6 ? 0.95 : 1) }))
+      return { ...data, bars }
+    }
+    const quiet = moving(1)
+    const shuffled = { ...quiet, bars: [...quiet.bars].sort((a, b) => a.close - b.close) }
+    expect(exdateMisplaced.check(quiet, ctxMisplaced)).toHaveLength(1)
+    expect(exdateMisplaced.check(shuffled, ctxMisplaced)).toEqual(exdateMisplaced.check(quiet, ctxMisplaced))
+    expect(exdateMisplaced.check(moving(4), ctxMisplaced)).toEqual([])
   })
 
   it('stays silent for a 1% dividend (below minExpectedDropPct) even with a matching drop later', () => {

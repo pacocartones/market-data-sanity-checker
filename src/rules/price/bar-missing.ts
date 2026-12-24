@@ -3,8 +3,8 @@ import { weekdaysBetween } from '../calendar'
 import { downgradeSeverity } from '../helpers'
 import type { Rule } from '../types'
 
-/** Longest closure of the Shanghai and Shenzhen exchanges for one holiday, in Mon–Fri days. */
-const MAX_CHINA_HOLIDAY_WEEKDAYS = 6
+/** Closures of the Shanghai and Shenzhen exchanges for a long holiday in recent years, in Mon–Fri days. */
+const CHINA_HOLIDAY_WEEKDAYS = { min: 5, max: 6 }
 
 /**
  * Whether a gap can be one of the two long holidays of the Shanghai (.SS) and
@@ -12,7 +12,8 @@ const MAX_CHINA_HOLIDAY_WEEKDAYS = 6
  * New Year, whose first day falls between 21 January and 20 February.
  */
 function mayBeChinaHoliday(symbol: string, from: number, to: number, weekdays: number): boolean {
-  if (weekdays > MAX_CHINA_HOLIDAY_WEEKDAYS || !/\.(SS|SZ)$/i.test(symbol)) return false
+  if (weekdays < CHINA_HOLIDAY_WEEKDAYS.min || weekdays > CHINA_HOLIDAY_WEEKDAYS.max) return false
+  if (!/\.(SS|SZ)$/i.test(symbol)) return false
   const year = new Date(to).getUTCFullYear()
   const nationalDay = Date.UTC(year, 9, 1)
   return (from < nationalDay && nationalDay < to) || (from < Date.UTC(year, 1, 20) && Date.UTC(year, 0, 21) < to)
@@ -77,7 +78,7 @@ export const barMissing: Rule = {
           `recorded` +
           (holiday
             ? `. The Shanghai and Shenzhen exchanges close this long for the Lunar New Year and National Day: ` +
-              `check the exchange's calendar. If it was open, `
+              `check the exchange's calendar. If it was open, the hypothesis is `
             : ` — too long to be explained by weekends and exchange holidays. Hypothesis: `) +
           `a vendor data gap (entire daily rows silently absent is a documented feed failure) or an unrecorded ` +
           `trading halt. Reconstruct the gap from smaller intervals or cross-check a second source before consuming the series.`,

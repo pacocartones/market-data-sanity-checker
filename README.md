@@ -421,7 +421,7 @@ issue with its path (see [The sanity score](#the-sanity-score)).
 | `SPLIT_NOT_ADJUSTED` ⭐ | critical / warning | Price jump the size of a split (phantom −50% "crashes") with no split registered, or with the split registered but not applied. `warning` when the split is registered and the file has no `adjustmentFactor` (correct raw prices look the same), or when the jump is not the registered ratio. Silent on a move of one price tick and on a drop that a dividend registered that day explains to within 7.5% |
 | `PRICE_SPIKE_INTRADAY` | critical / warning | Isolated bad ticks: far outside the neighbourhood AND reverted next session (Berkshire 2024). `critical` only for a gross tick (≥ 50% from the median) that fully reverts (next close within 3%); otherwise `warning`, since it may be a real move to check against a second source |
 | `PRICE_NONPOSITIVE` | critical | Zero/negative/NaN prices |
-| `OHLC_INCONSISTENT` | critical | `high < low`, open/close outside [low, high], beyond rounding noise (including one price rounded to 32 bits) |
+| `OHLC_INCONSISTENT` | critical | `high < low`, open/close outside [low, high], beyond rounding noise |
 | `VOLUME_NEGATIVE` | critical | Negative or non-finite volume |
 | `TS_DUPLICATED` | critical | Two bars for the same timestamp |
 | `RETURN_SPIKE` | warning / info | Robust statistical outlier returns (modified z-score), deduplicated against splits. With a dividend registered that day, it judges only the move left after it |

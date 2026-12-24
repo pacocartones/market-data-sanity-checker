@@ -1,5 +1,6 @@
 import { actionForSeverity, type Finding } from '../../report/types'
 import { barIndexOnOrBefore, sortedBars } from '../series'
+import { mad, simpleReturns } from '../stats'
 import type { Rule } from '../types'
 
 function isPositiveFinite(value: number): boolean {
@@ -68,10 +69,11 @@ export const exdateMisplaced: Rule = {
       minExpectedDropPct: number
       minDropSigmas: number
     }
-    const ordinaryDrop = minDropSigmas * 1.4826 * context.profile.madReturn
     const findings: Finding[] = []
     const dividends = data.dividends ?? []
     const sorted = sortedBars(data.bars)
+    // Not context.profile, which follows the input order: the drops are read in date order.
+    const ordinaryDrop = minDropSigmas * 1.4826 * mad(simpleReturns(sorted.map((bar) => bar.close)))
 
     for (const dividend of dividends) {
       if (!(dividend.amount > 0)) continue
