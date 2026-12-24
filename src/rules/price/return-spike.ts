@@ -16,8 +16,11 @@ import type { Rule } from '../types'
  */
 const LARGE_MOVE_PCT = 0.2
 
-/** A move is undone when the close after it keeps less than this share of it. */
-const UNDONE_SHARE = 0.25
+/**
+ * A move is undone when the close after it keeps less than this share of it. A smaller share misses
+ * more: the day after a bad close also has its own move.
+ */
+const UNDONE_SHARE = 0.5
 
 const isUndone = (start: number, moved: number, end: number): boolean =>
   Math.abs(end / start - 1) < UNDONE_SHARE * Math.abs(moved / start - 1)
@@ -46,7 +49,7 @@ const isUndone = (start: number, moved: number, end: number): boolean =>
  * Severity tiering (2026-07-31 audit: 33 of the 50 clean symbols in our own
  * scoreboard were still penalized by ordinary earnings moves — the dual gate
  * alone was not enough): a spike with |z| ≥ fullSeverityZscore (5) OR
- * |return| ≥ fullSeverityReturnPct (8%) keeps the configured severity; a milder outlier (past the z > 3.5 and ≥ 4% gates but
+ * |return| ≥ fullSeverityReturnPct (8%) can keep the configured severity; a milder outlier (past the z > 3.5 and ≥ 4% gates but
  * below both caps) is deliberately degraded to 'info' — statistically
  * anomalous, but within ordinary earnings-move magnitude and not worth a
  * warning. The engine preserves this deliberate severity unless the user
@@ -54,13 +57,14 @@ const isUndone = (start: number, moved: number, end: number): boolean =>
  *
  * Past the caps, a move that stays is far more often real than wrong, so it is
  * also 'info' unless one of these holds:
- *   - the next bar undoes it: its close is back within a quarter of the move
- *     (UNDONE_SHARE) of the price before it, less that day's dividend. The way
- *     back counts too, since at times only that leg passes the caps;
- *   - it is 20% or more (LARGE_MOVE_PCT);
- *   - it touches the latest bar, which has no next close to compare with.
- * The cost: two wrong closes in a row, and a wrong level of under 20% that stays,
- * are only 'info'.
+ *   - the next close undoes more than half of it (UNDONE_SHARE), measured from the
+ *     price before it less that day's dividend. The way back counts too, since at
+ *     times only that leg passes the caps;
+ *   - it is 20% or more (LARGE_MOVE_PCT), less that day's dividend;
+ *   - it touches the first or the last bar, which has a close on one side only.
+ * The cost, for a jump under 20%: two wrong closes in a row, a wrong level that
+ * stays, and one wrong close followed by a real move that hides the way back are
+ * only 'info'.
  */
 
 export const returnSpike: Rule = {
@@ -86,9 +90,9 @@ export const returnSpike: Rule = {
        * ordinary — below ~4% a daily move needs no explanation.
        */
       minReturnPct: 0.04,
-      /** |modified z-score| at or above which a spike keeps the rule's full severity. */
+      /** |modified z-score| at or above which a spike can keep the rule's full severity. */
       fullSeverityZscore: 5,
-      /** |return| at or above which a spike keeps the rule's full severity. */
+      /** |return| at or above which a spike can keep the rule's full severity. */
       fullSeverityReturnPct: 0.08,
     },
     references: ['https://statsolvepro.com/outlier-detection-methods/'],
@@ -109,10 +113,6 @@ export const returnSpike: Rule = {
     if (returns.length < minReturns) return []
 
     const findings: Finding[] = []
-    const latestTime = data.bars.reduce((latest, { timestamp }) => {
-      const time = Date.parse(timestamp)
-      return time > latest ? time : latest
-    }, -Infinity)
 
     for (let index = 0; index < data.bars.length - 1; index += 1) {
       const previous = data.bars[index]!
@@ -153,9 +153,9 @@ export const returnSpike: Rule = {
       const undone =
         (next !== undefined && isUndone(expectedClose, current.close, next.close)) ||
         (earlier !== undefined && isUndone(earlier.close, previous.close, current.close))
-      // Either bar: in a newest-first file the latest one comes first. The slack is for 100 to 80, which is -0.19999….
-      const touchesLatest = [previous, current].some(({ timestamp }) => Date.parse(timestamp) === latestTime)
-      const suspicious = undone || touchesLatest || Math.abs(judgedReturn) >= LARGE_MOVE_PCT - 1e-9
+      const atEdge = earlier === undefined || next === undefined
+      // The slack is for 100 to 80, which is -0.19999….
+      const suspicious = undone || atEdge || Math.abs(judgedReturn) >= LARGE_MOVE_PCT - 1e-9
       const severity = fullSeverity && suspicious ? context.config.severity : downgradeSeverity(context.config.severity, 'info')
       findings.push({
         rule: 'RETURN_SPIKE',
@@ -181,7 +181,7 @@ export const returnSpike: Rule = {
             ? ' (statistically anomalous but within ordinary earnings-move magnitude)'
             : suspicious
               ? ''
-              : ' (the next close did not undo it, so a real move is more likely)'),
+              : ' (the next close did not undo most of it, so a real move is more likely)'),
         evidence: {
           return: Number(observedReturn.toFixed(4)),
           modified_zscore: Number(zScore.toFixed(2)),

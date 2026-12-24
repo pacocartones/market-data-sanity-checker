@@ -185,8 +185,10 @@ describe('RETURN_SPIKE — a move that stays is info', () => {
     ['a fall that stays', [0.88], 'info'],
     ['a rise that stays', [1.12], 'info'],
     ['one bad close', [1.12, 1], 'warning'],
-    ['a close that comes back most of the way', [1.12, 1.02], 'warning'],
-    ['a close that comes back only half way', [1.12, 1.06], 'info'],
+    ['a rise that loses just over half', [1.12, 1.055], 'warning'],
+    ['a rise that loses just under half', [1.12, 1.065], 'info'],
+    ['a fall that recovers just over half', [0.88, 0.945], 'warning'],
+    ['a fall that recovers just under half', [0.88, 0.935], 'info'],
     ['two bad closes in a row', [1.12, 1.12, 1], 'info'],
     ['two jumps in a row the same way', [1.12, 1.25], 'info'],
     ['a wrong level of 9%', [0.91], 'info'],
@@ -210,12 +212,16 @@ describe('RETURN_SPIKE — a move that stays is info', () => {
     expect(findings.map((finding) => finding.severity)).toEqual(['info', 'warning'])
   })
 
-  it('warns on the latest bar, wherever the file puts it', () => {
-    const data = steadySeries(STEADY_CLOSES.map((close, index) => (index === 29 ? close * 1.12 : close)))
+  it.each([['first', 0], ['last', 29]])('warns on a bad %s close, in either file order', (_, bad) => {
+    const data = steadySeries(STEADY_CLOSES.map((close, index) => (index === bad ? close * 1.12 : close)))
     expect(severity(data)).toBe('warning')
     expect(severity({ ...data, bars: [...data.bars].reverse() })).toBe('warning')
-    const old = data.bars.map((bar) => ({ ...bar, timestamp: bar.timestamp.replace('2024', '1965') }))
-    expect(severity({ ...data, bars: old })).toBe('warning')
+  })
+
+  it('warns on a bad last close when another bar has a wrong date in the future', () => {
+    const data = steadySeries(STEADY_CLOSES.map((close, index) => (index === 29 ? close * 1.12 : close)))
+    data.bars[10]!.timestamp = '2099-01-01'
+    expect(severity(data)).toBe('warning')
   })
 
   it('tells a move that stays from one that is undone in a newest-first file too', () => {
@@ -239,6 +245,13 @@ describe('RETURN_SPIKE — a move that stays is info', () => {
     expect(finding).toMatchObject({ severity: 'warning', where: { date: data.bars[15]!.timestamp } })
   })
 
+  it('takes the 20% from what the dividend leaves', () => {
+    const data = jumped(0.79) // −21%, of which −12% is not the dividend
+    expect(severity(data)).toBe('warning')
+    const dividends = [{ exDate: data.bars[15]!.timestamp, amount: STEADY_CLOSES[14]! * 0.1 }]
+    expect(severity({ ...data, dividends })).toBe('info')
+  })
+
   it('lowers a move that stays on the day of a small registered split', () => {
     const data = jumped((20 / 21) * 0.91)
     expect(severity({ ...data, splits: [{ exDate: data.bars[15]!.timestamp, numerator: 21, denominator: 20 }] })).toBe('info')
@@ -247,7 +260,7 @@ describe('RETURN_SPIKE — a move that stays is info', () => {
   it('says why in the explanation, and never goes above the configured severity', () => {
     const [stays] = runRules(jumped(0.88)).filter((finding) => finding.rule === 'RETURN_SPIKE')
     expect(stays).toMatchObject({ action: 'review' })
-    expect(stays!.explanation).toContain('the next close did not undo it')
+    expect(stays!.explanation).toContain('the next close did not undo most of it')
     for (const configured of ['critical', 'warning', 'info'] as const) {
       const direct = (data: MarketDataSet) => {
         const context = ctxWithProfile(0, 0.001)
