@@ -169,11 +169,43 @@ describe('SPLIT_NOT_ADJUSTED — a dividend on the split day', () => {
     expect(verdicts(series(options))).toEqual(['warning SPLIT_NOT_ADJUSTED'])
   })
 
+  // A 4:5 raises the price ×1.25 and a 20% dividend lowers it ×0.8: together the factor does not change.
+  it.each<[string, Split, number]>([
+    ['4:5 and 15%', split(4, 5), 15],
+    ['4:5 and 20%', split(4, 5), 20],
+    ['2:3 and 33%', split(2, 3), 33],
+    ['1:2 and 50%', split(1, 2), 50],
+  ])('is still critical on an unadjusted reverse split with a dividend days away: %s', (_label, registered, amount) => {
+    for (const exDate of ['2024-01-14', '2024-01-16', '2024-01-18', '2024-01-20']) {
+      const data = series({ jump: registered.denominator / registered.numerator, splits: [registered], factors: [1, 1] })
+      const bars = data.bars.map((bar) => {
+        if (bar.timestamp < exDate) return bar
+        const kept = 1 - amount / 100
+        return { ...bar, open: bar.open * kept, high: bar.high * kept, low: bar.low * kept, close: bar.close * kept }
+      })
+      const dividends = [{ exDate, amount: bars.find((bar) => bar.timestamp === exDate)!.close / (1 - amount / 100) * (amount / 100) }]
+      const adjusted = bars.map((bar) => (bar.timestamp < exDate ? { ...bar, adjustmentFactor: 1 - amount / 100 } : bar))
+      for (const candidate of [bars, adjusted]) {
+        expect(verdicts({ ...data, bars: candidate, dividends })).toContain('critical SPLIT_NOT_ADJUSTED')
+      }
+    }
+  })
+
   it('DIV_NOT_ADJUSTED does not judge a dividend through the factor of a reverse split', () => {
     const rules = (factor: number) =>
       runRules(series({ jump: 9.2, splits: [split(1, 10)], factors: [factor, 1], dividend: 8 })).map(({ rule }) => rule)
     expect(rules(9.2)).not.toContain('DIV_NOT_ADJUSTED')
     expect(rules(1)).toContain('DIV_NOT_ADJUSTED')
+  })
+
+  it('DIV_NOT_ADJUSTED still fires on a factor well above 1 with no reverse split to explain it', () => {
+    const findings = runRules(series({ jump: 0.98, factors: [10, 10], dividend: 2 }))
+    expect(findings.map(({ rule }) => rule)).toContain('DIV_NOT_ADJUSTED')
+  })
+
+  it('accepts null splits and dividends from a direct call', () => {
+    const data = { ...series({ jump: 1 }), splits: null, dividends: null } as unknown as MarketDataSet
+    expect(verdicts(data)).toEqual([])
   })
 })
 

@@ -108,7 +108,7 @@ export interface RegisteredSplitJump {
 export function readRegisteredSplitJump(
   previous: Bar,
   current: Bar,
-  { splits = [], dividends = [] }: Pick<MarketDataSet, 'splits' | 'dividends'>,
+  data: Pick<MarketDataSet, 'splits' | 'dividends'>,
   tolerance: number,
   windowDays: number,
 ): RegisteredSplitJump {
@@ -122,7 +122,7 @@ export function readRegisteredSplitJump(
 
   const nearbyRatios: number[] = []
   const ratioOfDay = new Map<string, number>()
-  for (const { exDate, numerator, denominator } of splits) {
+  for (const { exDate, numerator, denominator } of data.splits ?? []) {
     const ratio = numerator / denominator
     if (!isNear(exDate)) continue
     if (!(ratio > 0 && Number.isFinite(ratio))) continue
@@ -134,7 +134,10 @@ export function readRegisteredSplitJump(
     (ratio) => ratio >= MIN_RECOGNISABLE_RATIO || ratio <= 1 / MIN_RECOGNISABLE_RATIO,
   )
 
-  const dividend = dividends.reduce((sum, { exDate, amount }) => (isNear(exDate) && amount > 0 ? sum + amount : sum), 0)
+  const dividend = (data.dividends ?? []).reduce(
+    (sum, { exDate, amount }) => (isNear(exDate) && amount > 0 ? sum + amount : sum),
+    0,
+  )
   if (nearbyRatios.length > 0 && dividend > 0 && before.adjustmentFactor && after.adjustmentFactor) {
     const factorChange = after.adjustmentFactor / before.adjustmentFactor
     // 1: the split is already in the prices, so the factor and the jump show only the dividend.
@@ -143,6 +146,8 @@ export function readRegisteredSplitJump(
       for (const amount of [dividend, dividend * ratio]) {
         const withDividend = ratio / (1 - amount / before.close)
         if (!(withDividend > 0 && Math.abs(factorChange / withDividend - 1) <= tolerance)) continue
+        // A reverse split and a dividend can cancel out (4:5 and 20%): then an unchanged factor proves nothing.
+        if (ratio !== 1 && Math.abs(1 / withDividend - 1) <= tolerance) continue
         if (ratio === 1 && !isImpliedReturn(jumpReturn, 1 / withDividend - 1, tolerance)) continue
         recognisableRatios.push(withDividend)
       }
