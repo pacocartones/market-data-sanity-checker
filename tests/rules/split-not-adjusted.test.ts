@@ -114,12 +114,29 @@ describe('SPLIT_NOT_ADJUSTED — jumps with a simpler explanation', () => {
   })
 
   it.each([
-    ['4:1 with an 8% dividend', 23, 8],
-    ['2:1 with a 1% dividend', 49.5, 1],
-    ['2:1 with a dividend recorded above the price', 50, 200],
-    ['3:2 with a 17% dividend already in the prices', 66.67, 17],
-  ])('still fires on an unregistered split on a dividend day: %s', (_, close, dividend) => {
-    expect(check([100, 100, close, close], dividend).map((finding) => finding.severity)).toEqual(['critical'])
+    ['4:1 with an 8% dividend', 23, 8, 'critical'],
+    ['2:1 with a 1% dividend', 49.5, 1, 'critical'],
+    ['2:1 with a dividend recorded above the price', 50, 200, 'critical'],
+    ['3:2 with a 17% dividend already in the prices', 66.67, 17, 'warning'],
+  ])('still fires on an unregistered split on a dividend day: %s', (_, close, dividend, severity) => {
+    expect(check([100, 100, close, close], dividend).map((finding) => finding.severity)).toEqual([severity])
+  })
+
+  it('reports an unregistered 3:2 as a warning that names the real fall, also when volume rises', () => {
+    const data = seriesFromCloses([100, 100, 66.7, 67])
+    data.bars.forEach((bar, index) => (bar.volume = index < 2 ? 1000 : 3000))
+    const [finding, ...others] = splitNotAdjusted.check(data, directCtx)
+    expect(others).toEqual([])
+    expect(finding).toMatchObject({ severity: 'warning', action: 'flag', evidence: { hypothesized_ratio: '3:2' } })
+    expect(finding!.explanation).toMatch(/may also be a real fall/)
+    expect(finding!.explanation).not.toMatch(/Supporting evidence/)
+  })
+
+  it('does not let a 3:2 lower another split of the series, and a configured severity wins', () => {
+    const severityOf = (closes: number[], config = {}) =>
+      runRules(seriesFromCloses(closes), config).find((finding) => finding.rule === 'SPLIT_NOT_ADJUSTED')?.severity
+    expect(severityOf([100, 100, 66.7, 67, 33.5, 33.6])).toBe('critical')
+    expect(severityOf([100, 100, 66.7, 67], { rules: { SPLIT_NOT_ADJUSTED: { severity: 'critical' } } })).toBe('critical')
   })
 
   it('does not use a dividend declared in another currency', () => {

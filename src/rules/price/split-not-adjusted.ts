@@ -15,6 +15,9 @@ import type { Rule } from '../types'
 /** 3:2, the smallest common split, changes the volume of an unadjusted series by this much. */
 const SUPPORTING_VOLUME_RATIO = 1.5
 
+/** A fall of a third also happens for real, so on its own it does not prove a split: see the rule's JSDoc. */
+const AMBIGUOUS_RATIO = '3:2'
+
 /** The price step of a series, from the most decimals in its closes. */
 function priceTick(bars: readonly Bar[]): number {
   return 10 ** -bars.reduce((most, { close }) => Math.max(most, decimalsOf(close)), 0)
@@ -37,6 +40,9 @@ function priceTick(bars: readonly Bar[]): number {
  *   - a move of one price tick (0.01 to 0.02 is +100%), the smallest a price can make;
  *   - a dividend with its ex-date that day that leaves less than 7.5% unexplained
  *     (dividendExplainsJump). RETURN_SPIKE then judges what is left.
+ *
+ * A 3:2 nobody registered is a 'warning', not critical: a real fall of a third has the
+ * same size, and rising volume does not tell them apart, because it rises in a crash too.
  *
  * A registered split does not excuse the jump by itself: recording the split
  * and leaving the prices as they were is exactly what MOB.ST looked like. With
@@ -114,18 +120,23 @@ export const splitNotAdjusted: Rule = {
       const volumeAgrees =
         volumeRatio !== undefined &&
         (observedReturn < 0 ? volumeRatio >= SUPPORTING_VOLUME_RATIO : volumeRatio <= 1 / SUPPORTING_VOLUME_RATIO)
+      const ambiguous = ratio === AMBIGUOUS_RATIO
+      const severity = ambiguous ? downgradeSeverity(context.config.severity, 'warning') : context.config.severity
 
       findings.push({
         rule: 'SPLIT_NOT_ADJUSTED',
-        severity: context.config.severity,
-        action: actionForSeverity(context.config.severity),
+        severity,
+        action: actionForSeverity(severity),
         dimension: 'accuracy',
         where: { date: current.timestamp },
         explanation:
           `Price moved ${(observedReturn * 100).toFixed(1)}% in one session, matching an unadjusted ${ratio} split, ` +
-          `but no split is registered near this date. Hypothesis: the vendor recorded the split without adjusting ` +
-          `historical prices.` +
-          (volumeAgrees
+          `but no split is registered near this date. ` +
+          (ambiguous
+            ? `It may also be a real fall of about a third: look for a split in the issuer's announcements, or check ` +
+              `the close in a second source.`
+            : `Hypothesis: the vendor recorded the split without adjusting historical prices.`) +
+          (volumeAgrees && !ambiguous
             ? ` Supporting evidence: volume moved ${volumeRatio.toFixed(1)}× in the opposite direction, as unadjusted feeds typically do.`
             : ''),
         evidence: {
