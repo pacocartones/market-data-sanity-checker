@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { runRules } from '../../src/rules/engine'
 import { barMissing } from '../../src/rules/price/bar-missing'
 import { insufficientData } from '../../src/rules/price/insufficient-data'
 import { stalePrice } from '../../src/rules/price/stale-price'
@@ -235,6 +236,32 @@ describe('STALE_PRICE', () => {
     )
     expect(findings).toHaveLength(1)
     expect(findings[0]!.evidence).toMatchObject({ sessions: 3, close: 42 })
+  })
+
+  it.each([
+    ['volume on one bar', [undefined, 0, 500], /while trading volume was present/],
+    ['no volume at all', [undefined, undefined, undefined], /no volume shows that it traded.*held fixed/],
+    ['volume absent or 0', [undefined, 0, 0], /no volume shows that it traded.*held fixed/],
+  ])('says that volume was present only when it was: %s', (_, volumes, expected) => {
+    const bars = volumes.map((volume, index) => ({ timestamp: `2024-01-0${index + 2}`, close: 42, volume }))
+    const findings = stalePrice.check(makeDataSet(bars), ctx)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.explanation).toMatch(expected)
+  })
+
+  it.each([undefined, 0, 1000])('leaves a run of zero closes to PRICE_NONPOSITIVE, not the runs around it (volume %s)', (volume) => {
+    const closes = [42, 42, 42, ...Array.from({ length: 12 }, () => 0), 43, 43, 43]
+    const data = makeDataSet(
+      closes.map((close, index) => ({ timestamp: `2024-01-${String(index + 1).padStart(2, '0')}`, close, volume: close ? 1000 : volume })),
+    )
+    expect(stalePrice.check(data, ctx).map((finding) => finding.evidence?.close)).toEqual([42, 43])
+    expect(runRules(data).map((finding) => finding.rule)).toContain('PRICE_NONPOSITIVE')
+  })
+
+  it('still reports a frozen negative value, which a rate or a spread can have', () => {
+    const bars = [2, 3, 4, 5, 8].map((day) => ({ timestamp: `2024-01-0${day}`, close: -0.5 }))
+    const findings = runRules(makeDataSet(bars), { rules: { PRICE_NONPOSITIVE: { enabled: false } } })
+    expect(findings.find((finding) => finding.rule === 'STALE_PRICE')).toMatchObject({ severity: 'warning', evidence: { sessions: 5, close: -0.5 } })
   })
 
   it('does NOT fire below the consecutiveSessions threshold', () => {
