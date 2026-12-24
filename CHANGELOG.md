@@ -1,5 +1,40 @@
 # market-data-sanity-checker
 
+## 1.15.0
+
+Released 2026-12-24.
+
+Catches registered splits that were never applied, and reads pandas CSV files. Most setups need no change, but **the same data can now give new findings and a lower score**, so a run with `--fail-on` or `--min-score` may fail where it passed, and a CSV that mixes symbols is now an error (exit code 2):
+
+- A split that is registered in your data but not applied to its prices is no longer silent. Until now that file could score 100/100. It is a warning when the data has no `adjustmentFactor`, because raw prices look the same, and critical when the factor does not carry the split.
+- If you check raw prices on purpose, that warning is expected: pass an `adjustmentFactor` that carries the split in JSON, or turn `SPLIT_NOT_ADJUSTED` off in your config.
+- The default CSV of yfinance's `yf.download()` for one ticker, a pandas index without a name and Alpha Vantage's numbered columns are read as they are.
+- A CSV with rows of two symbols on more than one shared date is now an error that says how to split it. Before, it was checked as one series.
+
+The rule ids, the options, the meaning of the exit codes and the v1 JSON schemas do not change.
+
+No breaking changes.
+
+### Added
+
+- Read the CSV files that pandas users export, without changes. `mdsc check --file` and `mdsc compare --files` now read the CSV of yfinance's `yf.download()`, with its three header rows, and take the symbol from it; a first column without a name, when every value in it is an ISO date; and Alpha Vantage's numbered columns (`1. open` to `5. volume`, and `6. volume`), in JSON bars too. These files were an error before, except one with plain prices and a numbered volume, whose volume was ignored. A `yf.download()` file with several tickers is still an error, and now says how to write one file per ticker. A CSV whose `Symbol` or `Ticker` column has two symbols that share more than one date is now an error too (exit code 2): it was checked as one series, with a false duplicate for every shared date. ([#455](https://github.com/pacocartones/market-data-sanity-checker/pull/455))
+- Warn when a split is registered but the prices were never adjusted for it. Until now, a split registered within three days of the jump silenced `SPLIT_NOT_ADJUSTED`, so the exact error the rule is for scored 100/100. **After updating you may see new findings and lower scores on the same data**, and a run with `--fail-on` or `--min-score` may fail where it passed:
+  
+  - The price jumps by the registered ratio and the bars have no `adjustmentFactor` (always the case with a CSV file): `warning`. If you use raw prices on purpose, they may be correct: apply the split before computing returns, pass `adjustmentFactor` in the JSON input, or turn the rule off in your config.
+  - The price jumps by the registered ratio and `adjustmentFactor` does not carry the split: `critical`.
+  - The price jumps by the size of a different split than the registered one: `warning`.
+  
+  Adjusted prices, and raw prices whose `adjustmentFactor` carries the split, give no `SPLIT_NOT_ADJUSTED` finding; a large real move on the split day can still be a `RETURN_SPIKE`. That rule now leaves every jump of the registered ratio to `SPLIT_NOT_ADJUSTED`, also ratios such as 1:15, and names the split when one is registered near a move of another size. If you set the severity of `SPLIT_NOT_ADJUSTED` to `critical` in your config, all these findings are `critical`. The rule ids, the options and the JSON schemas do not change. ([#454](https://github.com/pacocartones/market-data-sanity-checker/pull/454))
+
+**Verify**
+
+Releases published from CI carry npm provenance (trusted publishing). To check this one:
+
+```bash
+npm view market-data-sanity-checker@1.15.0 dist.attestations
+npm install market-data-sanity-checker@1.15.0 && npm audit signatures
+```
+
 ## 1.14.0
 
 Released 2026-12-23.
