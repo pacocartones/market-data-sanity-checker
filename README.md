@@ -150,9 +150,10 @@ process running `mdsc`, so set `TZ` or add the zone when it matters. Bar timesta
 seconds are normalized when CSV or JSON files are ingested. Invalid dates produce a
 `SCHEMA_INVALID` finding and fail the data gate in `mdsc check`. In 1.x, `mdsc compare` reports
 structurally invalid files (invalid dates included) as an operational error on stderr and exits
-`2`, with nothing on stdout, and does not check provider data; from 2.0 it checks both, reports
-`SCHEMA_INVALID` and exits `1`, like `check`. To see what is wrong with a provider's data today,
-run `mdsc check --provider <name> --symbol <symbol>`.
+`2`, with nothing on stdout, and compares invalid provider data anyway, with a note on stderr; from
+2.0 it reports `SCHEMA_INVALID` for both and exits `1`, like `check`. To see what is wrong with a
+provider's data today, run `mdsc check --provider <name> --symbol <symbol>` with the same `--range`
+as `compare`.
 
 Exit codes: `0` gate passed · `1` gate failed (critical findings, or `--fail-on`/`--min-score`)
 · `2` operational error (file unreadable, a bad value of a known flag, provider unavailable, invalid config).
@@ -160,7 +161,8 @@ One 1.x exception, kept for compatibility: `mdsc rules <unknown-id>` exits `1`, 
 command-line usage errors the argument parser detects (unknown option or command, missing option
 value or required option, extra arguments). 2.0 changes these to `2` and `compare` on invalid
 input to `1` ([the 2.0 plan](docs/proposals/v2.0.md)); in 1.x each case prints one extra stderr
-line starting `mdsc: note: from 2.0`, and exit codes, stdout and reports stay as they are.
+line starting `mdsc: note: from 2.0`, and exit codes, stdout and reports stay as they are. From 2.0
+an unexpected error in the CLI also exits `2`, not `1`; 1.x prints no note for it.
 
 `mdsc compare` aligns bars by UTC calendar day: if a source has several bars on one UTC day, only
 the last one in input order is compared.
