@@ -1,4 +1,5 @@
 import { actionForSeverity, type Finding } from '../../report/types'
+import { downgradeSeverity } from '../helpers'
 import type { Rule } from '../types'
 
 const ISIN_FORMAT = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/
@@ -54,8 +55,10 @@ function hasValidIsinChecksum(isin: string): boolean {
  * Tickers get reused ('AB' has named six different companies; SNDK was SanDisk
  * and returns in 2026 as a different entity), so a ticker is not an identity —
  * an ISIN is. A failing ISIN check digit means the identifier itself is
- * corrupt, and an ISIN whose country prefix contradicts the exchange means the
- * series probably splices two different entities that shared a ticker.
+ * corrupt. An ISIN whose country prefix is not the exchange's may mean that the
+ * series splices two entities that shared a ticker, but it is also how every
+ * foreign listing looks (Accenture, IE00B4BNMY34, trades on the NYSE), so that
+ * case is only `info`.
  */
 export const symbolMappingSuspect: Rule = {
   meta: {
@@ -102,17 +105,17 @@ export const symbolMappingSuspect: Rule = {
         exchanges.includes(exchange),
       )?.[0]
       if (exchangeCountry !== undefined && exchangeCountry !== isinCountry) {
+        const severity = downgradeSeverity(context.config.severity, 'info')
         findings.push({
           rule: 'SYMBOL_MAPPING_SUSPECT',
-          severity: context.config.severity,
-          action: actionForSeverity(context.config.severity),
+          severity,
+          action: actionForSeverity(severity),
           dimension: 'consistency',
           explanation:
             `ISIN ${isin} has country prefix ${isinCountry} but the series is attributed to ` +
-            `${exchange} (${exchangeCountry}). Tickers are reused across entities and venues, so ` +
-            `this series possibly splices two different companies that shared the symbol ` +
-            `${data.symbol}. Verify the identity by ISIN, not by ticker, and split the series ` +
-            `at the entity change.`,
+            `${exchange} (${exchangeCountry}). That is normal for a company or fund listed abroad. It is ` +
+            `also what a wrong mapping looks like, because tickers are reused: check that the ISIN ` +
+            `belongs to the ${data.symbol} that trades on ${exchange}.`,
           evidence: {
             isin,
             isin_country: isinCountry,

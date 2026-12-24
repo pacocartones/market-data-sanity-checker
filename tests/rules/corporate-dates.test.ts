@@ -268,6 +268,16 @@ describe('EXDATE_MISPLACED', () => {
     expect(exdateMisplaced.check(misplacedDataset(5, 88.89), ctxMisplaced)).toEqual([])
   })
 
+  it('needs a later drop that stands out from the daily moves of the series', () => {
+    // A 5.3% drop is 3.5 robust deviations when the MAD of the returns is 1%, and 1.8 when it is 2%.
+    const withMad = (madReturn: number): RuleContext => ({
+      ...ctxMisplaced,
+      profile: { returns: [], medianReturn: 0, madReturn },
+    })
+    expect(exdateMisplaced.check(misplacedDataset(5, 95), withMad(0.01))).toHaveLength(1)
+    expect(exdateMisplaced.check(misplacedDataset(5, 95), withMad(0.02))).toEqual([])
+  })
+
   it('stays silent for a 1% dividend (below minExpectedDropPct) even with a matching drop later', () => {
     expect(exdateMisplaced.check(misplacedDataset(5, 95, 1), ctxMisplaced)).toEqual([])
   })

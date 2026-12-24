@@ -83,6 +83,19 @@ describe('BAR_MISSING', () => {
     expect(findings).toEqual([])
   })
 
+  it.each([
+    ['600000.SS', '2025-09-30', '2025-10-09', 'info'], // National Day 2025: 1 to 8 October closed
+    ['000001.SZ', '2026-02-13', '2026-02-24', 'info'], // Lunar New Year 2026: 16 to 23 February closed
+    ['600000.SS', '2025-06-06', '2025-06-16', 'warning'], // no long holiday in June
+    ['600000.SS', '2025-09-30', '2025-10-10', 'warning'], // one weekday longer than the longest closure
+    ['600000.L', '2025-09-30', '2025-10-09', 'warning'], // another exchange
+  ])('rates the gap of %s from %s to %s as %s', (symbol, from, to, severity) => {
+    const data = { ...makeDataSet([{ timestamp: from, close: 100 }, { timestamp: to, close: 101 }]), symbol }
+    const findings = barMissing.check(data, ctx)
+    expect(findings.map((finding) => finding.severity)).toEqual([severity])
+    expect(findings[0]!.explanation.includes('too long to be explained')).toBe(severity === 'warning')
+  })
+
   it('ignores out-of-order pairs (that is TS_UNORDERED territory)', () => {
     const findings = barMissing.check(
       makeDataSet([
