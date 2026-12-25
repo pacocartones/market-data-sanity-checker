@@ -99,7 +99,7 @@ npm install market-data-sanity-checker   # or: pnpm add market-data-sanity-check
 ```
 
 Requires Node.js 22.12 or newer. Planned for 2.0 (around April 2027, when Node.js 22 leaves
-support): the minimum moves to a newer Node.js LTS line; every 1.x release keeps working on
+support): the minimum moves to Node.js 24.11; every 1.x release keeps working on
 Node.js 22.12 ([2.0 plan](docs/proposals/v2.0.md)).
 
 ## Usage
