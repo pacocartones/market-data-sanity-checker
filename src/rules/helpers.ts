@@ -161,11 +161,15 @@ export function readRegisteredSplitJump(
     (ratio) => ratio >= MIN_RECOGNISABLE_RATIO || ratio <= 1 / MIN_RECOGNISABLE_RATIO,
   )
 
-  const dividend = (data.dividends ?? []).reduce(
-    (sum, { exDate, amount }) => (isNear(exDate) && amount > 0 ? sum + amount : sum),
-    0,
-  )
-  if (nearbyRatios.length > 0 && dividend > 0 && before.adjustmentFactor && after.adjustmentFactor) {
+  // Only near a split: parsing every dividend date for every pair of bars is slow on a long history.
+  const dividend =
+    nearbyRatios.length === 0
+      ? 0
+      : (data.dividends ?? []).reduce(
+          (sum, { exDate, amount }) => (isNear(exDate) && amount > 0 ? sum + amount : sum),
+          0,
+        )
+  if (dividend > 0 && before.adjustmentFactor && after.adjustmentFactor) {
     const factorChange = after.adjustmentFactor / before.adjustmentFactor
     // 1: the split is already in the prices, so the factor and the jump show only the dividend.
     for (const ratio of [...recognisableRatios, 1]) {

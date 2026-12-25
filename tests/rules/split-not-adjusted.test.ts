@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { marketDataSetSchema, type MarketDataSet } from '../../src/schema/market-data'
 import { runRules } from '../../src/rules/engine'
 import { splitNotAdjusted } from '../../src/rules/price/split-not-adjusted'
@@ -171,5 +171,23 @@ describe('SPLIT_NOT_ADJUSTED — jumps with a simpler explanation', () => {
     expect(explanation([10, 10, 50, 50], [10, 10, 2, 2])).toContain('volume moved 0.2×')
     expect(explanation([100, 100, 50, 50], [10, 10, 2, 2])).not.toContain('Supporting evidence')
     expect(explanation([10, 10, 50, 50], [10, 10, 20, 20])).not.toContain('Supporting evidence')
+  })
+})
+
+describe('SPLIT_NOT_ADJUSTED — long histories', () => {
+  it.each([
+    ['no split', []],
+    ['one split', [{ exDate: '2024-01-03', numerator: 2, denominator: 1 }]],
+  ])('does not parse every dividend date for every pair of bars: %s', (_, splits) => {
+    const data = seriesFromCloses(Array.from({ length: 200 }, () => 100))
+    const dividends = data.bars.slice(0, 100).map((bar) => ({ exDate: bar.timestamp, amount: 1 }))
+    const parse = vi.spyOn(Date, 'parse')
+    try {
+      splitNotAdjusted.check({ ...data, splits, dividends }, directCtx)
+      // 199 pairs × 100 dividends is 19,900; only the few pairs near the split may read them.
+      expect(parse.mock.calls.length).toBeLessThan(2000)
+    } finally {
+      parse.mockRestore()
+    }
   })
 })
