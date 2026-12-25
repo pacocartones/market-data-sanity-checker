@@ -60,8 +60,8 @@ export async function appendHistory(dir: string, entry: HistoryEntry): Promise<s
 }
 
 /**
- * Reads the history of a symbol, most recent first. A missing file yields [];
- * corrupt lines (invalid JSON or missing the minimal fields) are skipped.
+ * Reads the history of a symbol, most recent first. A missing file yields [],
+ * any other read error is thrown; corrupt lines (invalid JSON or missing the minimal fields) are skipped.
  */
 export async function readHistory(
   dir: string,
@@ -71,8 +71,9 @@ export async function readHistory(
   let content: string
   try {
     content = await readFile(join(dir, historyFileName(symbol)), 'utf8')
-  } catch {
-    return [] // missing file (or unreadable dir): no history yet
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 'ENOENT') return [] // no history yet
+    throw error
   }
   const entries: HistoryEntry[] = []
   for (const line of content.split('\n')) {
