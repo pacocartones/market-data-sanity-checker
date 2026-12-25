@@ -31,7 +31,7 @@ larger; an empty result means there is no such day. Then look for a split on tha
 ## See it with mdsc
 
 [`mdsc`](https://github.com/pacocartones/market-data-sanity-checker) is a free command-line tool that
-checks a price file. You need Node.js 22.12 or newer; `npx`, which comes with it, downloads and runs `mdsc`.
+checks a price file. You need a [supported version of Node.js](https://github.com/pacocartones/market-data-sanity-checker#install); `npx`, which comes with it, downloads and runs `mdsc`.
 To try it, save these synthetic numbers as `prices.csv`:
 
 ```text
@@ -63,8 +63,10 @@ mdsc: gate failed — 1 critical finding(s)
 
 `block` means: don't use this data until you have checked it. If the file also has yfinance's `Stock Splits`
 column with that split in it, the finding is only a warning, because some feeds record the split and leave
-the prices unadjusted on purpose. To check your own data, see
-[how to export it from Python](https://github.com/pacocartones/market-data-sanity-checker/blob/main/docs/recipes.md#coming-from-python).
+the prices unadjusted on purpose. The `df` above already has that column: `df.to_csv("prices.csv")`.
+
+There are more ways to export your data in
+[the recipes](https://github.com/pacocartones/market-data-sanity-checker/blob/main/docs/recipes.md#coming-from-python).
 
 `mdsc` reports the jump and does not change your file. It cannot prove that it was a split: the fall of
 RAYMOND.NS in May 2025 has the size of a 3-for-1 split and was a

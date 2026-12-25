@@ -13,7 +13,8 @@ which puts Yahoo's "Adj Close" in the `Close` column and drops the original
 Yahoo [lowers the adjusted close](https://help.yahoo.com/kb/SLN28256.html) of every day before a dividend, so
 each new dividend changes the past prices again. In `yf.download()` this has been the default
 [since version 0.2.51](https://github.com/pacocartones/market-data-sanity-checker/blob/main/incidents/adjustment-default-changes-across-client-versions.md).
-Results saved or published with an older version show Yahoo's "Close" instead.
+Results saved from `yf.download()` in an older version, with its default settings, show Yahoo's "Close"
+instead.
 
 ## See it in pandas
 

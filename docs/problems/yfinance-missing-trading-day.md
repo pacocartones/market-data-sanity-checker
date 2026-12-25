@@ -13,7 +13,7 @@ title: A trading day is missing from yfinance
   `end="2026-03-06"` stops at 5 March. Ask for one day more.
 - **The market was closed.** Check the exchange's holiday calendar, not your own country's.
 - **Yahoo's data did not have it.** For example, Friday 28 August 2026 was
-  [missing for several US indices and stocks](https://github.com/ranaroussi/yfinance/issues/2964).
+  [missing for some US indices, ETFs and stocks](https://github.com/ranaroussi/yfinance/issues/2964).
   Download it again later, or take that day from another source.
 
 ## See it in pandas
@@ -33,7 +33,7 @@ too. It cannot show a missing last day: check `end` for that.
 ## See it with mdsc
 
 [`mdsc`](https://github.com/pacocartones/market-data-sanity-checker) is a free command-line tool that checks
-price files. You need Node.js 22.12 or newer; `npx`, which comes with it, downloads and runs `mdsc`.
+price files. You need a [supported version of Node.js](https://github.com/pacocartones/market-data-sanity-checker#install); `npx`, which comes with it, downloads and runs `mdsc`.
 **On one file, `mdsc check` does not report a single missing day:** it has no holiday calendar, so it only
 reports a gap (`BAR_MISSING`) when five weekdays or more are missing in a row.
 
@@ -55,9 +55,11 @@ findings: 0 critical · 0 warning · 0 info
   No findings. Both sources agree within tolerance across 9 shared dates.
 ```
 
-Read the line `compared dates`: `only in other.csv: 1` is the missing day. It is a count, not a finding: the score stays
-at 100 and `mdsc` does not say which day it is. The pandas lines above, run on the prices with the gap, list
-it among the holidays. The numbers are synthetic, for an invented ticker `DEMO` that the files name themselves: `other.csv` is
+Read the line `compared dates`: `only in other.csv: 1` is the missing day. It is a count, not a finding: the
+score stays at 100 and `mdsc` does not say which day it is. To find it, use the pandas lines
+above on your own yfinance data.
+
+The numbers are synthetic, for an invented ticker `DEMO` that the files name themselves: `other.csv` is
 [this sample](https://github.com/pacocartones/market-data-sanity-checker/blob/main/examples/recipes/yfinance-download.csv) and
 `yahoo.csv` is a copy without the row of 2025-03-06.
 
