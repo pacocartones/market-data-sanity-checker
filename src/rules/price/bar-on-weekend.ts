@@ -96,8 +96,6 @@ export const barOnWeekend: Rule = {
     const findings: Finding[] = []
 
     for (const bar of data.bars) {
-      if (hasNonMidnightTime(bar.timestamp)) continue
-
       const parsed = Date.parse(bar.timestamp)
       if (Number.isNaN(parsed)) continue
 

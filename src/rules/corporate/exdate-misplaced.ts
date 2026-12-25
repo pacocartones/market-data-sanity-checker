@@ -72,7 +72,7 @@ export const exdateMisplaced: Rule = {
     const findings: Finding[] = []
     const dividends = data.dividends ?? []
     const sorted = sortedBars(data.bars)
-    // Not context.profile, which follows the input order: the drops are read in date order.
+    // Not context.profile: a direct `check` call may pass one in file order, and the drops are read in date order.
     const ordinaryDrop = minDropSigmas * 1.4826 * mad(simpleReturns(sorted.map((bar) => bar.close)))
 
     for (const dividend of dividends) {
