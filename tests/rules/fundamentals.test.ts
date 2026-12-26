@@ -166,8 +166,49 @@ describe('PE_EPS_INCOMPATIBLE', () => {
       ),
     ).toEqual([])
     expect(
+      peEpsIncompatible.check(
+        { symbol: 'X', source: 'test', bars: [{ timestamp: '2024-06-06', open: 89, high: 95, low: 88, close: 90 }], fundamentals: { pe: 100, eps: 1} },
+        ctxPe
+      )
+    ).toEqual([])
+    expect(
+      peEpsIncompatible.check(
+        { symbol: 'X', source: 'test', bars: [{ timestamp: '2024-06-06', open: 89, high: 95, low: 88, close: 90 }], fundamentals: { pe: 82, eps: 1} },
+        ctxPe
+      )
+    ).toEqual([])
+    const ctxPeAlteredTolerancePct: RuleContext = structuredClone(ctxPe)
+    ctxPeAlteredTolerancePct.config.params.tolerancePct = 0.12
+    expect(
+      peEpsIncompatible.check(
+        { symbol: 'X', source: 'test', bars: [{ timestamp: '2024-06-06', open: 89, high: 95, low: 88, close: 90 }], fundamentals: { pe: 101, eps: 1} },
+        ctxPeAlteredTolerancePct
+      )
+    ).toEqual([])
+    expect(
       peEpsIncompatible.check({ symbol: 'X', source: 'test', bars, fundamentals: { pe: -5, eps: -2 } }, ctxPe),
     ).toEqual([])
+  })
+
+  it('flags an inchorent P/E', () => {
+    const impliedPeTooLowFindings = peEpsIncompatible.check(
+        { symbol: 'X', source: 'test', bars: [{ timestamp: '2024-06-06', open: 89, high: 95, low: 88, close: 90 }], fundamentals: { pe: 101, eps: 1} },
+        ctxPe
+    )
+    expect(impliedPeTooLowFindings).toHaveLength(1)
+    expect(impliedPeTooLowFindings[0]).toMatchObject({
+      rule: 'PE_EPS_INCOMPATIBLE',
+      where: { date: '2024-06-06' },
+    })
+    const impliedPeTooHighFindings = peEpsIncompatible.check(
+        { symbol: 'X', source: 'test', bars: [{ timestamp: '2024-06-06', open: 89, high: 95, low: 88, close: 90 }], fundamentals: { pe: 81, eps: 1} },
+        ctxPe
+    )
+    expect(impliedPeTooHighFindings).toHaveLength(1)
+    expect(impliedPeTooHighFindings[0]).toMatchObject({
+      rule: 'PE_EPS_INCOMPATIBLE',
+      where: { date: '2024-06-06' },
+    })
   })
 
   it('handles missing fundamentals and missing bars', () => {
