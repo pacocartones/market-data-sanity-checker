@@ -55,6 +55,11 @@ npx market-data-sanity-checker check --file aapl.csv --symbol AAPL --currency US
 than checked, yfinance's own [`repair=True`](https://ranaroussi.github.io/yfinance/advanced/price_repair.html)
 may be enough.
 
+If a price from yfinance looks wrong, start here:
+[a 50% drop that never happened](docs/problems/yfinance-50-percent-drop.md) ·
+[the close does not match Yahoo](docs/problems/yfinance-close-does-not-match-yahoo.md) ·
+[a trading day is missing](docs/problems/yfinance-missing-trading-day.md).
+
 ## Why this exists
 
 Market data is wrong more often than you think:
@@ -228,7 +233,7 @@ in lower-trust checkout content, not concurrent mutation by another local proces
 Fail a workflow when a data file is bad, with the score and finding counts in the job summary. It is listed on the [GitHub Marketplace](https://github.com/marketplace/actions/market-data-sanity-checker).
 
 ```yaml
-- uses: pacocartones/market-data-sanity-checker@973b72c2dea2247e469e6b716790fc519aa17e8b # v1.16.0
+- uses: pacocartones/market-data-sanity-checker@a26a7509eba2a53323c0e462adfc3e2f11393ac6 # v1.16.1
   with:
     file: data/prices.csv
     fail-on: warning # critical (default) | warning | info
