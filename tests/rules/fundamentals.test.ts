@@ -199,6 +199,7 @@ describe('PE_EPS_INCOMPATIBLE', () => {
     expect(impliedPeTooLowFindings[0]).toMatchObject({
       rule: 'PE_EPS_INCOMPATIBLE',
       where: { date: '2024-06-06' },
+      evidence: { pe: 101, eps: 1, close: 90, implied_pe: 90 }
     })
     const impliedPeTooHighFindings = peEpsIncompatible.check(
         { symbol: 'X', source: 'test', bars: [{ timestamp: '2024-06-06', open: 89, high: 95, low: 88, close: 90 }], fundamentals: { pe: 81, eps: 1} },
@@ -208,6 +209,7 @@ describe('PE_EPS_INCOMPATIBLE', () => {
     expect(impliedPeTooHighFindings[0]).toMatchObject({
       rule: 'PE_EPS_INCOMPATIBLE',
       where: { date: '2024-06-06' },
+      evidence: { pe: 81, eps: 1, close: 90, implied_pe: 90 }
     })
   })
 
