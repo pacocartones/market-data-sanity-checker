@@ -116,6 +116,12 @@ describe('appendHistory + readHistory', () => {
 
   it('returns an empty array when the file does not exist', async () => {
     expect(await readHistory(dir, 'NOPE')).toEqual([])
+    expect(await readHistory(join(dir, 'no-such-dir'), 'AAPL')).toEqual([])
+  })
+
+  it('throws when the file exists but cannot be read', async () => {
+    await mkdir(join(dir, 'AAPL.jsonl'))
+    await expect(readHistory(dir, 'AAPL')).rejects.toThrow('EISDIR')
   })
 
   it('skips corrupt lines instead of failing', async () => {
