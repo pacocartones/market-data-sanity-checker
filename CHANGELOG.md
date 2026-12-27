@@ -1,5 +1,27 @@
 # market-data-sanity-checker
 
+## 1.16.2
+
+Released 2026-12-27.
+
+`mdsc history` now shows the error and exits 2 when the history file exists but cannot be read, for example without permission. Also 1 more change, listed below.
+
+No breaking changes.
+
+### Fixed
+
+- `mdsc history` now shows the error and exits 2 when the history file exists but cannot be read, for example without permission. It said "No audit history" and exited 0. A missing file or directory still exits 0. In the SDK, `readHistory` rejects with that error instead of returning an empty list. Code that calls it should handle the rejection. ([#485](https://github.com/pacocartones/market-data-sanity-checker/pull/485))
+- `SPLIT_NOT_ADJUSTED` is faster on long histories with many dividends. It parsed every dividend date again for every bar; now it parses them only near a registered split. The findings do not change. ([#486](https://github.com/pacocartones/market-data-sanity-checker/pull/486))
+
+**Verify**
+
+Releases published from CI carry npm provenance (trusted publishing). To check this one:
+
+```bash
+npm view market-data-sanity-checker@1.16.2 dist.attestations
+npm install market-data-sanity-checker@1.16.2 && npm audit signatures
+```
+
 ## 1.16.1
 
 Released 2026-12-27.

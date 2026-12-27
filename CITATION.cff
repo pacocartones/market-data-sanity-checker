@@ -8,6 +8,6 @@ abstract: >-
 authors:
   - alias: pacocartones
 license: MIT
-version: 1.16.1
+version: 1.16.2
 date-released: 2026-12-27
 url: https://github.com/pacocartones/market-data-sanity-checker
