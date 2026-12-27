@@ -1,5 +1,54 @@
 # market-data-sanity-checker
 
+## 1.16.1
+
+Released 2026-12-27.
+
+Reads newest-first files correctly; some price jumps now get lighter findings. **The same data can now give different findings and a different score, so a CI job can start to fail, or pass with some real errors that stopped it before.** For a file already in date order, findings only get lighter and the score stays the same or goes up. For a file in any other order, findings and score can go up or down. `mdsc compare` does not change.
+
+**Files in newest-first or mixed order**
+
+- `mdsc check` and `checkMarketData` now read the bars by date. Before, they read a newest-first file, such as Alpha Vantage's CSV, backwards: a fall of 19% came out as a rise of 23% on the wrong day, some unadjusted splits were missed and `BAR_MISSING` never fired.
+- Errors that were hidden can now show up, so a job that passed before can now fail. `TS_UNORDERED` still reports the order of the file.
+
+**Lighter findings**
+
+- `SPLIT_NOT_ADJUSTED` is a `warning`, not `critical`, for a drop of about a third (the size of a 3:2 split) with no split registered near it, because a real fall can have the same size.
+- `RETURN_SPIKE` is `info`, not `warning`, for a jump under 20% when the next close does not undo most of it, such as a fall after bad results. A jump at the first or last bar is still a `warning`.
+
+**Real errors that may no longer fail your job**
+
+- A 3:2 split that is not adjusted and has no split registered near it, or one wrong close about a third too low: now a `warning`, so `--fail-on critical` passes.
+- Wrong prices that cause a jump under 20%: two or more wrong closes in a row, prices that move to a wrong level and stay there, and some single wrong closes in volatile data. They are now `info`, so `--fail-on warning` passes unless another rule reports them.
+
+**What to do**
+
+- If you use `--fail-on` or `--min-score`, try this version on your usual data before you update the job.
+- To make these rules strict again, set `severity: critical` for `SPLIT_NOT_ADJUSTED`, `severity: warning` for `RETURN_SPIKE`, or both, in your config. This is not exactly the old behavior: it sets every finding of that rule to that level, including the ones that were lighter before.
+
+The rule ids, the command-line options, the exit codes and the JSON schemas do not change.
+
+No breaking changes.
+
+### Fixed
+
+- `mdsc check` now reads the bars by date, whatever the order of the file. `checkMarketData` does too. In a newest-first file, such as Alpha Vantage's CSV, a fall of 19% was reported as a rise of 23% on the day before, some unadjusted splits were missed and `BAR_MISSING` never fired. `TS_UNORDERED` still reports the order. Apart from it, a file with one bar per date now gives the same findings in any order. A file already in date order gives the same report as before. A custom rule added to `registry` gets the bars by date too.
+  
+  What changes for a file out of order: findings can appear, disappear or change severity, date and numbers, so the score can go up or down and `--fail-on` can pass or fail where it did not. When a rule has several findings of the same severity, the one shown is picked in date order, not in file order. A bar with a wrong date is now compared with the bars around that date, so besides the date rules it can also set off `RETURN_SPIKE`, `PRICE_SPIKE_INTRADAY` or `SPLIT_NOT_ADJUSTED`. When a date is repeated in a file out of order, its bars are now next to each other: that can hide a jump from `RETURN_SPIKE` and `PRICE_SPIKE_INTRADAY`, or set off `STALE_PRICE` with three equal copies. `TS_DUPLICATED` still reports the repeated dates as `critical`. ([#478](https://github.com/pacocartones/market-data-sanity-checker/pull/478))
+- `RETURN_SPIKE` gives a `warning` only when the move looks like an error or cannot be checked: the next close undoes more than half of it, it is 20% or more, or it is at the first or last bar. A smaller move that stays, such as a real fall after bad results, is now `info`. No finding disappears. When this was the only reason for the warning, the score goes up by 10 points, so `--fail-on warning` and `--min-score` can pass where they failed.
+  
+  What you lose, when the jump is under 20%: two or more wrong closes in a row, a wrong level that stays, and a single wrong close when the price really moved the next day and hides the way back are now `info` too. To get the warnings back, set `severity: warning` for the rule; that also raises its milder outliers, which were already `info`. ([#476](https://github.com/pacocartones/market-data-sanity-checker/pull/476))
+- `SPLIT_NOT_ADJUSTED` is a `warning`, not `critical`, for a drop the size of a 3:2 split (about 32% to 35%) with no split registered near it, and it says that the fall may be real. A real 3:2 split left unadjusted, or a single bad close of that size, is still reported, but it no longer blocks by default, and `--fail-on critical` no longer stops on it. The score goes up by 25 points when this was the rule's only critical case (from 60 to 85 with no other finding), so `--min-score` may pass where it failed. Every other ratio is unchanged. Set `severity: critical` for the rule to block on it again; that also makes its other warnings critical. ([#471](https://github.com/pacocartones/market-data-sanity-checker/pull/471))
+
+**Verify**
+
+Releases published from CI carry npm provenance (trusted publishing). To check this one:
+
+```bash
+npm view market-data-sanity-checker@1.16.1 dist.attestations
+npm install market-data-sanity-checker@1.16.1 && npm audit signatures
+```
+
 ## 1.16.0
 
 Released 2026-12-24.
