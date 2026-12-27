@@ -55,6 +55,11 @@ npx market-data-sanity-checker check --file aapl.csv --symbol AAPL --currency US
 than checked, yfinance's own [`repair=True`](https://ranaroussi.github.io/yfinance/advanced/price_repair.html)
 may be enough.
 
+If a price from yfinance looks wrong, start here:
+[a 50% drop that never happened](docs/problems/yfinance-50-percent-drop.md) ·
+[the close does not match Yahoo](docs/problems/yfinance-close-does-not-match-yahoo.md) ·
+[a trading day is missing](docs/problems/yfinance-missing-trading-day.md).
+
 ## Why this exists
 
 Market data is wrong more often than you think:
@@ -99,7 +104,7 @@ npm install market-data-sanity-checker   # or: pnpm add market-data-sanity-check
 ```
 
 Requires Node.js 22.12 or newer. Planned for 2.0 (around April 2027, when Node.js 22 leaves
-support): the minimum moves to a newer Node.js LTS line; every 1.x release keeps working on
+support): the minimum moves to Node.js 24.11; every 1.x release keeps working on
 Node.js 22.12 ([2.0 plan](docs/proposals/v2.0.md)).
 
 ## Usage

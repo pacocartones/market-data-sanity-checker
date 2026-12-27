@@ -7,6 +7,8 @@
   "excludeProtected": true,
   "excludeExternals": true,
   "readme": "README.md",
+  "projectDocuments": ["docs/problems/*.md"],
+  "hostedBaseUrl": "https://pacocartones.github.io/market-data-sanity-checker/",
   "name": "market-data-sanity-checker",
   "includeVersion": true,
   "sort": ["source-order"],
