@@ -190,7 +190,7 @@ describe('PE_EPS_INCOMPATIBLE', () => {
     ).toEqual([])
   })
 
-  it('flags an inchorent P/E', () => {
+  it('flags an incoherent P/E', () => {
     const impliedPeTooLowFindings = peEpsIncompatible.check(
         { symbol: 'X', source: 'test', bars: [{ timestamp: '2024-06-06', open: 89, high: 95, low: 88, close: 90 }], fundamentals: { pe: 101, eps: 1} },
         ctxPe
