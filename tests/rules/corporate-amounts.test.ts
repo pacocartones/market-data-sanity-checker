@@ -52,6 +52,77 @@ describe('DIV_SCALE_100X', () => {
     expect(evidence.hypothesized_amount).toBeCloseTo(0.0178, 10)
   })
 
+  it('ignores reasonable dividends near bound', async () => {
+    const data: MarketDataSet = {
+      symbol: 'X',
+      source: 'test',
+      bars: [
+        bar('2024-12-27', 100),
+        bar('2024-12-30', 100),
+      ],
+      dividends: [
+        { exDate: '2024-12-30', amount: 25.0, type: 'regular' },
+        { exDate: '2024-12-30', amount: 25.0, type: 'special' },
+      ],
+    }
+    expect(divScale100x.check(data, scaleCtx)).toEqual([])
+
+    data.bars = [bar('2024-12-27', 100), bar('2024-12-30', 80)]
+    data.dividends = [{ exDate: '2024-12-30', amount: 25.0, type: 'regular' }]
+    expect(divScale100x.check(data, scaleCtx)).toEqual([])
+
+    const customScaleCtx = structuredClone(scaleCtx)
+    customScaleCtx.config.params.maxSingleYieldPct = 0.5
+    data.bars = [bar('2024-12-27', 100), bar('2024-12-30', 100)]
+    data.dividends = [{ exDate: '2024-12-30', amount: 40.0, type: 'regular' }]
+    expect(divScale100x.check(data, customScaleCtx)).toEqual([])
+  })
+
+  it('detects unreasonable dividends near bound', async () => {
+    const data: MarketDataSet = {
+      symbol: 'X',
+      source: 'test',
+      bars: [
+        bar('2024-12-27', 100),
+        bar('2024-12-30', 100),
+      ],
+      dividends: [
+        { exDate: '2024-12-30', amount: 26.0, type: 'regular' },
+      ],
+    }
+    let findings = divScale100x.check(data, scaleCtx)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({
+      rule: 'DIV_SCALE_100X',
+      severity: 'warning',
+      where: { date: '2024-12-30' },
+      evidence: { amount: 26, prev_close: 100 },
+    })
+
+    data.dividends = [{ exDate: '2024-12-30', amount: 26.0, type: 'special' }]
+    findings = divScale100x.check(data, scaleCtx)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({
+      rule: 'DIV_SCALE_100X',
+      severity: 'info',
+      where: { date: '2024-12-30' },
+      evidence: { amount: 26, prev_close: 100 },
+    })
+    expect(findings[0]?.evidence?.hypothesized_amount).toBeUndefined()
+
+    const customScaleCtx = structuredClone(scaleCtx)
+    customScaleCtx.config.params.maxSingleYieldPct = 0.1
+    data.dividends = [{ exDate: '2024-12-30', amount: 15.0, type: 'regular' }]
+    findings = divScale100x.check(data, customScaleCtx)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({
+      rule: 'DIV_SCALE_100X',
+      severity: 'warning',
+      where: { date: '2024-12-30' },
+      evidence: { amount: 15, prev_close: 100 },
+    })
+  })
+
   it('degrades a large special dividend (34% of price) to info, without the ×100 hypothesis', async () => {
     const data = await loadFixture('hlcl-l-dividend-100x.json')
     const special: MarketDataSet = {
